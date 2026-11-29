@@ -13,6 +13,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check the files the tests need
+        run: |
+          echo "Top level of the repository:"
+          ls -la
+          if [ ! -f index.html ]; then echo "ERROR: index.html is missing at the top level."; exit 1; fi
+          if [ ! -d tests ]; then echo "ERROR: there is no tests folder. Upload the tests folder with its files inside it."; exit 1; fi
+          if [ ! -f tests/run.sh ]; then echo "ERROR: tests/run.sh is missing. Files inside tests/ are:"; ls -la tests; exit 1; fi
+          echo "Tests folder:"
+          ls -la tests
+          echo "Tools:"
+          node --version
+          python3 --version
       - name: Run the test suite
         run: bash tests/run.sh
         
