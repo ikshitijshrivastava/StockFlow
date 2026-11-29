@@ -62,15 +62,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          git status --short
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
             git commit -m "Unpack StockBill-repo zip into the repository"
-            git push
-            gh workflow run tests.yml --ref main
-            echo "Tests started."
+            git push origin HEAD:main
+            echo "Pushed the unpacked files."
+            # Starting the tests must not turn a successful unpack into a failure.
+            gh workflow run tests.yml --ref main || echo "Could not start the tests automatically. Start them by hand: Actions -> StockBill tests -> Run workflow."
           fi
           
