@@ -1,0 +1,9 @@
+# Cloudflare Pages: the app shell is never cached, so a fixed version reaches everyone on the next load.
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+/manifest.webmanifest
+  Cache-Control: no-cache
+/icon-*.png
+  Cache-Control: public, max-age=86400
