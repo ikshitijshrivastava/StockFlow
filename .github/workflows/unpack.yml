@@ -1,10 +1,10 @@
-# Unpacks StockBill-repo.zip into the repository and commits the result.
-# Upload the zip to the top level of the repository (same name), and this runs by itself.
+# Unpacks any uploaded zip whose name starts with StockBill-repo (for example
+# "StockBill-repo.zip" or "StockBill-repo (1).zip") and commits the result.
 name: Unpack uploaded zip
 on:
   push:
     branches: [main]
-    paths: ['StockBill-repo.zip']
+    paths: ['*.zip']
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,41 +18,44 @@ jobs:
       - name: Unpack the zip (refuses unsafe paths; keeps backup.yml off until its secrets are set)
         run: |
           python3 - <<'PY'
-          import os, shutil, sys, zipfile
+          import glob, os, shutil, sys, zipfile
 
-          ZIP = "StockBill-repo.zip"
           KEEP_OFF = {".github/workflows/backup.yml"}   # remove from this list once backup secrets are set
 
-          if not os.path.exists(ZIP):
-              print("No StockBill-repo.zip at the top level; nothing to do.")
+          zips = sorted(glob.glob("StockBill-repo*.zip"))
+          if not zips:
+              print("No StockBill-repo*.zip at the top level; nothing to do.")
               sys.exit(0)
 
-          z = zipfile.ZipFile(ZIP)
-          bad = z.testzip()
-          if bad:
-              sys.exit(f"The zip is damaged (entry {bad}). Upload it again.")
+          # Check every zip first, so nothing is changed if any of them is unsafe.
+          for zp in zips:
+              z = zipfile.ZipFile(zp)
+              bad = z.testzip()
+              if bad:
+                  sys.exit(f"{zp} is damaged (entry {bad}). Upload it again.")
+              for n in z.namelist():
+                  parts = n.replace("\\", "/").split("/")
+                  if n.startswith("/") or ".." in parts or (parts[0] and ":" in parts[0]):
+                      sys.exit(f"Refused an unsafe path in {zp}: {n}. Nothing was changed.")
+              z.close()
 
-          names = [n for n in z.namelist() if not n.endswith("/")]
-          for n in names:
-              parts = n.replace("\\", "/").split("/")
-              if n.startswith("/") or ".." in parts or (parts[0] and ":" in parts[0]):
-                  sys.exit(f"Refused an unsafe path in the zip: {n}. Nothing was changed.")
-
-          written, skipped = [], []
-          for n in names:
-              if n in KEEP_OFF:
-                  skipped.append(n)
-                  continue
-              os.makedirs(os.path.dirname(n) or ".", exist_ok=True)
-              with z.open(n) as src, open(n, "wb") as dst:
-                  shutil.copyfileobj(src, dst)
-              written.append(n)
-
-          z.close()
-          os.remove(ZIP)
-          print(f"Unpacked {len(written)} files.")
-          for n in skipped:
-              print(f"Kept off (not unpacked): {n}")
+          for zp in zips:
+              z = zipfile.ZipFile(zp)
+              names = [n for n in z.namelist() if not n.endswith("/")]
+              written, skipped = [], []
+              for n in names:
+                  if n in KEEP_OFF:
+                      skipped.append(n)
+                      continue
+                  os.makedirs(os.path.dirname(n) or ".", exist_ok=True)
+                  with z.open(n) as src, open(n, "wb") as dst:
+                      shutil.copyfileobj(src, dst)
+                  written.append(n)
+              z.close()
+              os.remove(zp)
+              print(f"{zp}: unpacked {len(written)} files.")
+              for n in skipped:
+                  print(f"Kept off (not unpacked): {n}")
           PY
       - name: Commit and push the unpacked files
         run: |
@@ -62,7 +65,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Unpack StockBill-repo.zip into the repository"
+            git commit -m "Unpack StockBill-repo zip into the repository"
             git push
           fi
           
