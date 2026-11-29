@@ -1,0 +1,227 @@
+rules_version = '2';
+// Version 3 (app 16): reads stay open after expiry; no hard deletes of stock, challans, items,
+// warehouses, products or offers (they are hidden with an 'active' flag); meta/rules holds the version.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+
+    // Vendor (platform owner). Has platform/{uid}.
+    function isPlatform() {
+      return signedIn() && exists(/databases/$(database)/documents/platform/$(uid()));
+    }
+
+    // Organisation this user is linked to ('' if none)
+    function myOrgId() {
+      return exists(/databases/$(database)/documents/userOrg/$(uid()))
+        ? get(/databases/$(database)/documents/userOrg/$(uid())).data.orgId
+        : '';
+    }
+
+    // Signed-in user is a member of organisation oid
+    function memberOf(oid) {
+      return signedIn()
+        && myOrgId() != ''
+        && myOrgId() == oid
+        && exists(/databases/$(database)/documents/orgs/$(oid)/users/$(uid()));
+    }
+
+    function roleIn(oid) {
+      return get(/databases/$(database)/documents/orgs/$(oid)/users/$(uid())).data.role;
+    }
+
+    // Organisation not suspended and not past validUntil (0 or missing = no expiry)
+    function orgActive(oid) {
+      let o = get(/databases/$(database)/documents/orgs/$(oid)).data;
+      return o.get('active', true) != false
+        && (o.get('validUntil', 0) == 0 || request.time.toMillis() <= o.get('validUntil', 0));
+    }
+
+    // Module switched on for this organisation (set by vendor only)
+    function modOn(oid, k) {
+      return get(/databases/$(database)/documents/orgs/$(oid)).data.get('modules', {}).get(k, false) == true;
+    }
+
+    // Member of an active organisation
+    function live(oid) { return memberOf(oid) && orgActive(oid); }
+
+    // Active member holding one of the listed roles
+    function staff(oid, roles) { return live(oid) && roleIn(oid) in roles; }
+
+    // Reads: any member, even after the subscription ends, so the customer can always see and export data.
+    function readable(oid) { return memberOf(oid); }
+    function staffRead(oid, roles) { return memberOf(oid) && roleIn(oid) in roles; }
+
+    // An exception is valid when the user making the change approves it themselves (popup confirmation).
+    // The record still names them as approver, and the audit log keeps the history.
+    function approverOk(oid, ex) {
+      return ex.approverUid == uid() && live(oid);
+    }
+
+    // ---------- vendor owner: full access (create orgs, toggle modules, migrate) ----------
+    match /{document=**} {
+      allow read, write: if isPlatform();
+    }
+
+    // ---------- bootstrap / platform marker (claimed once) ----------
+    match /platform/{id} {
+      allow read: if signedIn() && uid() == id;
+      allow create: if signedIn() && uid() == id
+        && !exists(/databases/$(database)/documents/meta/platform);
+    }
+
+    // App/rules version check (read by every signed-in user; written by the platform owner only)
+    match /meta/rules {
+      allow read: if signedIn();
+    }
+
+    match /meta/platform {
+      allow read: if signedIn();
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/meta/platform);
+    }
+
+    // Legacy single-company markers (kept for upgrade flow)
+    match /meta/setup {
+      allow read: if true;
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/meta/setup);
+    }
+
+    // Legacy single-company user doc, read only by its owner during the claim flow
+    match /users/{id} {
+      allow read: if signedIn() && uid() == id;
+    }
+
+    // ---------- user -> organisation link ----------
+    match /userOrg/{id} {
+      allow read: if signedIn() && uid() == id;
+      // Org admin invites a new user into their own org (create only, never move an existing user)
+      allow create: if myOrgId() != '' && request.resource.data.orgId == myOrgId()
+        && staff(myOrgId(), ['admin']);
+      allow delete: if myOrgId() != '' && resource.data.orgId == myOrgId()
+        && staff(myOrgId(), ['admin']);
+    }
+
+    // ---------- organisation ----------
+    // Org document itself: read by members (so a suspended org can show its message), write by vendor only
+    match /orgs/{oid} {
+      allow read: if memberOf(oid);
+    }
+
+    match /orgs/{oid}/users/{id} {
+      allow read: if readable(oid);
+      allow write: if staff(oid, ['admin']);
+      // Every member may record their own last sign-in, and nothing else on their record.
+      allow update: if memberOf(oid) && uid() == id
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen']);
+    }
+
+    // Inventory module
+    // Items and products are never deleted: they are hidden with active:false.
+    match /orgs/{oid}/items/{id} {
+      allow read: if readable(oid) && modOn(oid, 'inventory');
+      allow create, update: if staff(oid, ['admin', 'manager']) && modOn(oid, 'inventory');
+      allow delete: if false;
+    }
+
+    match /orgs/{oid}/products/{id} {
+      allow read: if readable(oid) && modOn(oid, 'inventory');
+      allow create, update: if staff(oid, ['admin', 'manager']) && modOn(oid, 'inventory');
+      allow delete: if false;
+    }
+
+    // Stock entries are a ledger: never edited or deleted. A correction is a new, reversing entry.
+    match /orgs/{oid}/stock/{id} {
+      allow read: if readable(oid) && modOn(oid, 'inventory');
+      allow create: if staff(oid, ['admin', 'manager', 'keeper']) && modOn(oid, 'inventory')
+        && (request.resource.data.exception == null || approverOk(oid, request.resource.data.exception));
+      allow update, delete: if false;
+    }
+
+    // Warehouse module
+    match /orgs/{oid}/warehouses/{id} {
+      allow read: if readable(oid) && modOn(oid, 'warehouse');
+      allow create, update: if staff(oid, ['admin', 'manager']) && modOn(oid, 'warehouse');
+      allow delete: if false;
+    }
+
+    // Sales module (challans)
+    // Keeper/bill desk may only change quantities and the activity log, never status or verification.
+    match /orgs/{oid}/challans/{id} {
+      allow read: if readable(oid) && modOn(oid, 'sales');
+      allow create: if staff(oid, ['admin', 'manager', 'keeper']) && modOn(oid, 'sales')
+        && (request.resource.data.exception == null || approverOk(oid, request.resource.data.exception));
+      allow update: if (staff(oid, ['admin', 'manager']) && modOn(oid, 'sales'))
+        || (staff(oid, ['keeper', 'billdesk']) && modOn(oid, 'sales')
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lines', 'log']));
+      allow delete: if false;   // challans are cancelled by status, never deleted
+    }
+
+    // Running numbers (challan counter). Used by Sales and, later, Billing.
+    match /orgs/{oid}/counters/{id} {
+      allow read: if readable(oid);
+      allow create, update: if staff(oid, ['admin', 'manager', 'keeper', 'billdesk'])
+        && (modOn(oid, 'sales') || modOn(oid, 'billing') || modOn(oid, 'purchase'));
+    }
+
+    // Item name captions (Brand, Product, Variant, Size...). Admins and managers can change them.
+    match /orgs/{oid}/settings/itemLabels {
+      allow read: if readable(oid);
+      allow write: if staff(oid, ['admin', 'manager']);
+    }
+
+    // Company details: any active member reads, admin writes
+    match /orgs/{oid}/settings/{id} {
+      allow read: if readable(oid);
+      allow write: if staff(oid, ['admin'])
+        && (request.resource.data.get('logo', null) == null || request.resource.data.logo.size() < 300000);
+    }
+
+    // Purchase orders. Receiving goods updates the order and writes stock rows (see stock rules).
+    // Receiving more than ordered is an exception and must be approved. Orders are never deleted.
+    match /orgs/{oid}/purchases/{id} {
+      allow read: if readable(oid) && modOn(oid, 'purchase');
+      allow create: if staff(oid, ['admin', 'manager', 'keeper']) && modOn(oid, 'purchase')
+        && (request.resource.data.exception == null || approverOk(oid, request.resource.data.exception));
+      allow update: if staff(oid, ['admin', 'manager', 'keeper']) && modOn(oid, 'purchase')
+        && (request.resource.data.exception == resource.data.exception
+            || request.resource.data.exception == null
+            || approverOk(oid, request.resource.data.exception));
+      allow delete: if false;
+    }
+
+    // Bills (GST invoices). Admin and manager can change anything. Bill desk can only record
+    // payments (payments, paid, status, log), so it cannot cancel a bill or change its lines.
+    // Bills are never deleted; cancellation is a status change.
+    match /orgs/{oid}/bills/{id} {
+      allow read: if readable(oid) && modOn(oid, 'billing');
+      allow create: if staff(oid, ['admin', 'manager', 'billdesk']) && modOn(oid, 'billing')
+        && (request.resource.data.exception == null || approverOk(oid, request.resource.data.exception));
+      allow update: if (staff(oid, ['admin', 'manager']) && modOn(oid, 'billing'))
+        || (staff(oid, ['billdesk']) && modOn(oid, 'billing')
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payments', 'paid', 'status', 'log']));
+      allow delete: if false;
+    }
+
+    // Offers: a discount on one item or product for a set period. Anyone who bills can read them;
+    // admins and managers create, switch off and delete them.
+    match /orgs/{oid}/offers/{id} {
+      allow read: if readable(oid) && modOn(oid, 'billing');
+      allow create, update: if staff(oid, ['admin', 'manager']) && modOn(oid, 'billing');
+      allow delete: if false;   // switched off with active:false, never deleted
+    }
+
+    // Audit log: append-only. Any active member can add an entry, but only as themselves.
+    // Admins read it. The app never updates or deletes entries.
+    match /orgs/{oid}/audit/{id} {
+      allow read: if staffRead(oid, ['admin']);
+      allow create: if live(oid)
+        && request.resource.data.uid == uid()
+        && request.resource.data.keys().hasOnly(['action', 'entity', 'ref', 'detail', 'by', 'uid', 'at']);
+      allow update, delete: if false;
+    }
+
+    // Anything not matched above is denied by default.
+  }
+}

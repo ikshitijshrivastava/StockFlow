@@ -1,0 +1,23 @@
+# StockBill (StockFlow)
+
+Stock, challans, billing, purchases, reports and backups for small businesses.
+
+## What goes where
+| Path | Purpose | Upload to GitHub? |
+|---|---|---|
+| `index.html`, `sw.js`, `manifest.webmanifest`, `icon-192.png`, `icon-512.png` | The app (the website) | Yes, at the root |
+| `build.js` | Builds one customer's copy (name and title) | Yes, at the root |
+| `items_template.csv` | Template for item uploads | Yes |
+| `HANDOVER.md` | Setup, handover, recovery and test notes | Yes |
+| `.github/workflows/backup.yml` | Scheduled backup job (GitHub Actions) | Yes, keep the folder structure |
+| `scripts/` | Backup, restore and customer publishing tools | Yes |
+| `tests/` | Checks: run `sh tests/run.sh` on a computer | Yes |
+| `firebase/firestore.rules` | Firebase security rules: paste into Firebase, do not deploy from here | Yes |
+
+Never upload service account keys, backup files, or any file containing passwords.
+
+## Checks
+Run on a computer with Node.js 22: `sh tests/run.sh`
+
+## Documentation
+See `HANDOVER.md`.
