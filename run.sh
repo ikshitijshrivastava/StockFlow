@@ -14,5 +14,13 @@ node tests/test_exceptions.js
 node tests/test_invoice.js
 node tests/test_round7.js
 node tests/test_round9.js
+node tests/test_round10.js
+node tests/test_round11.js
+node tests/test_round13.js
+node tests/test_round14.js
+node tests/test_round15.js
+node tests/test_round16.js
+node tests/test_round17.js
+node tests/smoke-screens.js
 rm -f app.js
 echo "ALL CHECKS PASSED"
