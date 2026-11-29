@@ -21,7 +21,8 @@ jobs:
           python3 - <<'PY'
           import glob, os, shutil, sys, zipfile
 
-          KEEP_OFF = {".github/workflows/backup.yml"}   # remove from this list once backup secrets are set
+          # Workflow files (.github/) are never unpacked: GitHub's bot cannot change them. Update them by hand.
+          KEEP_OFF = {".github/workflows/backup.yml"}   # backup.yml stays off until its secrets are set
 
           zips = sorted(glob.glob("StockBill-repo*.zip"))
           if not zips:
@@ -45,7 +46,7 @@ jobs:
               names = [n for n in z.namelist() if not n.endswith("/")]
               written, skipped = [], []
               for n in names:
-                  if n in KEEP_OFF:
+                  if n in KEEP_OFF or n.startswith(".github/"):
                       skipped.append(n)
                       continue
                   os.makedirs(os.path.dirname(n) or ".", exist_ok=True)
