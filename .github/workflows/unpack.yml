@@ -1,0 +1,68 @@
+# Unpacks StockBill-repo.zip into the repository and commits the result.
+# Upload the zip to the top level of the repository (same name), and this runs by itself.
+name: Unpack uploaded zip
+on:
+  push:
+    branches: [main]
+    paths: ['StockBill-repo.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the zip (refuses unsafe paths; keeps backup.yml off until its secrets are set)
+        run: |
+          python3 - <<'PY'
+          import os, shutil, sys, zipfile
+
+          ZIP = "StockBill-repo.zip"
+          KEEP_OFF = {".github/workflows/backup.yml"}   # remove from this list once backup secrets are set
+
+          if not os.path.exists(ZIP):
+              print("No StockBill-repo.zip at the top level; nothing to do.")
+              sys.exit(0)
+
+          z = zipfile.ZipFile(ZIP)
+          bad = z.testzip()
+          if bad:
+              sys.exit(f"The zip is damaged (entry {bad}). Upload it again.")
+
+          names = [n for n in z.namelist() if not n.endswith("/")]
+          for n in names:
+              parts = n.replace("\\", "/").split("/")
+              if n.startswith("/") or ".." in parts or (parts[0] and ":" in parts[0]):
+                  sys.exit(f"Refused an unsafe path in the zip: {n}. Nothing was changed.")
+
+          written, skipped = [], []
+          for n in names:
+              if n in KEEP_OFF:
+                  skipped.append(n)
+                  continue
+              os.makedirs(os.path.dirname(n) or ".", exist_ok=True)
+              with z.open(n) as src, open(n, "wb") as dst:
+                  shutil.copyfileobj(src, dst)
+              written.append(n)
+
+          z.close()
+          os.remove(ZIP)
+          print(f"Unpacked {len(written)} files.")
+          for n in skipped:
+              print(f"Kept off (not unpacked): {n}")
+          PY
+      - name: Commit and push the unpacked files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Unpack StockBill-repo.zip into the repository"
+            git push
+          fi
+          
