@@ -40,13 +40,23 @@ for(const [label,role,sup] of screens){
   }
 }
 // update notice: mandatory and not user-tappable for a normal user; tappable for the owner
-run(`rulesMeta={version:3,build:'16.2',mandatory:true,allowUserUpdate:false,notes:'Test notice'}`);
+run(`rulesMeta={version:3,build:'16.3',mandatory:true,allowUserUpdate:false,notes:'Test notice'}`);
 run(`me={name:'Tester',uid:'u1',role:'keeper',super:false}`);
 const kb=run(`updateBanner()`);
 console.log('  keeper sees a required notice:',kb.includes('Update required'),'| cannot tap Update:',!kb.includes('Update now'));
 run(`me={name:'Owner',uid:'o1',role:'admin',super:true}`);
 const ob=run(`updateBanner()`);
 console.log('  owner can tap Update:',ob.includes('Update now'));
-run(`rulesMeta={version:3,build:'16.1'}`);
+run(`rulesMeta={version:3,build:'16.2'}`);
 console.log('  no notice when the build matches:',run(`updateBanner()`)==='');
+// automatic backup: due for an admin with an old or missing backup; not for others, nor when recent
+run(`me={name:'Admin',uid:'a1',role:'admin',super:false}; orgId='ORG1'; autoBackupBusy=false`);
+run(`backupStatus={lastAt:Date.now()-2*86400000,lastOk:true}`);
+console.log('  admin, last backup 2 days ago => due:', run(`autoBackupDue()`)===true);
+run(`backupStatus={lastAt:Date.now()-3600000,lastOk:true}`);
+console.log('  admin, backup 1 hour ago => not due:', run(`autoBackupDue()`)===false);
+run(`backupStatus=null`);
+console.log('  admin, never backed up => due:', run(`autoBackupDue()`)===true);
+run(`me={name:'Keeper',uid:'k1',role:'keeper',super:false}`);
+console.log('  keeper => never due:', run(`autoBackupDue()`)===false);
 console.log(errors?`screens with errors: ${errors}`:'every main screen drew without errors, for admin, keeper and platform owner');
