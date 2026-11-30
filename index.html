@@ -1444,6 +1444,21 @@ async function readerAddress(){
   const d=await db.doc("meta/idp").get();
   return d.exists&&d.data().readerUrl?String(d.data().readerUrl).replace(/\/$/,""):"";
 }
+// Works out why the reading service cannot be used. Reachable = it answers at all; allowed = this app may use it.
+async function diagnoseReader(url){
+  try{
+    const r=await fetch(url+"/v1/health",{cache:"no-store"});
+    const j=await r.json();
+    if(j.service!=="stockbill-idp")return {reachable:true,allowed:false,outdated:true};
+    return {reachable:true,allowed:!!j.originAllowed};
+  }catch(e){}
+  try{
+    await fetch(url+"/v1/health",{mode:"no-cors",cache:"no-store"});
+    return {reachable:true,allowed:false};
+  }catch(e){
+    return {reachable:false,allowed:false};
+  }
+}
 async function readWithReader(file){
   try{
     const isPdf=/\.pdf$/i.test(file.name);
@@ -1462,7 +1477,11 @@ async function readWithReader(file){
     try{
       res=await fetch(url+"/v1/extract",{method:"POST",headers:{authorization:"Bearer "+tok,"content-type":"application/json"},body:JSON.stringify(body)});
     }catch(netErr){
-      return say("Could not reach the reading service at "+url+". Check three things: (1) the address saved under Organisations is correct, (2) the reading service is deployed (its address opens and shows not found), (3) the address of this app ("+location.origin+") is in the allowed addresses list under Organisations. Then save and try again.",true);
+      const d=await diagnoseReader(url);
+      if(!d.reachable)return say("The reading service at "+url+" cannot be reached. Open that address in a browser: it should show not found. If it does not, check the address or deploy the service.",true);
+      if(d.outdated)return say("The reading service is running an older version. Redeploy it from the latest zip, then try again.",true);
+      if(!d.allowed)return say("The reading service is running, but this app's address ("+location.origin+") is not in its allowed list. The platform owner adds it under Organisations, waits up to five minutes, then you try again.",true);
+      return say("The reading service did not answer this request. Try again in a minute.",true);
     }
     const out=await res.json().catch(()=>({}));
     if(!res.ok)return say(out.error||"The reader could not read this file. Type the lines in by hand.",true);
@@ -2582,8 +2601,16 @@ function idpOriginsCard(){
   <label>Addresses (one per line)</label>
   <textarea id="idpOrigins" rows="5" style="width:100%">${esc(list.join("\n"))}</textarea>
   <label style="margin-top:8px">Photo and PDF reading service address</label><input id="idpReader" value="${esc((idpMeta&&idpMeta.readerUrl)||"")}" placeholder="https://stockbill-idp.your-subdomain.workers.dev" style="width:100%">
-  <div class="row" style="margin-top:8px"><button class="b" onclick="saveIdpOrigins()">Save addresses</button></div></div>`;
+  <div class="row" style="margin-top:8px"><button class="b" onclick="saveIdpOrigins()">Save addresses</button><button class="b s" onclick="testReaderConnection()">Test reader connection</button></div></div>`;
 }
+window.testReaderConnection=async()=>{
+  const url=gv("idpReader").trim().replace(/\/$/,"");
+  if(!url)return say("Enter the reading service address first.",true);
+  if(!/^https:\/\/[a-z0-9.-]+$/i.test(url))return say("The reading service address must start with https:// and have no slash at the end.",true);
+  const d=await diagnoseReader(url);
+  if(!d.reachable)return say("The reading service cannot be reached at "+url+". Check the address and that the service is deployed.",true);
+  say(d.allowed?"The reading service is running at "+url+", and this app is allowed to use it.":"The reading service is running at "+url+". This screen is not a shop address, so the allowed-list check is made from the shop's own app when it reads an invoice.");
+};
 window.saveIdpOrigins=async()=>{
   const lines=gv("idpOrigins").split(/\r?\n/).map(x=>x.trim().toLowerCase()).filter(Boolean);
   const unique=[...new Set(lines)];

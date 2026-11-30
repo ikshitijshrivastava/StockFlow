@@ -644,4 +644,43 @@ await t('the current slabs are 0, 0.25, 3, 5, 18 and 40 per cent', async () => {
   assert.deepEqual(SLABS_CURRENT, [0, 0.0025, 0.03, 0.05, 0.18, 0.40]);
 });
 
+// ---------- health check ----------
+await t('health check: running, and reports that a listed shop address is allowed', async () => {
+  resetOriginCache();
+  const fetchFn = async () => new Response(JSON.stringify(originsDoc(['https://shreesolar.pages.dev'])), { status: 200 });
+  const res = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://shreesolar.pages.dev' } }),
+    { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: '' }, { fetchFn, getJwks, now: () => NOW });
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.originAllowed, true);
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://shreesolar.pages.dev');
+  resetOriginCache();
+});
+await t('health check: an address that is not listed is reported as not allowed, with no allow header', async () => {
+  resetOriginCache();
+  const fetchFn = async () => new Response(JSON.stringify(originsDoc(['https://shreesolar.pages.dev'])), { status: 200 });
+  const res = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://other.pages.dev' } }),
+    { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: '' }, { fetchFn, getJwks, now: () => NOW });
+  const body = await res.json();
+  assert.equal(body.originAllowed, false);
+  assert.equal(res.headers.get('access-control-allow-origin'), null);
+  resetOriginCache();
+});
+
+// ---------- health check (used by the app to explain a connection failure) ----------
+await t('health check says the service is up and whether the asking app is allowed', async () => {
+  resetOriginCache();
+  const env = { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: 'https://shreesolar.pages.dev' };
+  const deps = { fetchFn: async () => new Response('{}', { status: 404 }), getJwks, now: () => NOW };
+  const ok = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://shreesolar.pages.dev' } }), env, deps);
+  const jok = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.equal(jok.ok, true);
+  assert.equal(jok.originAllowed, true);
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'https://shreesolar.pages.dev');
+  const no = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://other.pages.dev' } }), env, deps);
+  assert.equal((await no.json()).originAllowed, false);
+});
+
 console.log(`\n${pass} IDP and search checks passed`);

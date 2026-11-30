@@ -74,8 +74,23 @@ export default {
 /** The request handler, with its outside dependencies passed in so it can be tested. */
 export async function handle(request, env, deps) {
   const allowed = await allowedOrigins(env, deps);
-  const cors = corsHeaders(request.headers.get('origin'), allowed);
+  const origin = request.headers.get('origin');
+  const cors = corsHeaders(origin, allowed);
+  // Health check: no sign-in, no personal data. Lets the app say exactly what is wrong.
+  if (request.method === 'GET' && new URL(request.url).pathname === '/v1/health') {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '2', originAllowed: !!origin && allowed.includes(origin) }), {
+      status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  // Health check: open in the app to see whether the service is running and whether this address is allowed.
+  if (request.method === 'GET' && new URL(request.url).pathname === '/v1/health') {
+    return new Response(JSON.stringify({
+      ok: true,
+      originAllowed: !!origin && allowed.includes(origin),
+      checkedAt: new Date(deps.now()).toISOString(),
+    }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors } });
+  }
   const res = await route(request, env, deps);
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(cors)) headers.set(k, v);
