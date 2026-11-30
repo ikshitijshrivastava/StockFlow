@@ -250,7 +250,7 @@ function draw(){
   syncDrafts();applyLook();
   const ts=tabsFor();
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,orgs:()=>releaseCard()+orgsView()};
+  const views={items:itemsView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   $("#app").innerHTML=`<header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}</small>
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="auth.signOut()">Log out</button></header>
@@ -2411,7 +2411,7 @@ let allItems=[],allWhs=[],rulesMeta=null;
 const APP_RULES_VERSION=3;
 const newKey=()=>(typeof crypto!=="undefined"&&crypto.randomUUID)?crypto.randomUUID():(Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12));
 const randomPassword=()=>{const a=new Uint32Array(4);crypto.getRandomValues(a);return Array.from(a,x=>x.toString(36)).join("")+"Aa1!"};
-const APP_BUILD="16.2";   // change this with every release, and publish the same value from App updates
+const APP_BUILD="16.3";   // change this with every release, and publish the same value from App updates
 function updateBanner(){
   const rm=rulesMeta||{},owner=!!(me&&me.super);
   let html="";
@@ -2435,6 +2435,32 @@ window.applyUpdate=async()=>{
   }catch(e){console.warn("update check failed",e)}
   location.reload();
 };
+// Platform owner: the addresses allowed to call the document-reading service (stored in meta/idp)
+let idpMeta=null;
+const IDP_ORIGIN_RE=/^https:\/\/[a-z0-9.-]+$/;
+function idpOriginsCard(){
+  if(!me||!me.super)return "";
+  const list=(idpMeta&&idpMeta.origins)||[];
+  return `<div class="card"><h2>Document reading: allowed app addresses</h2>
+  <p class="mut">Add the address of each organisation's app, one per line, for example <b>https://sri-solar.pages.dev</b>. Use the full address with https:// and no slash at the end. The reading service picks up changes within five minutes. No redeploy is needed.</p>
+  <label>Addresses (one per line)</label>
+  <textarea id="idpOrigins" rows="5" style="width:100%">${esc(list.join("\n"))}</textarea>
+  <div class="row" style="margin-top:8px"><button class="b" onclick="saveIdpOrigins()">Save addresses</button></div></div>`;
+}
+window.saveIdpOrigins=async()=>{
+  const lines=gv("idpOrigins").split(/\r?\n/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const unique=[...new Set(lines)];
+  const bad=unique.filter(x=>!IDP_ORIGIN_RE.test(x));
+  if(bad.length)return say("These are not valid addresses: "+bad.join(", ")+". Use https:// and no slash at the end.",true);
+  if(unique.length>20)return say("Up to 20 addresses are allowed.",true);
+  try{
+    await db.doc("meta/idp").set({origins:unique,updatedAt:new Date().toISOString(),updatedBy:me.uid||""});
+    idpMeta={origins:unique};
+    say("Addresses saved. The reading service will pick them up within five minutes.");
+    draw();
+  }catch(e){err(e)}
+};
+
 // Platform owner: publish which build is live and who may apply it (stored in meta/rules)
 function releaseCard(){
   if(!me||!me.super)return "";
@@ -2497,7 +2523,7 @@ window.saveCompany=async()=>{
 };
 
 /* ---------- PLATFORM CONSOLE (platform owner only) ---------- */
-async function loadOrgs(){const rm=await db.doc("meta/rules").get().catch(()=>null);if(rm&&rm.exists)rulesMeta=rm.data();const s=await db.collection("orgs").get();orgsList=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))}
+async function loadOrgs(){const rm=await db.doc("meta/rules").get().catch(()=>null);if(rm&&rm.exists)rulesMeta=rm.data();const im=await db.doc("meta/idp").get().catch(()=>null);if(im&&im.exists)idpMeta=im.data();const s=await db.collection("orgs").get();orgsList=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))}
 const modBox=(o,k)=>`<label class="chk"><input type="checkbox" ${o.modules&&o.modules[k]?"checked":""} onchange="toggleMod('${o.id}','${k}',this.checked)"> ${MODS[k].label}${MODS[k].soon?" <span class='mut'>(soon)</span>":""}</label>`;
 function orgsView(){
   const mk=Object.entries(MODS);

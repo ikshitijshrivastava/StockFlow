@@ -174,6 +174,13 @@ export function parseModelJson(text) {
   return JSON.parse(str.slice(start, end + 1));
 }
 
+/** Decodes base64 (no data: prefix) to bytes. Returns null if the text is not valid base64. */
+export function base64ToBytes(text) {
+  const clean = String(text ?? '').replace(/\s/g, '');
+  if (!clean || clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) return null;
+  return Uint8Array.from(atob(clean), c => c.charCodeAt(0)).buffer;
+}
+
 export function bytesToBase64(bytes) {
   const u8 = new Uint8Array(bytes);
   let s = '';

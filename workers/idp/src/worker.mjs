@@ -3,7 +3,7 @@
 // It returns a proposal for review. It writes nothing to Firestore.
 // Bindings: env.AI (Workers AI), env.DOCS (R2 bucket), env.PROJECT_ID (Firebase project ID, a plain string).
 import { verifyFirebaseIdToken, fetchGoogleJwks, membershipFor } from './auth.mjs';
-import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES } from './extract.mjs';
+import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes } from './extract.mjs';
 import { checkLines, checkTotals, lowConfidencePaths } from './validation.mjs';
 import { matchParty, rankSkus } from './fuzzy.mjs';
 import { sha256Hex } from './validation.mjs';
@@ -17,7 +17,38 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
 
-/** CORS: only the origins listed in ALLOWED_ORIGINS (comma separated) may call the Worker from a browser. */
+// The allowed-address list lives in the database (meta/idp), changed by the platform owner in the app.
+// It's read without a sign-in (the document holds only addresses), cached for 5 minutes,
+// and falls back to ALLOWED_ORIGINS in wrangler.toml if the database can't be reached.
+const ORIGIN_CACHE_MS = 5 * 60 * 1000;
+let originCache = null; // { list, at }
+
+export function resetOriginCache() { originCache = null; }
+
+export function parseOriginsDoc(doc) {
+  const values = doc?.fields?.origins?.arrayValue?.values ?? [];
+  return values.map(v => v?.stringValue).filter(x => typeof x === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(x));
+}
+
+export async function allowedOrigins(env, deps) {
+  const now = deps.now();
+  if (originCache && now - originCache.at < ORIGIN_CACHE_MS) return originCache.list;
+  const fallback = String(env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/meta/idp`;
+    const res = await deps.fetchFn(url);
+    if (res.ok) {
+      const list = [...new Set([...parseOriginsDoc(await res.json()), ...fallback])];
+      originCache = { list, at: now }; // cached only after a successful read
+      return list;
+    }
+  } catch {
+    // unreachable: fall through to the fallback, which is NOT cached so the next request retries
+  }
+  return fallback;
+}
+
+/** CORS: only the listed addresses may call the Worker from a browser. */
 export function corsHeaders(origin, allowed) {
   if (!origin || !allowed.includes(origin)) return {};
   return {
@@ -41,7 +72,7 @@ export default {
 
 /** The request handler, with its outside dependencies passed in so it can be tested. */
 export async function handle(request, env, deps) {
-  const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+  const allowed = await allowedOrigins(env, deps);
   const cors = corsHeaders(request.headers.get('origin'), allowed);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const res = await route(request, env, deps);
@@ -68,10 +99,13 @@ async function route(request, env, deps) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'request is not valid JSON' }, 400); }
-  const { oid, r2Key, mimeType, sizeBytes, masters = {}, aliases = {} } = body || {};
+  const { oid, r2Key, mimeType, masters = {}, aliases = {} } = body || {};
+  // Direct mode: the photo is sent in the request as base64 and is not stored anywhere (no R2 needed).
+  const direct = typeof body?.imageBase64 === 'string';
+  const sizeBytes = direct ? Math.floor(body.imageBase64.length * 3 / 4) : body?.sizeBytes;
 
   if (typeof oid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(oid)) return json({ error: 'bad organisation' }, 400);
-  if (typeof r2Key !== 'string' || !r2Key.startsWith(`orgs/${oid}/`) || r2Key.includes('..')) {
+  if (!direct && (typeof r2Key !== 'string' || !r2Key.startsWith(`orgs/${oid}/`) || r2Key.includes('..'))) {
     return json({ error: 'that file does not belong to this organisation' }, 403);
   }
   if (!ALLOWED_MIME.includes(mimeType)) return json({ error: 'unsupported file type (JPG, PNG or WebP)' }, 415);
@@ -84,9 +118,16 @@ async function route(request, env, deps) {
   if (!member) return json({ error: 'you are not a member of this organisation' }, 403);
   if (!UPLOAD_ROLES.includes(member.role)) return json({ error: 'your role cannot process vouchers' }, 403);
 
-  const obj = await env.DOCS.get(r2Key);
-  if (!obj) return json({ error: 'file not found' }, 404);
-  const bytes = await obj.arrayBuffer();
+  let bytes;
+  if (direct) {
+    bytes = base64ToBytes(body.imageBase64);
+    if (!bytes) return json({ error: 'image data is not valid base64' }, 400);
+  } else {
+    if (!env.DOCS) return json({ error: 'stored files are not enabled; send the image directly' }, 400);
+    const obj = await env.DOCS.get(r2Key);
+    if (!obj) return json({ error: 'file not found' }, 404);
+    bytes = await obj.arrayBuffer();
+  }
   if (bytes.byteLength > OCR_MAX_BYTES) return json({ error: 'image is too large for OCR (3 MB limit). Resize it and upload again.' }, 413);
 
   let raw;
@@ -158,6 +199,9 @@ async function handleUpload(request, env, deps) {
   const member = await membershipFor({ projectId: env.PROJECT_ID, oid, uid: who.uid, idToken, fetchFn: deps.fetchFn });
   if (!member) return json({ error: 'you are not a member of this organisation' }, 403);
   if (!UPLOAD_ROLES.includes(member.role)) return json({ error: 'your role cannot upload vouchers' }, 403);
+
+  // No storage bucket configured: the file is verified and not kept. Duplicates are checked in Firestore.
+  if (!env.DOCS) return json({ status: 'hash_only', sha256: declared, sizeBytes: bytes.byteLength }, 201);
 
   const r2Key = `orgs/${oid}/docs/${declared}`;
   if (await env.DOCS.head(r2Key)) return json({ error: 'this exact file was already uploaded', duplicate: true, r2Key }, 409);

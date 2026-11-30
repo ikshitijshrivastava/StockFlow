@@ -104,3 +104,12 @@ match /orgs/{oid}/audit_logs/{logId} {
     && request.resource.data.action in ['approve', 'reject', 'post', 'reverse'];
   allow update, delete: if false;
 }
+
+// Allowed app addresses for the document-reading service (meta/idp).
+// Anyone can read it, because it holds only web addresses (the reading service reads it without a sign-in).
+// Only the platform owner can change it.
+match /meta/idp {
+  allow read: if true;
+  allow write: if request.auth != null
+    && exists(/databases/$(database)/documents/platform/$(request.auth.uid));
+}

@@ -2,14 +2,10 @@ name = "stockbill-idp"
 main = "src/worker.mjs"
 compatibility_date = "2026-01-01"
 
-# Bindings: Workers AI (free daily allowance), the R2 bucket that holds uploads,
-# and the Firebase project ID (not a secret: it appears in the app's own config).
+# Bindings: Workers AI (free daily allowance) and the Firebase project ID (not a secret).
+# R2 is optional and not configured: photos are sent directly and not stored.
 [ai]
 binding = "AI"
-
-[[r2_buckets]]
-binding = "DOCS"
-bucket_name = "stockbill-docs"
 
 [vars]
 PROJECT_ID = "stockflow-d27fe"

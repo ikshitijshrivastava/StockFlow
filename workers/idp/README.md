@@ -20,11 +20,21 @@ Not built yet (next steps, in order):
 - The Workers AI model's input format must be checked against the current catalogue before deploying (see `VISION_MODEL` and `runVision` in `src/extract.mjs`).
 - The approval writes use the existing `stock` and `purchases` collections. Check their rules (see the notes in `firebase/idp-search.rules`).
 
-## Deploy (Cloudflare, free tier)
-1. Create an R2 bucket named `stockbill-docs`.
-2. Enable Workers AI on the account.
-3. In `workers/idp`, run `npx wrangler deploy`.
-4. Set `ALLOWED_ORIGINS` in `wrangler.toml` to each customer's Pages address, separated by commas.
-5. Merge `firebase/idp-search.rules` into `firebase/firestore.rules` and test with `firebase emulators:start` before publishing.
+## Deploy (Cloudflare, no storage bucket needed)
+1. Enable Workers AI on the account (free daily allowance).
+2. In `workers/idp`, deploy with `npx wrangler deploy` (or import the repository in the dashboard, root directory `workers/idp`).
+3. Set `ALLOWED_ORIGINS` in `wrangler.toml` to each customer's Pages address, separated by commas.
+4. Merge `firebase/idp-search.rules` into `firebase/firestore.rules` and test with `firebase emulators:start` before publishing.
+
+Photos are sent directly to the Worker and are not stored in Cloudflare. R2 storage is optional and not configured; add it later if you want central copies.
 
 No secret is stored: the Worker checks sign-ins with Google's public keys, and checks membership by asking Firestore with the user's own token, so the security rules decide.
+
+## Adding a new organisation's address (owner, from the app)
+1. Sign in to StockBill as the platform owner, and open the **Organisations** tab.
+2. Find **Document reading: allowed app addresses**.
+3. Add the new address on its own line, for example `https://new-shop.pages.dev`. Use https:// and no slash at the end.
+4. Tap **Save addresses**. The reading service accepts the new address within five minutes. No redeploy is needed.
+
+The list in `wrangler.toml` is only a backup for when the database can't be reached.
+

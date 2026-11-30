@@ -4,7 +4,7 @@ import { parseQuery, search, highlight, toSearchDoc } from '../src/search.mjs';
 import { rankSkus, matchParty, tokenSetRatio, textScore } from '../src/fuzzy.mjs';
 import { validateExtraction } from '../src/extract.mjs';
 import { verifyFirebaseIdToken } from '../src/auth.mjs';
-import { handle } from '../src/worker.mjs';
+import { handle, allowedOrigins, resetOriginCache, parseOriginsDoc } from '../src/worker.mjs';
 import { planApproval, diffObjects } from '../src/approve.mjs';
 
 let pass = 0;
@@ -421,6 +421,71 @@ await t('an image over the OCR size cap is refused before the model is called', 
   assert.equal(res.status, 413);
   assert.equal(called, false);
   delete r2['orgs/ORG1/docs/big.png'];
+});
+
+// ---------- no-storage (free) mode ----------
+await t('direct mode: a photo sent in the request is read with no storage bucket', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => ({ response: JSON.stringify(validExtraction()) }) } };
+  const tok = await signToken(goodClaims());
+  const body = { oid: 'ORG1', mimeType: 'image/png', imageBase64: Buffer.from([137, 80, 78, 71]).toString('base64') };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal((await res.json()).status, 'needs_review');
+});
+await t('direct mode: invalid base64 is refused', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => ({ response: '{}' }) } };
+  const tok = await signToken(goodClaims());
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ oid: 'ORG1', mimeType: 'image/png', imageBase64: '!!!not base64!!!' }) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 400);
+});
+await t('upload without a bucket verifies the fingerprint and stores nothing', async () => {
+  const bytes = new TextEncoder().encode('no-storage-file');
+  const hash = await (await import('../src/validation.mjs')).sha256Hex(bytes.buffer);
+  const env = { PROJECT_ID: PROJECT };
+  const res = await handle(new Request('https://idp.example/v1/upload', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims())}`, 'x-oid': 'ORG1', 'x-sha256': hash, 'content-type': 'image/jpeg' }, body: bytes }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).status, 'hash_only');
+});
+
+// ---------- allowed addresses from the database ----------
+const originsDoc = list => ({ fields: { origins: { arrayValue: { values: list.map(stringValue => ({ stringValue })) } } } });
+await t('addresses saved by the owner are read from the database and used for CORS', async () => {
+  resetOriginCache();
+  let calls = 0;
+  const fetchFn = async url => { calls++; assert.ok(url.endsWith('/documents/meta/idp')); return new Response(JSON.stringify(originsDoc(['https://new-shop.pages.dev'])), { status: 200 }); };
+  const env = { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: 'https://old.pages.dev' };
+  const list = await allowedOrigins(env, { fetchFn, now: () => NOW });
+  assert.ok(list.includes('https://new-shop.pages.dev'));
+  assert.ok(list.includes('https://old.pages.dev'), 'wrangler list is kept as fallback');
+  // cached: a second call within five minutes does not hit the database
+  await allowedOrigins(env, { fetchFn, now: () => NOW + 60000 });
+  assert.equal(calls, 1);
+});
+await t('when the database cannot be reached, the wrangler list is used', async () => {
+  resetOriginCache();
+  const fetchFn = async () => { throw new Error('network down'); };
+  const list = await allowedOrigins({ PROJECT_ID: PROJECT, ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' }, { fetchFn, now: () => NOW });
+  assert.deepEqual(list, ['https://sri-solar.pages.dev']);
+});
+await t('bad or unsafe entries in the database are ignored', () => {
+  const got = parseOriginsDoc(originsDoc(['https://ok.pages.dev', 'http://plain.example', 'https://evil.example/path', 'javascript:alert(1)']));
+  assert.deepEqual(got, ['https://ok.pages.dev']);
+});
+await t('a new address added in the database allows the browser preflight', async () => {
+  resetOriginCache();
+  const fetchFn = async () => new Response(JSON.stringify(originsDoc(['https://brand-new.pages.dev'])), { status: 200 });
+  const env = { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: '' };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://brand-new.pages.dev' } }),
+    env, { fetchFn: async (url, init) => (url.includes('/meta/idp') ? fetchFn() : fakeFirestore(MEMBERS)(url, init)), getJwks, now: () => NOW });
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://brand-new.pages.dev');
+  resetOriginCache();
 });
 
 console.log(`\n${pass} IDP and search checks passed`);
