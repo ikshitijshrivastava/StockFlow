@@ -1371,6 +1371,18 @@ function dpSync(){
 window.dpAdd=()=>{dpSync();dp.lines.push({code:"",qty:"",rate:"",gst:"",amount:"",hsn:""});draw()};
 window.dpDel=i=>{dpSync();dp.lines.splice(i,1);if(!dp.lines.length)dp.lines.push({code:"",qty:"",rate:"",gst:"",amount:"",hsn:""});draw()};
 window.dpPick=i=>{dpSync();const l=dp.lines[i],it=itemsById()[l.code];if(it){if(l.rate===""||l.rate===undefined)l.rate=it.rate||"";if(l.gst===""||l.gst===undefined||l.gst===null)l.gst=it.gst??""}draw()};
+// Template for purchase invoices typed or uploaded as Excel/CSV. Same reading rules as the parser above.
+window.tplInvoice=()=>{
+  csvDownload("purchase_invoice_template.csv",["Supplier:","Sunrise Solar Traders"],[
+    ["GSTIN:","27AAPFU0939F1ZV"],
+    ["Invoice no:","INV-2026-001"],
+    ["Invoice date:","30/11/2026"],
+    [],
+    ["Item code","Item name","HSN","Qty","Rate","GST%","Amount"],
+    ["ITM001","Solar panel 540W","8541",10,9500,12,95000],
+    ["","Total","","","","",95000]
+  ]);
+};
 window.readInvoice=async file=>{
   if(!file)return;
   const ext=(file.name.split(".").pop()||"").toLowerCase();
@@ -1406,7 +1418,7 @@ function dpView(){
   }).join("");
   const chk=checkDirectPurchase(dp,im),warns=[...(dp.warnings||[]),...chk.soft];
   return `<div class="card"><h2>Purchase entry (no purchase order)</h2>
-  <div class="row"><label class="b s" style="cursor:pointer">Upload invoice (Excel or CSV)<input type="file" id="invfile" accept=".csv,.xlsx,.xls" style="display:none" onchange="readInvoice(this.files[0])"></label>
+  <div class="row"><button class="b s" onclick="tplInvoice()">Download invoice template</button><button class="b s" onclick="document.getElementById('invfile').click()">Upload invoice (Excel or CSV)</button><input type="file" id="invfile" accept=".csv,.xlsx,.xls" style="display:none" onchange="readInvoice(this.files[0]);this.value=''">
   <span class="mut">${dp.fileName?"Read from "+esc(dp.fileName):"or type the lines in below"}</span></div>
   ${chk.blocking.length?`<div class="msg e" style="white-space:normal">${chk.blocking.map(esc).join("<br>")}</div>`:""}
   ${warns.length?`<div class="msg e" style="white-space:normal">${warns.map(esc).join("<br>")}</div>`:""}
@@ -2411,7 +2423,7 @@ let allItems=[],allWhs=[],rulesMeta=null;
 const APP_RULES_VERSION=3;
 const newKey=()=>(typeof crypto!=="undefined"&&crypto.randomUUID)?crypto.randomUUID():(Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12));
 const randomPassword=()=>{const a=new Uint32Array(4);crypto.getRandomValues(a);return Array.from(a,x=>x.toString(36)).join("")+"Aa1!"};
-const APP_BUILD="16.3";   // change this with every release, and publish the same value from App updates
+const APP_BUILD="16.4";   // change this with every release, and publish the same value from App updates
 function updateBanner(){
   const rm=rulesMeta||{},owner=!!(me&&me.super);
   let html="";
