@@ -27,3 +27,4 @@ echo "ALL CHECKS PASSED"
 node tests/test_backup_schedule.js
 node workers/idp/test/idp.test.mjs
 node tests/test_invoice_template.js
+node tests/test_photo_reader.js

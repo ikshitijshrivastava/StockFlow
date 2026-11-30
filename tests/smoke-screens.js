@@ -40,14 +40,14 @@ for(const [label,role,sup] of screens){
   }
 }
 // update notice: mandatory and not user-tappable for a normal user; tappable for the owner
-run(`rulesMeta={version:3,build:'16.5',mandatory:true,allowUserUpdate:false,notes:'Test notice'}`);
+run(`rulesMeta={version:3,build:'16.6',mandatory:true,allowUserUpdate:false,notes:'Test notice'}`);
 run(`me={name:'Tester',uid:'u1',role:'keeper',super:false}`);
 const kb=run(`updateBanner()`);
 console.log('  keeper sees a required notice:',kb.includes('Update required'),'| cannot tap Update:',!kb.includes('Update now'));
 run(`me={name:'Owner',uid:'o1',role:'admin',super:true}`);
 const ob=run(`updateBanner()`);
 console.log('  owner can tap Update:',ob.includes('Update now'));
-run(`rulesMeta={version:3,build:'16.4'}`);
+run(`rulesMeta={version:3,build:'16.5'}`);
 console.log('  no notice when the build matches:',run(`updateBanner()`)==='');
 // automatic backup: due for an admin with an old or missing backup; not for others, nor when recent
 run(`me={name:'Admin',uid:'a1',role:'admin',super:false}; orgId='ORG1'; autoBackupBusy=false`);
