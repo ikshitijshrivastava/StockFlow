@@ -1,6 +1,6 @@
 // OCR extraction: the model prompt, the strict JSON contract, validation and the model call.
 // Model: Cloudflare Workers AI (free daily allowance). PDFs are rendered to PNG in the browser first.
-import { rupeesToPaise, isValidGstin, GST_RATES } from './validation.mjs';
+import { rupeesToPaise, isValidGstin } from './validation.mjs';
 
 // Set to the vision model you choose from the Workers AI catalogue. Check its input format before deploying.
 export const VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
@@ -8,11 +8,19 @@ export const VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
 export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'delivery_challan', 'payment_voucher', 'receipt_voucher', 'unknown'];
 
 export const EXTRACT_PROMPT = [
-  'You read one Indian business voucher image and return ONLY a JSON object matching the schema.',
-  'Money: plain numbers as strings with two decimals, no currency symbol, no thousands separators (e.g. "24500.00").',
-  'Dates: YYYY-MM-DD. GSTIN: 15 characters, or "" if absent. placeOfSupply: two-digit state code and name, e.g. "27-Maharashtra".',
-  'Use gstRate as a fraction (0.18 for 18%). If a value is not visible, use "" or 0 and give it confidence 0.',
-  'Give every field a confidence from 0 to 1. Do not guess values that are not on the page.',
+  'You read one page of an Indian business invoice (a picture) and return ONLY a JSON object matching the schema.',
+  'Supplier = the company that ISSUED the invoice: its name and GSTIN are in the header block at the top, usually beside the words "Tax Invoice". Never use "Party Details", "Bill to", "Buyer" or "Consignee" as the supplier.',
+  'Buyer = the "Buyer (Bill to)" block: buyerName and buyerGstin. The "Consignee (Ship to)" block is not the buyer.',
+  'Place of supply: the buyer state code and name, e.g. "22-Chhattisgarh", unless the document prints "Place of Supply" explicitly.',
+  'Dates: YYYY-MM-DD (13-Nov-26 becomes 2026-11-13). Invoice number: as printed, without the label.',
+  'Money: plain numbers as strings with two decimals, no currency symbol, no thousands separators (e.g. "189000.00").',
+  'Each line: rate = price per unit before tax; taxableValue = quantity x rate minus discount. GST is NEVER combined into one rate: cgstRate and sgstRate are the CGST and SGST rates printed for that line, as fractions (9% -> 0.09; 2.5% -> 0.025), with their amounts in cgst and sgst. For an inter-state (IGST) invoice put the rate in igstRate, and 0 in cgstRate and sgstRate.',
+  'lineTotal = taxableValue + cgst + sgst + igst. If the document shows only the taxable amount in its Amount column, do not use it as lineTotal; add the tax to it.',
+  'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed round-off, "0.00" if none; grandTotal = the final amount payable.',
+  'This picture may be one page of a multi-page invoice. If this page has no items, return lines as []. If it has no invoice totals, leave the totals fields as "" rather than guessing.',
+  'e-Way Bill pages and delivery notes without prices: return lines as [] and leave the totals empty.',
+  'If a value is not visible, use "" or 0 and give it confidence 0. Do not guess values that are not on the page.',
+  'Give every field a confidence from 0 to 1.',
 ].join('\n');
 
 /** JSON schema sent to the model. The validator below enforces the same rules. */
@@ -27,17 +35,17 @@ export const EXTRACT_JSON_SCHEMA = {
       properties: {
         voucherNo: { type: 'string' }, date: { type: 'string' }, dueDate: { type: 'string' },
         referenceNo: { type: 'string' }, partyName: { type: 'string' }, gstin: { type: 'string' },
-        placeOfSupply: { type: 'string' },
+        placeOfSupply: { type: 'string' }, buyerName: { type: 'string' }, buyerGstin: { type: 'string' },
       },
     },
     lines: {
       type: 'array', minItems: 1, maxItems: 200,
       items: {
         type: 'object',
-        required: ['description', 'hsnSac', 'qty', 'uom', 'rate', 'taxableValue', 'gstRate', 'lineTotal', 'confidence'],
+        required: ['description', 'hsnSac', 'qty', 'uom', 'rate', 'taxableValue', 'cgstRate', 'sgstRate', 'igstRate', 'lineTotal', 'confidence'],
         properties: {
           description: { type: 'string' }, hsnSac: { type: 'string' }, qty: { type: 'number' }, uom: { type: 'string' },
-          rate: { type: 'string' }, discount: { type: 'string' }, taxableValue: { type: 'string' }, gstRate: { type: 'number' },
+          rate: { type: 'string' }, discount: { type: 'string' }, taxableValue: { type: 'string' }, cgstRate: { type: 'number' }, sgstRate: { type: 'number' }, igstRate: { type: 'number' },
           cgst: { type: 'string' }, sgst: { type: 'string' }, igst: { type: 'string' }, lineTotal: { type: 'string' },
           confidence: { type: 'number' },
         },
@@ -56,6 +64,62 @@ export const EXTRACT_JSON_SCHEMA = {
 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Combines the readings of several pages of one invoice into one reading.
+ * Header: the first page that gives a value wins. Lines: all lines, with exact repeats removed.
+ * Totals: the first page that gives each total wins. Confidence: the best reading of each field.
+ * Pages with no items or no totals (continuation and e-Way Bill pages) simply add nothing.
+ */
+export function mergeRawPages(pages) {
+  const list = (pages || []).filter(p => p && typeof p === 'object');
+  if (!list.length) return null;
+  const firstValue = (getter) => {
+    for (const p of list) {
+      const v = getter(p);
+      if (v !== undefined && v !== null && String(v).trim() !== '') return v;
+    }
+    return undefined;
+  };
+  const header = {};
+  for (const k of ['voucherNo', 'date', 'dueDate', 'referenceNo', 'partyName', 'gstin', 'placeOfSupply', 'buyerName', 'buyerGstin']) {
+    const v = firstValue(p => (p.header || {})[k]);
+    if (v !== undefined) header[k] = v;
+  }
+  const lines = [];
+  const seen = new Set();
+  for (const p of list) {
+    for (const l of (Array.isArray(p.lines) ? p.lines : [])) {
+      const key = JSON.stringify(l);
+      if (!seen.has(key)) { seen.add(key); lines.push(l); }
+    }
+  }
+  const totals = {};
+  for (const k of ['subtotal', 'totalTax', 'roundOff', 'grandTotal']) {
+    const v = firstValue(p => (p.totals || {})[k]);
+    if (v !== undefined) totals[k] = v;
+  }
+  const payment = {};
+  for (const k of ['mode', 'utr']) {
+    const v = firstValue(p => (p.payment || {})[k]);
+    if (v !== undefined) payment[k] = v;
+  }
+  const classification = firstValue(p => (p.classification !== 'unknown' ? p.classification : undefined)) || 'unknown';
+  const fieldConfidence = {};
+  for (const p of list) {
+    for (const [k, c] of Object.entries(p.fieldConfidence || {})) {
+      if (typeof c === 'number') fieldConfidence[k] = k in fieldConfidence ? Math.max(fieldConfidence[k], c) : c;
+    }
+  }
+  return {
+    classification,
+    header,
+    lines,
+    totals: Object.keys(totals).length ? totals : undefined,
+    payment,
+    fieldConfidence: Object.keys(fieldConfidence).length ? fieldConfidence : undefined,
+  };
+}
 
 /**
  * Validates the model output and converts it to integer paise and milli-units.
@@ -82,7 +146,9 @@ export function validateExtraction(o) {
       if (!/^\d{4,8}$/.test(l.hsnSac || '')) e('hsnSac');
       if (typeof l.qty !== 'number' || !(l.qty > 0)) e('qty');
       if (typeof l.uom !== 'string' || !l.uom) e('uom');
-      if (!GST_RATES.includes(l.gstRate)) e('gstRate');
+      for (const k of ['cgstRate', 'sgstRate', 'igstRate']) {
+        if (typeof l[k] !== 'number' || l[k] < 0 || l[k] > 0.5) e(k);
+      }
       if (typeof l.confidence !== 'number' || l.confidence < 0 || l.confidence > 1) e('confidence');
       lines.push({
         description: l.description, hsnSac: l.hsnSac, uom: l.uom,
@@ -90,7 +156,7 @@ export function validateExtraction(o) {
         ratePaise: rupeesToPaise(l.rate),
         discountPaise: rupeesToPaise(l.discount || '0'),
         taxableValuePaise: rupeesToPaise(l.taxableValue),
-        gstRate: l.gstRate,
+        cgstRate: l.cgstRate, sgstRate: l.sgstRate, igstRate: l.igstRate,
         cgstPaise: rupeesToPaise(l.cgst || '0'),
         sgstPaise: rupeesToPaise(l.sgst || '0'),
         igstPaise: rupeesToPaise(l.igst || '0'),
@@ -125,7 +191,7 @@ export function validateExtraction(o) {
     fieldConfidence: fc,
     value: {
       classification: o.classification,
-      header: { ...h, gstin, placeOfSupplyCode: h.placeOfSupply.slice(0, 2) },
+      header: { ...h, gstin, buyerGstin: String(h.buyerGstin ?? '').toUpperCase(), placeOfSupplyCode: h.placeOfSupply.slice(0, 2) },
       lines,
       totals,
       payment: o.payment || {},

@@ -3,13 +3,14 @@
 // It returns a proposal for review. It writes nothing to Firestore.
 // Bindings: env.AI (Workers AI), env.DOCS (R2 bucket), env.PROJECT_ID (Firebase project ID, a plain string).
 import { verifyFirebaseIdToken, fetchGoogleJwks, membershipFor } from './auth.mjs';
-import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes } from './extract.mjs';
+import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes, mergeRawPages } from './extract.mjs';
 import { checkLines, checkTotals, lowConfidencePaths } from './validation.mjs';
 import { matchParty, rankSkus } from './fuzzy.mjs';
 import { sha256Hex } from './validation.mjs';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
+export const MAX_PAGES = 6;
 const UPLOAD_ROLES = ['admin', 'manager', 'billdesk'];
 const MAX_PARTIES = 2000, MAX_ITEMS = 5000;
 
@@ -101,15 +102,20 @@ async function route(request, env, deps) {
   try { body = await request.json(); } catch { return json({ error: 'request is not valid JSON' }, 400); }
   const { oid, r2Key, mimeType, masters = {}, aliases = {} } = body || {};
   // Direct mode: the photo is sent in the request as base64 and is not stored anywhere (no R2 needed).
-  const direct = typeof body?.imageBase64 === 'string';
-  const sizeBytes = direct ? Math.floor(body.imageBase64.length * 3 / 4) : body?.sizeBytes;
+  // Pages: a list of pictures, one per page (a PDF). A single picture is still accepted.
+  const pagesIn = Array.isArray(body?.pages) ? body.pages : (typeof body?.imageBase64 === 'string' ? [body.imageBase64] : null);
+  const direct = pagesIn !== null;
+  const sizeBytes = direct ? undefined : body?.sizeBytes;
 
   if (typeof oid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(oid)) return json({ error: 'bad organisation' }, 400);
   if (!direct && (typeof r2Key !== 'string' || !r2Key.startsWith(`orgs/${oid}/`) || r2Key.includes('..'))) {
     return json({ error: 'that file does not belong to this organisation' }, 403);
   }
   if (!ALLOWED_MIME.includes(mimeType)) return json({ error: 'unsupported file type (JPG, PNG or WebP)' }, 415);
-  if (!(sizeBytes > 0 && sizeBytes <= MAX_BYTES)) return json({ error: 'file is too large (10 MB limit)' }, 413);
+  if (!direct && !(sizeBytes > 0 && sizeBytes <= MAX_BYTES)) return json({ error: 'file is too large (10 MB limit)' }, 413);
+  if (direct && (pagesIn.length < 1 || pagesIn.length > MAX_PAGES)) {
+    return json({ error: `send between 1 and ${MAX_PAGES} pages` }, 400);
+  }
   if ((masters.parties || []).length > MAX_PARTIES || (masters.items || []).length > MAX_ITEMS) {
     return json({ error: 'masters list is too long' }, 413);
   }
@@ -118,34 +124,49 @@ async function route(request, env, deps) {
   if (!member) return json({ error: 'you are not a member of this organisation' }, 403);
   if (!UPLOAD_ROLES.includes(member.role)) return json({ error: 'your role cannot process vouchers' }, 403);
 
-  let bytes;
+  // Pages to read: the direct pictures, or the one stored file.
+  let pageBytes = [];
   if (direct) {
-    bytes = base64ToBytes(body.imageBase64);
-    if (!bytes) return json({ error: 'image data is not valid base64' }, 400);
+    for (let i = 0; i < pagesIn.length; i++) {
+      const b = base64ToBytes(pagesIn[i]);
+      if (!b) return json({ error: `page ${i + 1} is not valid image data` }, 400);
+      if (b.byteLength > OCR_MAX_BYTES) return json({ error: `page ${i + 1} is too large for OCR (3 MB limit). Resize it and upload again.` }, 413);
+      pageBytes.push(b);
+    }
   } else {
     if (!env.DOCS) return json({ error: 'stored files are not enabled; send the image directly' }, 400);
     const obj = await env.DOCS.get(r2Key);
     if (!obj) return json({ error: 'file not found' }, 404);
-    bytes = await obj.arrayBuffer();
-  }
-  if (bytes.byteLength > OCR_MAX_BYTES) return json({ error: 'image is too large for OCR (3 MB limit). Resize it and upload again.' }, 413);
-
-  let raw;
-  try {
-    raw = await runVision(env.AI, bytes, mimeType);
-  } catch {
-    return json({ status: 'failed', error: 'OCR service is busy, try again shortly' }, 503);
+    const b = await obj.arrayBuffer();
+    if (b.byteLength > OCR_MAX_BYTES) return json({ error: 'image is too large for OCR (3 MB limit). Resize it and upload again.' }, 413);
+    pageBytes.push(b);
   }
 
-  let parsed;
-  try { parsed = parseModelJson(raw); } catch { return json({ status: 'failed', error: 'OCR output could not be read' }, 422); }
+  // Read each page. A page that cannot be read stops the whole invoice, so nothing partial is saved.
+  const rawPages = [];
+  for (let i = 0; i < pageBytes.length; i++) {
+    let raw;
+    try {
+      raw = await runVision(env.AI, pageBytes[i], mimeType);
+    } catch {
+      return json({ status: 'failed', error: 'OCR service is busy, try again shortly' }, 503);
+    }
+    try {
+      rawPages.push(parseModelJson(raw));
+    } catch {
+      return json({ status: 'failed', error: `OCR output could not be read (page ${i + 1})` }, 422);
+    }
+  }
 
-  const v = validateExtraction(parsed);
+  // Combine the pages, then run the full checks on the whole invoice.
+  const merged = mergeRawPages(rawPages);
+  const v = validateExtraction(merged);
   if (!v.ok) return json({ status: 'failed', error: 'OCR output did not match the expected layout', errors: v.errors }, 422);
+  const parsed = merged;
 
   const x = v.value;
   const discrepancies = [
-    ...checkLines(x.lines, x.header.gstin, x.header.placeOfSupplyCode),
+    ...checkLines(x.lines, x.header.gstin, x.header.placeOfSupplyCode, x.header.date),
     ...checkTotals(x.lines, x.totals),
   ];
   const party = matchParty({ name: x.header.partyName, gstin: x.header.gstin }, masters.parties || []);
@@ -166,6 +187,7 @@ async function route(request, env, deps) {
     discrepancies,
     matches: { party, lines: lineMatches },
     rawModelOutput: parsed,
+    pagesRead: rawPages.length,
     memberRole: member.role,
   });
 }

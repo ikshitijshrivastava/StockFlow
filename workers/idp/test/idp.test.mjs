@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { parseQuery, search, highlight, toSearchDoc } from '../src/search.mjs';
 import { rankSkus, matchParty, tokenSetRatio, textScore } from '../src/fuzzy.mjs';
-import { validateExtraction } from '../src/extract.mjs';
+import { validateExtraction, mergeRawPages } from '../src/extract.mjs';
+import { checkLines, checkTotals, isValidGstin } from '../src/validation.mjs';
 import { verifyFirebaseIdToken } from '../src/auth.mjs';
 import { handle, allowedOrigins, resetOriginCache, parseOriginsDoc } from '../src/worker.mjs';
 import { planApproval, diffObjects } from '../src/approve.mjs';
@@ -19,7 +20,7 @@ const validExtraction = () => ({
   classification: 'tax_invoice',
   header: { voucherNo: 'INV/26/001', date: '2026-05-10', partyName: 'Ganesh Traders', gstin: GSTIN, placeOfSupply: '27-Maharashtra', referenceNo: 'PO-12' },
   lines: [{ description: 'Solar Panel 540W Mono', hsnSac: '85414300', qty: 2.5, uom: 'Nos', rate: '100.00', discount: '5.00',
-    taxableValue: '245.00', gstRate: 0.18, cgst: '22.05', sgst: '22.05', igst: '0', lineTotal: '289.10', confidence: 0.95 }],
+    taxableValue: '245.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '22.05', sgst: '22.05', igst: '0', lineTotal: '289.10', confidence: 0.95 }],
   totals: { subtotal: '245.00', totalTax: '44.10', roundOff: '0.00', grandTotal: '289.10' },
   payment: { mode: '', utr: '' },
   fieldConfidence: { voucherNo: 0.97, partyName: 0.92, gstin: 0.99, lines: 0.9 },
@@ -250,7 +251,7 @@ const stagingOk = { id: 'V1', type: 'invoice', status: 'needs_review', keyHash: 
 // A final draft in paise that passes every math check.
 const goodDraft = () => ({
   header: { voucherNo: 'INV/26/001', gstin: GSTIN, placeOfSupply: '27-Maharashtra' },
-  lines: [{ description: 'Solar Panel', qtyMilli: 2500, taxableValuePaise: 24500, gstRate: 0.18, cgstPaise: 2205, sgstPaise: 2205, igstPaise: 0, lineTotalPaise: 28910 }],
+  lines: [{ description: 'Solar Panel', qtyMilli: 2500, taxableValuePaise: 24500, cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgstPaise: 2205, sgstPaise: 2205, igstPaise: 0, lineTotalPaise: 28910 }],
   totals: { subtotalPaise: 24500, totalTaxPaise: 4410, roundOffPaise: 0, grandTotalPaise: 28910 },
 });
 const baseApproval = (over = {}) => ({
@@ -486,6 +487,161 @@ await t('a new address added in the database allows the browser preflight', asyn
     env, { fetchFn: async (url, init) => (url.includes('/meta/idp') ? fetchFn() : fakeFirestore(MEMBERS)(url, init)), getJwks, now: () => NOW });
   assert.equal(res.headers.get('access-control-allow-origin'), 'https://brand-new.pages.dev');
   resetOriginCache();
+});
+
+// ---------- three real invoices, entered as the reader should report them ----------
+const OWN_GSTIN = '22BSTPM3817R1ZY';   // Shree Solar Synergy (the buyer on all three)
+const invoiceA = { // C G SOLAR, 5017, one page
+  classification: 'tax_invoice',
+  header: { voucherNo: '5017', date: '2026-11-13', partyName: 'C G SOLAR (26X27)', gstin: '22AEOPJ4470R3ZV',
+    placeOfSupply: '22-Chhattisgarh', buyerName: 'Shree Solar Synergy', buyerGstin: OWN_GSTIN },
+  lines: [{ description: 'ZINC SPRAY', hsnSac: '34039900', qty: 5, uom: 'PCS', rate: '100.00', discount: '0.00',
+    taxableValue: '500.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '45.00', sgst: '45.00', igst: '0', lineTotal: '590.00', confidence: 0.96 }],
+  totals: { subtotal: '500.00', totalTax: '90.00', roundOff: '0.00', grandTotal: '590.00' },
+  payment: { mode: '', utr: '' },
+  fieldConfidence: { voucherNo: 0.98, date: 0.97, partyName: 0.95, gstin: 0.99, buyerGstin: 0.98, lines: 0.94 },
+};
+const invoiceB = { // AJAY ENTERPRISES, AE/6796, one page. Prices are before tax, so line totals include tax.
+  classification: 'tax_invoice',
+  header: { voucherNo: 'AE/6796', date: '2026-11-14', partyName: 'AJAY ENTERPRISES - (from 1-Apr-26)', gstin: '22ADVPA4792R1ZS',
+    placeOfSupply: '22-Chhattisgarh', buyerName: 'SHREE SOLAR SYNERGY', buyerGstin: OWN_GSTIN },
+  lines: [{ description: 'RAFTER JOINTER', hsnSac: '76041020', qty: 6, uom: 'no', rate: '70.00', discount: '0.00',
+    taxableValue: '420.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '37.80', sgst: '37.80', igst: '0', lineTotal: '495.60', confidence: 0.95 }],
+  totals: { subtotal: '420.00', totalTax: '75.60', roundOff: '0.40', grandTotal: '496.00' },
+  payment: { mode: 'ICICI', utr: '' },
+  fieldConfidence: { voucherNo: 0.97, date: 0.96, partyName: 0.94, gstin: 0.98, buyerGstin: 0.98, lines: 0.92 },
+};
+// SSMS/26-27/3521 runs over two pages (items on page 1, totals on page 2) and has an e-Way Bill page 3.
+const invoiceCPages = [
+  { classification: 'tax_invoice',
+    header: { voucherNo: 'SSMS/26-27/3521', date: '2026-11-17', referenceNo: '1159', partyName: 'SHREE SHANKAR MACHINERY STORES',
+      gstin: '22ADVPM0808N1Z7', placeOfSupply: '22-Chhattisgarh', buyerName: 'SHREE SOLAR SYNERGY', buyerGstin: OWN_GSTIN },
+    lines: [{ description: '630 Wp Bifacial Half Cut Module DCR', hsnSac: '85414300', qty: 12, uom: 'Nos', rate: '15750.00',
+      discount: '0.00', taxableValue: '189000.00', cgstRate: 0.025, sgstRate: 0.025, igstRate: 0, cgst: '4725.00', sgst: '4725.00', igst: '0', lineTotal: '198450.00', confidence: 0.93 }],
+    payment: { mode: 'ADVANCE', utr: '' },
+    fieldConfidence: { voucherNo: 0.98, date: 0.96, partyName: 0.95, gstin: 0.97, buyerGstin: 0.98, lines: 0.91 } },
+  { classification: 'unknown',
+    header: { voucherNo: 'SSMS/26-27/3521', partyName: 'SHREE SHANKAR MACHINERY STORES', gstin: '22ADVPM0808N1Z7', placeOfSupply: '22-Chhattisgarh' },
+    lines: [],
+    totals: { subtotal: '189000.00', totalTax: '9450.00', roundOff: '0.00', grandTotal: '198450.00' },
+    fieldConfidence: { totals: 0.9 } },
+  { classification: 'unknown', header: { voucherNo: 'SSMS/26-27/3521', date: '2026-11-17' }, lines: [], fieldConfidence: {} },
+];
+
+const checksFor = raw => {
+  const v = validateExtraction(raw);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  return {
+    v,
+    discrepancies: [...checkLines(v.value.lines, v.value.header.gstin, v.value.header.placeOfSupplyCode, v.value.header.date), ...checkTotals(v.value.lines, v.value.totals)],
+  };
+};
+
+await t('invoice 5017 (C G Solar): supplier, buyer, HSN, 9%+9% rate and totals all check out', () => {
+  const { v, discrepancies } = checksFor(invoiceA);
+  assert.equal(discrepancies.length, 0, JSON.stringify(discrepancies));
+  assert.equal(v.value.header.partyName, 'C G SOLAR (26X27)');
+  assert.equal(v.value.header.buyerGstin, OWN_GSTIN);
+  assert.equal(v.value.lines[0].hsnSac, '34039900');
+  assert.equal(v.value.lines[0].cgstRate, 0.09);
+  assert.equal(v.value.lines[0].sgstRate, 0.09);
+  assert.equal(v.value.lines[0].igstRate, 0);
+  assert.equal(v.value.totals.grandTotalPaise, 59000);
+});
+await t('invoice AE/6796 (Ajay): line total includes tax, round-off of 0.40 is accepted', () => {
+  const { v, discrepancies } = checksFor(invoiceB);
+  assert.equal(discrepancies.length, 0, JSON.stringify(discrepancies));
+  assert.equal(v.value.lines[0].lineTotalPaise, 49560);
+  assert.equal(v.value.totals.roundOffPaise, 40);
+  assert.equal(v.value.totals.grandTotalPaise, 49600);
+});
+await t('invoice SSMS/26-27/3521 (two pages, 2.5%+2.5%): pages combine and the totals check out', () => {
+  const merged = mergeRawPages(invoiceCPages);
+  const { v, discrepancies } = checksFor(merged);
+  assert.equal(discrepancies.length, 0, JSON.stringify(discrepancies));
+  assert.equal(v.value.header.voucherNo, 'SSMS/26-27/3521');
+  assert.equal(v.value.header.date, '2026-11-17');
+  assert.equal(v.value.lines.length, 1);
+  assert.equal(v.value.totals.grandTotalPaise, 19845000);
+  assert.equal(v.value.lines[0].cgstRate, 0.025);
+  assert.equal(v.value.lines[0].sgstRate, 0.025);
+});
+await t('the three issuers have valid GSTINs and the buyer is always the company', () => {
+  for (const g of ['22AEOPJ4470R3ZV', '22ADVPA4792R1ZS', '22ADVPM0808N1Z7', OWN_GSTIN]) assert.equal(isValidGstin(g), true, g);
+});
+await t('a wrong amount on a real invoice is still caught', () => {
+  const bad = JSON.parse(JSON.stringify(invoiceA));
+  bad.totals.grandTotal = '600.00';
+  const { discrepancies } = checksFor(bad);
+  assert.ok(discrepancies.some(d => d.code === 'GRAND_TOTAL_MISMATCH'));
+});
+await t('a page with no items does not stop the invoice from being read', () => {
+  const merged = mergeRawPages([null, 'junk', { lines: [] }, invoiceCPages[0], { lines: [] }]);
+  assert.equal(merged.lines.length, 1);
+});
+
+// ---------- whole-invoice path: two pages go through the Worker and come back combined ----------
+await t('a two-page PDF is read page by page and returned as one checked invoice', async () => {
+  const replies = [JSON.stringify(invoiceCPages[0]), JSON.stringify(invoiceCPages[1]), JSON.stringify(invoiceCPages[2])];
+  let calls = 0;
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => ({ response: replies[calls++] }) } };
+  const b64 = Buffer.from([137, 80, 78, 71]).toString('base64');
+  const body = { oid: 'ORG1', mimeType: 'image/jpeg', pages: [b64, b64, b64], masters: { items: [] } };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims())}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  const out = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(out));
+  assert.equal(out.pagesRead, 3);
+  assert.equal(out.header.voucherNo, 'SSMS/26-27/3521');
+  assert.equal(out.totals.grandTotalPaise, 19845000);
+  assert.deepEqual(out.discrepancies, []);
+  assert.equal(calls, 3);
+});
+await t('more pages than the limit are refused before any reading', async () => {
+  let calls = 0;
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => { calls++; return { response: '{}' }; } } };
+  const b64 = Buffer.from([1]).toString('base64');
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims())}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ oid: 'ORG1', mimeType: 'image/jpeg', pages: Array(7).fill(b64) }) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 400);
+  assert.equal(calls, 0);
+});
+
+// ---------- rules added after the GST compliance review ----------
+await t('a same-state line must show CGST and SGST rates, equal halves of the slab', () => {
+  const bad = JSON.parse(JSON.stringify(invoiceA));
+  bad.lines[0].cgstRate = 0.09; bad.lines[0].sgstRate = 0.05;
+  const { discrepancies } = checksFor(bad);
+  assert.ok(discrepancies.some(d => d.code === 'TAX_RATE_SPLIT_MISMATCH'));
+});
+await t('an inter-state line shows IGST only, with the full slab rate', () => {
+  const inter = JSON.parse(JSON.stringify(invoiceA));
+  inter.header.placeOfSupply = '29-Karnataka';
+  inter.lines[0] = { ...inter.lines[0], cgstRate: 0, sgstRate: 0, igstRate: 0.18, cgst: '0', sgst: '0', igst: '90.00', lineTotal: '590.00' };
+  const { discrepancies } = checksFor(inter);
+  assert.deepEqual(discrepancies, [], JSON.stringify(discrepancies));
+});
+await t('a same-state invoice showing IGST is refused', () => {
+  const bad = JSON.parse(JSON.stringify(invoiceA));
+  bad.lines[0].igstRate = 0.18;
+  const { discrepancies } = checksFor(bad);
+  assert.ok(discrepancies.some(d => d.code === 'TAX_TYPE_MISMATCH'));
+});
+await t('an invoice dated before 22 September 2025 may use the old 12% slab; a later one may not', () => {
+  const old = JSON.parse(JSON.stringify(invoiceA));
+  old.header.date = '2025-08-01';
+  old.lines[0].cgstRate = 0.06; old.lines[0].sgstRate = 0.06;
+  assert.deepEqual(checksFor(old).discrepancies.filter(d => d.code === 'GST_RATE_UNUSUAL'), []);
+  const now = JSON.parse(JSON.stringify(old));
+  now.header.date = '2026-11-13';
+  assert.ok(checksFor(now).discrepancies.some(d => d.code === 'GST_RATE_UNUSUAL'));
+});
+await t('the current slabs are 0, 0.25, 3, 5, 18 and 40 per cent', async () => {
+  const { SLABS_CURRENT } = await import('../src/validation.mjs');
+  assert.deepEqual(SLABS_CURRENT, [0, 0.0025, 0.03, 0.05, 0.18, 0.40]);
 });
 
 console.log(`\n${pass} IDP and search checks passed`);

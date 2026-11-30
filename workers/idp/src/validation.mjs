@@ -5,7 +5,15 @@ export const TOLERANCE_PAISE = 1;
 export const ROUND_OFF_LIMIT_PAISE = 50;
 export const CONFIDENCE_FLOOR = 0.85;
 export const MATCH_FLOOR = 0.90;
-export const GST_RATES = [0, 0.05, 0.12, 0.18, 0.28];
+// GST slabs (total rate). From 22 September 2025: 0%, 5%, 18% and 40%, plus nil and special rates.
+// Invoices dated before that keep the older 12% and 28% slabs.
+export const SLABS_CURRENT = [0, 0.0025, 0.03, 0.05, 0.18, 0.40];
+export const SLABS_BEFORE_22SEP2025 = [0, 0.0025, 0.03, 0.05, 0.12, 0.18, 0.28];
+export const SLAB_CHANGE_DATE = '2025-09-22';
+export function slabsFor(isoDate) {
+  return isoDate && isoDate < SLAB_CHANGE_DATE ? SLABS_BEFORE_22SEP2025 : SLABS_CURRENT;
+}
+const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 /** Parses "1,23,450.50" or "(100.5)" to integer paise. Throws on anything else. */
 export function rupeesToPaise(text) {
@@ -83,35 +91,40 @@ export async function sha256Hex(bytes) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Line checks: taxable value, GST rate, tax, CGST/SGST vs IGST, line total. */
-export function checkLines(lines, supplierGstin, placeOfSupplyCode) {
+/**
+ * Line checks. Each line carries its own rates as printed (Rule 46):
+ * intra-state: CGST rate and SGST rate (equal halves of the slab), IGST 0;
+ * inter-state: IGST rate (the full slab), CGST and SGST 0.
+ */
+export function checkLines(lines, supplierGstin, placeOfSupplyCode, invoiceDate) {
   const out = [];
   const taxType = determineTaxType(supplierGstin, placeOfSupplyCode);
+  const slabs = slabsFor(invoiceDate);
   lines.forEach((l, i) => {
     const p = `lines[${i}]`;
     const taxable = lineTaxablePaise(l);
     if (Math.abs(taxable - l.taxableValuePaise) > TOLERANCE_PAISE) {
       out.push({ code: 'LINE_TAXABLE_MISMATCH', path: `${p}.taxableValuePaise`, expected: taxable, actual: l.taxableValuePaise, message: 'Qty x Rate - Discount does not equal the taxable value' });
     }
-    if (!GST_RATES.includes(l.gstRate)) {
-      out.push({ code: 'GST_RATE_UNUSUAL', path: `${p}.gstRate`, actual: l.gstRate, message: 'GST rate is not a standard slab' });
+    const c = l.cgstRate ?? 0, sg = l.sgstRate ?? 0, ig = l.igstRate ?? 0;
+    if (taxType === 'CGST_SGST') {
+      if (!near(c, sg)) out.push({ code: 'TAX_RATE_SPLIT_MISMATCH', path: p, message: 'CGST rate and SGST rate must be equal for a same-state supply' });
+      if (ig !== 0 || l.igstPaise !== 0) out.push({ code: 'TAX_TYPE_MISMATCH', path: p, message: 'Same-state supply shows CGST and SGST, not IGST' });
+      if (!slabs.some(x => near(x, c + sg))) out.push({ code: 'GST_RATE_UNUSUAL', path: p, actual: c + sg, message: 'CGST + SGST is not a valid GST slab for this invoice date' });
+      const cgstAmt = roundHalfAway(l.taxableValuePaise * c);
+      const sgstAmt = roundHalfAway(l.taxableValuePaise * sg);
+      if (Math.abs(cgstAmt - l.cgstPaise) > TOLERANCE_PAISE) out.push({ code: 'LINE_TAX_MISMATCH', path: `${p}.cgst`, expected: cgstAmt, actual: l.cgstPaise, message: 'CGST amount does not match taxable value x CGST rate' });
+      if (Math.abs(sgstAmt - l.sgstPaise) > TOLERANCE_PAISE) out.push({ code: 'LINE_TAX_MISMATCH', path: `${p}.sgst`, expected: sgstAmt, actual: l.sgstPaise, message: 'SGST amount does not match taxable value x SGST rate' });
+    } else if (taxType === 'IGST') {
+      if (c !== 0 || sg !== 0 || l.cgstPaise !== 0 || l.sgstPaise !== 0) out.push({ code: 'TAX_TYPE_MISMATCH', path: p, message: 'Inter-state supply shows IGST only' });
+      if (!slabs.some(x => near(x, ig))) out.push({ code: 'GST_RATE_UNUSUAL', path: p, actual: ig, message: 'IGST rate is not a valid GST slab for this invoice date' });
+      const igstAmt = roundHalfAway(l.taxableValuePaise * ig);
+      if (Math.abs(igstAmt - l.igstPaise) > TOLERANCE_PAISE) out.push({ code: 'LINE_TAX_MISMATCH', path: `${p}.igst`, expected: igstAmt, actual: l.igstPaise, message: 'IGST amount does not match taxable value x IGST rate' });
     }
-    const tax = roundHalfAway(l.taxableValuePaise * l.gstRate);
     const extractedTax = l.cgstPaise + l.sgstPaise + l.igstPaise;
-    if (Math.abs(tax - extractedTax) > TOLERANCE_PAISE) {
-      out.push({ code: 'LINE_TAX_MISMATCH', path: `${p}.tax`, expected: tax, actual: extractedTax, message: 'Tax does not match taxable value x GST rate' });
-    }
-    if (taxType !== 'UNKNOWN') {
-      const wrongSplit = taxType === 'IGST'
-        ? (l.cgstPaise !== 0 || l.sgstPaise !== 0)
-        : (l.igstPaise !== 0 || Math.abs(l.cgstPaise - l.sgstPaise) > TOLERANCE_PAISE);
-      if (wrongSplit) {
-        out.push({ code: 'TAX_TYPE_MISMATCH', path: p, message: taxType === 'IGST' ? 'Inter-state supply should show IGST only' : 'Intra-state supply should show equal CGST and SGST' });
-      }
-    }
     const total = l.taxableValuePaise + extractedTax;
     if (Math.abs(total - l.lineTotalPaise) > TOLERANCE_PAISE) {
-      out.push({ code: 'LINE_TOTAL_MISMATCH', path: `${p}.lineTotalPaise`, expected: total, actual: l.lineTotalPaise, message: 'Taxable value + tax does not equal the line total' });
+      out.push({ code: 'LINE_TOTAL_MISMATCH', path: `${p}.lineTotalPaise`, expected: total, actual: l.lineTotalPaise, message: 'Taxable value + CGST + SGST (or IGST) does not equal the line total' });
     }
   });
   return out;

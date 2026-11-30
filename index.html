@@ -623,13 +623,23 @@ function taxOf(taxable,gst,inter){
   if(inter)return {cgst:0,sgst:0,igst:tr/100};
   const cg=Math.floor(tr/2);return {cgst:cg/100,sgst:(tr-cg)/100,igst:0};
 }
+// Shows a rate without trailing zeros (9 -> "9", 2.5 -> "2.5").
+const pct=x=>String(Math.round((Number(x)||0)*100)/100);
+// Purchase lines: the CGST and SGST split (same state) or IGST (other state), from the supplier's GSTIN.
+function gstSplitText(gst,supplierGstin){
+  const g=Number(gst)||0;if(!g)return"";
+  const ours=(company&&company.gstin)?String(company.gstin).slice(0,2):"";
+  const theirs=/^\d{2}/.test(String(supplierGstin||""))?String(supplierGstin).slice(0,2):"";
+  if(!ours||!theirs)return"Enter the supplier GSTIN to see the CGST/SGST or IGST split";
+  return ours===theirs?"CGST "+pct(g/2)+"% + SGST "+pct(g/2)+"%":"IGST "+pct(g)+"%";
+}
 function billRow(it,code,qty,taxable,inter,from,rate,x){
   x=x||{};
   const gst=Number(it.gst)||0,tx=taxOf(taxable,gst,inter);
   return {code,name:it.name||code,hsn:it.hsn||"",unit:it.unit||"pcs",qty:rnd(qty),
     rate:rate!==undefined?rate:(qty?money(taxable/qty):0),
     gross:money(x.gross!==undefined?x.gross:taxable),disc:money(x.disc||0),offer:x.offer||"",
-    taxable:money(taxable),gst,cgst:tx.cgst,sgst:tx.sgst,igst:tx.igst,
+    taxable:money(taxable),gst,cgst:tx.cgst,sgst:tx.sgst,igst:tx.igst,inter:!!inter,
     amount:money(taxable+tx.cgst+tx.sgst+tx.igst),from:from||""};
 }
 /* ---------- OFFERS AND DISCOUNTS ---------- */
@@ -779,8 +789,8 @@ function dirOptions(sel){
     <optgroup label="Products (kits)">${prods.map(p=>`<option value="p|${esc(p.code)}" ${sel==="p|"+p.code?"selected":""}>${esc(p.code+" – "+p.name)}</option>`).join("")}</optgroup>`;
 }
 function previewHtml(lines,t){
-  return `<div class="tw"><table><tr><th>Item</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Gross</th><th>Discount</th><th>Taxable</th><th>GST%</th><th>Tax</th><th>Amount</th></tr>
-  ${lines.map(l=>`<tr><td style="white-space:normal">${esc(l.name)}${l.offer?`<div class="mut">${esc(l.offer)}</div>`:""}</td><td>${esc(l.hsn)}</td><td>${l.qty} ${esc(l.unit)}</td><td>${fmt(l.rate)}</td><td>${fmt(l.gross)}</td><td>${l.disc?"−"+fmt(l.disc):"–"}</td><td>${fmt(l.taxable)}</td><td>${l.gst}</td><td>${fmt(l.cgst+l.sgst+l.igst)}</td><td>${fmt(l.amount)}</td></tr>`).join("")}</table></div>
+  return `<div class="tw"><table><tr><th>Item</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Gross</th><th>Discount</th><th>Taxable</th>${lines[0]&&lines[0].inter?"<th>IGST %</th><th>IGST</th>":"<th>CGST %</th><th>CGST</th><th>SGST %</th><th>SGST</th>"}<th>Amount</th></tr>
+  ${lines.map(l=>`<tr><td style="white-space:normal">${esc(l.name)}${l.offer?`<div class="mut">${esc(l.offer)}</div>`:""}</td><td>${esc(l.hsn)}</td><td>${l.qty} ${esc(l.unit)}</td><td>${fmt(l.rate)}</td><td>${fmt(l.gross)}</td><td>${l.disc?"−"+fmt(l.disc):"–"}</td><td>${fmt(l.taxable)}</td>${l.inter?`<td>${pct(l.gst)}%</td><td>${fmt(l.igst)}</td>`:`<td>${pct(l.gst/2)}%</td><td>${fmt(l.cgst)}</td><td>${pct(l.gst/2)}%</td><td>${fmt(l.sgst)}</td>`}<td>${fmt(l.amount)}</td></tr>`).join("")}</table></div>
   <div class="row" style="justify-content:flex-end"><table style="max-width:320px"><tr><td>Gross</td><td>${fmt(t.gross)}</td></tr><tr><td>Discount</td><td>−${fmt(t.disc)}</td></tr><tr><td>Taxable</td><td>${fmt(t.taxable)}</td></tr><tr><td>Tax</td><td>${fmt(t.tax)}</td></tr><tr><td>Round off</td><td>${fmt(t.roundOff)}</td></tr><tr><td><b>Total</b></td><td><b>${fmt(t.total)}</b></td></tr></table></div>`;
 }
 function billDraftView(){
@@ -990,8 +1000,8 @@ function billDetail(b){
   <div style="text-align:right"><h2 style="margin:0">TAX INVOICE</h2><b>${esc(b.no)}</b><br>Date: ${dfmt(b.date)}<br>${billBadge(b)}</div></div>
   <div class="two"><div><label>Bill to</label><b>${esc(b.party)}</b><br>${esc(b.addr)}${b.phone?"<br>Ph: "+esc(b.phone):""}${b.gstin?"<br>GSTIN: "+esc(b.gstin):""}<br><span class="mut">Challan: ${esc((b.challanNos||[]).join(", "))}</span></div>
   <div><label>Payment details</label>${payBlock(k)}</div></div>
-  <div class="tw"><table class="pr"><tr><th>#</th><th>Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Taxable</th><th>GST%</th>${b.inter?"<th>IGST</th>":"<th>CGST</th><th>SGST</th>"}<th>Amount</th></tr>
-  ${b.lines.map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:normal">${esc(l.code+" – "+l.name)}</td><td>${esc(l.hsn)}</td><td>${l.qty} ${esc(l.unit)}</td><td>${fmt(l.rate)}</td><td>${fmt(l.taxable)}</td><td>${l.gst}</td>${b.inter?`<td>${fmt(l.igst)}</td>`:`<td>${fmt(l.cgst)}</td><td>${fmt(l.sgst)}</td>`}<td>${fmt(l.amount)}</td></tr>`).join("")}</table></div>
+  <div class="tw"><table class="pr"><tr><th>#</th><th>Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Taxable</th>${b.inter?"<th>IGST %</th><th>IGST</th>":"<th>CGST %</th><th>CGST</th><th>SGST %</th><th>SGST</th>"}<th>Amount</th></tr>
+  ${b.lines.map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:normal">${esc(l.code+" – "+l.name)}</td><td>${esc(l.hsn)}</td><td>${l.qty} ${esc(l.unit)}</td><td>${fmt(l.rate)}</td><td>${fmt(l.taxable)}</td>${b.inter?`<td>${pct(l.gst)}%</td><td>${fmt(l.igst)}</td>`:`<td>${pct(l.gst/2)}%</td><td>${fmt(l.cgst)}</td><td>${pct(l.gst/2)}%</td><td>${fmt(l.sgst)}</td>`}<td>${fmt(l.amount)}</td></tr>`).join("")}</table></div>
   <div class="row" style="justify-content:flex-end"><table style="max-width:320px">${b.disc?`<tr><td>Gross</td><td>${fmt(b.gross)}</td></tr><tr><td>Discount</td><td>−${fmt(b.disc)}</td></tr>`:""}<tr><td>Taxable</td><td>${fmt(b.taxable)}</td></tr>${b.inter?`<tr><td>IGST</td><td>${fmt(b.igst)}</td></tr>`:`<tr><td>CGST</td><td>${fmt(b.cgst)}</td></tr><tr><td>SGST</td><td>${fmt(b.sgst)}</td></tr>`}<tr><td>Round off</td><td>${fmt(b.roundOff)}</td></tr><tr><td><b>Total</b></td><td><b>${fmt(b.total)}</b></td></tr></table></div>
   <div class="tw"><table class="pr"><tr><th>#</th><th>Date</th><th>Mode</th><th>Reference</th><th>Amount</th>${canRev?"<th class='noprint'></th>":""}</tr>
   ${(b.payments||[]).map((p,i)=>`<tr><td>${i+1}</td><td>${dfmt(p.date)}</td><td>${esc(p.mode)}</td><td>${esc(p.ref)}</td><td>${fmt(p.amount)}</td>${canRev?`<td class="noprint"><button class="b d" onclick="reversePay('${b.id}',${i})">Reverse</button></td>`:""}</tr>`).join("")||`<tr><td colspan="${canRev?6:5}">No payments yet.</td></tr>`}
@@ -1413,15 +1423,21 @@ function loadPdfLib(){
   });
   return pdfLibPromise;
 }
-async function pdfFirstPageToJpeg(file){
+// Reads up to maxPages pages of a PDF, each as a picture. Returns the pictures and the PDF's page count.
+async function pdfPagesToJpegs(file,maxPages){
   const lib=await loadPdfLib();
   const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;
-  const page=await pdf.getPage(1);
-  const base=page.getViewport({scale:1});
-  const vp=page.getViewport({scale:Math.min(2,1600/base.width)});
-  const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
-  await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
-  return canvasToJpeg(c);
+  const count=Math.min(pdf.numPages,maxPages);
+  const blobs=[];
+  for(let n=1;n<=count;n++){
+    const page=await pdf.getPage(n);
+    const base=page.getViewport({scale:1});
+    const vp=page.getViewport({scale:Math.min(2,1600/base.width)});
+    const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    blobs.push(await canvasToJpeg(c));
+  }
+  return {blobs,numPages:pdf.numPages};
 }
 // The reader's address is kept in meta/idp, which every signed-in user can read.
 async function readerAddress(){
@@ -1435,14 +1451,22 @@ async function readWithReader(file){
     if(!url)return say("Photo and PDF reading is not set up yet. The platform owner adds the reader address under Organisations.",true);
     if(!auth.currentUser)return say("Sign in again to read this invoice.",true);
     say("Reading the invoice. This takes a few seconds…");
-    const jpg=isPdf?await pdfFirstPageToJpeg(file):await imageToJpeg(file);
-    if(jpg.size>3*1024*1024)return say("This picture is still too large after shrinking. Use a clearer, smaller photo.",true);
-    const body={oid:orgId,mimeType:"image/jpeg",imageBase64:await blobToBase64(jpg),
+    let blobs,numPages=1;
+    if(isPdf){const r=await pdfPagesToJpegs(file,6);blobs=r.blobs;numPages=r.numPages;}
+    else blobs=[await imageToJpeg(file)];
+    if(blobs.some(b=>b.size>3*1024*1024))return say("A page is still too large after shrinking. Use a clearer, smaller scan or photo.",true);
+    const body={oid:orgId,mimeType:"image/jpeg",pages:await Promise.all(blobs.map(b=>blobToBase64(b))),
       masters:{items:items.map(i=>({id:i.id,code:i.code,name:i.name}))}};
     const tok=await auth.currentUser.getIdToken();
-    const res=await fetch(url+"/v1/extract",{method:"POST",headers:{authorization:"Bearer "+tok,"content-type":"application/json"},body:JSON.stringify(body)});
+    let res;
+    try{
+      res=await fetch(url+"/v1/extract",{method:"POST",headers:{authorization:"Bearer "+tok,"content-type":"application/json"},body:JSON.stringify(body)});
+    }catch(netErr){
+      return say("Could not reach the reading service at "+url+". Check three things: (1) the address saved under Organisations is correct, (2) the reading service is deployed (its address opens and shows not found), (3) the address of this app ("+location.origin+") is in the allowed addresses list under Organisations. Then save and try again.",true);
+    }
     const out=await res.json().catch(()=>({}));
     if(!res.ok)return say(out.error||"The reader could not read this file. Type the lines in by hand.",true);
+    if(isPdf&&numPages>6)out.clientNote="This PDF has "+numPages+" pages. The first 6 were read; check the rest by hand.";
     applyReaderProposal(out,file.name,isPdf);
   }catch(e){err(e)}
 }
@@ -1450,7 +1474,11 @@ async function readWithReader(file){
 function applyReaderProposal(out,fileName,isPdf){
   const h=out.header||{},t=out.totals||{};
   const warnings=[];
-  if(isPdf)warnings.push("Only the first page of the PDF was read. Check the totals against the whole invoice.");
+  if(out.clientNote)warnings.push(out.clientNote);
+  const ourGstin=(typeof company!=="undefined"&&company&&company.gstin)||"";
+  if(h.buyerGstin&&ourGstin&&String(h.buyerGstin).toUpperCase()!==String(ourGstin).toUpperCase()){
+    warnings.push("This invoice is made out to "+(h.buyerName||"another buyer")+" ("+h.buyerGstin+"), not to your company. Check it before saving.");
+  }
   (out.discrepancies||[]).forEach(d=>warnings.push(d.message+" ("+d.path+")"));
   (out.lowConfidence||[]).forEach(p=>warnings.push("Please check: "+p));
   const cur=dp||dpNew(),mlines=(out.matches&&out.matches.lines)||[];
@@ -1459,7 +1487,7 @@ function applyReaderProposal(out,fileName,isPdf){
     invoiceTotal:t.grandTotalPaise!=null?t.grandTotalPaise/100:cur.invoiceTotal,
     lines:(out.lines||[]).map((l,i)=>{
       const cands=(mlines[i]&&mlines[i].candidates)||[],best=cands[0],good=best&&best.pct>=90;
-      return {code:good?best.skuId:"",qty:l.qtyMilli/1000,rate:l.ratePaise/100,gst:Math.round(l.gstRate*100),
+      return {code:good?best.skuId:"",qty:l.qtyMilli/1000,rate:l.ratePaise/100,gst:Math.round((Number(l.cgstRate)+Number(l.sgstRate)+Number(l.igstRate))*10000)/100,
         amount:l.lineTotalPaise/100,hsn:l.hsnSac||"",invName:l.description,score:best?best.score:0};
     }),
     warnings};
@@ -1506,7 +1534,7 @@ function dpView(){
       ${l.invName?`<div class="mut">On invoice: ${esc(l.invName)}${l.code&&l.score!==undefined&&l.score<1?` · matched ${Math.round((l.score||0)*100)}%`:""}</div>`:""}</td>
       <td><input id="dl_q${i}" type="number" min="0" step="any" value="${esc(l.qty)}" style="width:80px"></td>
       <td><input id="dl_r${i}" type="number" min="0" step="0.01" value="${esc(l.rate)}" style="width:100px"></td>
-      <td><input id="dl_g${i}" type="number" min="0" step="0.01" value="${esc(l.gst)}" style="width:70px"></td>
+      <td><input id="dl_g${i}" type="number" min="0" step="0.01" value="${esc(l.gst)}" style="width:70px"><div class="mut" style="font-size:12px">${gstSplitText(l.gst,dp.gstin)}</div></td>
       <td>${fmt(lv)}${l.amount!==""&&l.amount!==undefined&&l.amount!==null?`<div class="mut">invoice ${fmt(l.amount)}</div>`:""}</td>
       <td><button class="b d" onclick="dpDel(${i})">Remove</button></td></tr>`;
   }).join("");

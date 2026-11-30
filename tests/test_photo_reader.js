@@ -28,7 +28,8 @@ let dp = null, drawn = 0, said = [];
 const dpNew = () => ({ source: 'manual', supplier: '', invoiceNo: '', invoiceDate: '', lines: [], warnings: [] });
 const draw = () => { drawn++; };
 const say = (msg) => { said.push(msg); };
-const api = new Function('purchases', 'dp', 'dpNew', 'draw', 'say', src + '\nreturn { normKey, fyOf, findDuplicateInvoice, applyReaderProposal, get dp(){ return dp; }, set dp(v){ dp = v; } };')(purchases, dp, dpNew, draw, say);
+const company = { name: 'Shree Solar Synergy', gstin: '22BSTPM3817R1ZY' };
+const api = new Function('purchases', 'dp', 'dpNew', 'draw', 'say', 'company', src + '\nreturn { normKey, fyOf, findDuplicateInvoice, applyReaderProposal, get dp(){ return dp; }, set dp(v){ dp = v; } };')(purchases, dp, dpNew, draw, say, company);
 
 let pass = 0;
 const t = (n, f) => { f(); pass++; console.log('ok  ' + n); };
@@ -60,8 +61,8 @@ t('financial year: April 2026 and March 2027 both give the right year', () => {
 const answer = {
   header: { voucherNo: 'INV-2026-077', date: '2026-11-30', partyName: 'Ganesh Traders', gstin: '27AAPFU0939F1ZV', placeOfSupply: '27-Maharashtra' },
   lines: [
-    { description: 'Solar Panel 540W Mono', hsnSac: '85414300', qtyMilli: 2500, uom: 'Nos', ratePaise: 10000, lineTotalPaise: 28910, gstRate: 0.18 },
-    { description: 'Mystery part', hsnSac: '8504', qtyMilli: 1000, uom: 'Nos', ratePaise: 50000, lineTotalPaise: 59000, gstRate: 0.18 },
+    { description: 'Solar Panel 540W Mono', hsnSac: '85414300', qtyMilli: 2500, uom: 'Nos', ratePaise: 10000, lineTotalPaise: 28910, cgstRate: 0.09, sgstRate: 0.09, igstRate: 0 },
+    { description: 'Mystery part', hsnSac: '8504', qtyMilli: 1000, uom: 'Nos', ratePaise: 50000, lineTotalPaise: 59000, cgstRate: 0.09, sgstRate: 0.09, igstRate: 0 },
   ],
   totals: { subtotalPaise: 74500, totalTaxPaise: 13410, roundOffPaise: 0, grandTotalPaise: 87910 },
   matches: { lines: [
@@ -96,10 +97,15 @@ t('discrepancies and low-confidence fields become warnings the person must see',
   assert.ok(w.includes('does not equal the line total'), w);
   assert.ok(w.includes('Please check: header.partyName'), w);
 });
-t('a PDF adds a warning that only the first page was read', () => {
+t('a PDF with more pages than were read gets a note saying so', () => {
   api.dp = null;
-  api.applyReaderProposal(answer, 'bill.pdf', true);
-  assert.ok(api.dp.warnings.some(x => x.includes('Only the first page')));
+  api.applyReaderProposal({ ...answer, clientNote: 'This PDF has 9 pages. The first 6 were read; check the rest by hand.' }, 'bill.pdf', true);
+  assert.ok(api.dp.warnings.some(x => x.includes('first 6 were read')));
+});
+t('an invoice made out to another buyer is flagged before saving', () => {
+  api.dp = null;
+  api.applyReaderProposal({ ...answer, header: { ...answer.header, buyerName: 'Other Co', buyerGstin: '27AAPFU0939F1ZV' } }, 'bill.jpg', false);
+  assert.ok(api.dp.warnings.some(x => x.includes('made out to Other Co')));
 });
 
 console.log(`\n${pass} photo and PDF invoice checks passed`);
