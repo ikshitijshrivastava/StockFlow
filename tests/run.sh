@@ -25,3 +25,4 @@ node tests/smoke-screens.js
 rm -f app.js
 echo "ALL CHECKS PASSED"
 node tests/test_backup_schedule.js
+node workers/idp/test/idp.test.mjs

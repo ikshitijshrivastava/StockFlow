@@ -1,0 +1,426 @@
+// IDP + search tests. Run: node workers/idp/test/idp.test.mjs
+import assert from 'node:assert/strict';
+import { parseQuery, search, highlight, toSearchDoc } from '../src/search.mjs';
+import { rankSkus, matchParty, tokenSetRatio, textScore } from '../src/fuzzy.mjs';
+import { validateExtraction } from '../src/extract.mjs';
+import { verifyFirebaseIdToken } from '../src/auth.mjs';
+import { handle } from '../src/worker.mjs';
+import { planApproval, diffObjects } from '../src/approve.mjs';
+
+let pass = 0;
+const t = async (name, fn) => { await fn(); pass++; console.log('ok  ' + name); };
+const PROJECT = 'stockflow-d27fe';
+const NOW = Date.UTC(2026, 4, 10, 12, 0, 0);
+
+// ---------- sample data ----------
+const GSTIN = '27AAPFU0939F1ZV';          // valid check digit (Maharashtra)
+const GSTIN_OTHER_STATE = '29AAPFU0939F1ZV'; // not used for validity, only for place of supply
+const validExtraction = () => ({
+  classification: 'tax_invoice',
+  header: { voucherNo: 'INV/26/001', date: '2026-05-10', partyName: 'Ganesh Traders', gstin: GSTIN, placeOfSupply: '27-Maharashtra', referenceNo: 'PO-12' },
+  lines: [{ description: 'Solar Panel 540W Mono', hsnSac: '85414300', qty: 2.5, uom: 'Nos', rate: '100.00', discount: '5.00',
+    taxableValue: '245.00', gstRate: 0.18, cgst: '22.05', sgst: '22.05', igst: '0', lineTotal: '289.10', confidence: 0.95 }],
+  totals: { subtotal: '245.00', totalTax: '44.10', roundOff: '0.00', grandTotal: '289.10' },
+  payment: { mode: '', utr: '' },
+  fieldConfidence: { voucherNo: 0.97, partyName: 0.92, gstin: 0.99, lines: 0.9 },
+});
+
+// ---------- search ----------
+const docs = [
+  toSearchDoc({ id: 'i1', type: 'item', title: 'Solar Panel 540W Mono', subtitle: 'ITM001', extra: ['85414300'] }),
+  toSearchDoc({ id: 'p1', type: 'party', title: 'Ganesh Traders', subtitle: 'Pune', extra: [GSTIN], date: '2026-01-02' }),
+  toSearchDoc({ id: 'b1', type: 'invoice', title: 'INV-2026-0042', subtitle: 'Ganesh Traders', extra: [GSTIN], amount: 2891000, date: '2026-05-10', status: 'paid' }),
+  toSearchDoc({ id: 'b2', type: 'invoice', title: 'INV-2026-0043', subtitle: 'Sharma Steel', amount: 150000, date: '2026-05-11' }),
+  toSearchDoc({ id: 'c1', type: 'challan', title: 'DC-0007', subtitle: 'Ganesh Traders' }),
+];
+
+await t('typo in a party name still finds it (edit distance)', () => {
+  const r = search(docs, 'ganesh tradrs');
+  assert.ok(r.some(d => d.id === 'p1'), 'expected Ganesh Traders');
+});
+await t('prefix typing finds items as you type', () => {
+  assert.ok(search(docs, 'sol').some(d => d.id === 'i1'));
+});
+await t('an unrelated word finds nothing', () => {
+  assert.equal(search(docs, 'zzzqqq').length, 0);
+});
+await t('gst: filter returns only documents carrying that GSTIN', () => {
+  const r = search(docs, 'gst:27AAPFU0939F1ZV');
+  assert.deepEqual(r.map(d => d.id).sort(), ['b1', 'p1']);
+});
+await t('amt:>5000 converts rupees to paise and filters', () => {
+  // b1 is Rs 28,910 (above 5000); b2 is Rs 1,500 (below), so only b1 matches
+  assert.deepEqual(search(docs, 'amt:>5000').map(d => d.id), ['b1']);
+});
+await t('amt:range keeps only the matching band', () => {
+  assert.deepEqual(search(docs, 'amt:20000-30000').map(d => d.id), ['b1']);
+});
+await t('from: and to: date filters', () => {
+  assert.deepEqual(search(docs, 'from:2026-05-11').map(d => d.id), ['b2']);
+});
+await t('category tab limits results to that type', () => {
+  assert.ok(search(docs, 'ganesh', { tab: 'invoices' }).every(d => d.type === 'invoice'));
+  assert.ok(search(docs, 'ganesh', { tab: 'challans' }).every(d => d.type === 'challan'));
+});
+await t('parseQuery keeps free words and reads prefixes', () => {
+  const p = parseQuery('inv:0042 ganesh amt:>100');
+  assert.deepEqual(p.terms, ['ganesh']);
+  assert.deepEqual(p.filters.inv, ['0042']);
+  assert.equal(p.filters.amtMin, 10000);
+});
+await t('highlight marks matched text and keeps the rest', () => {
+  const parts = highlight('Ganesh Traders, Pune', ['trader']);
+  assert.deepEqual(parts.map(p => p.hit), [false, true, false]);
+  assert.equal(parts.map(p => p.text).join(''), 'Ganesh Traders, Pune');
+});
+
+// ---------- fuzzy matching ----------
+const skus = [
+  { id: 'S1', code: 'ITM001', name: 'Solar Panel 540W Mono' },
+  { id: 'S2', code: 'ITM002', name: 'Solar Panel 540W Bifacial' },
+  { id: 'S3', code: 'ITM003', name: 'Inverter 5kW Hybrid' },
+  { id: 'S4', code: 'ITM004', name: 'Mounting Structure Aluminium' },
+];
+await t('SKU ranking returns the top 3 with percentages, best first', () => {
+  const r = rankSkus('Solar panel 540 W mono', skus);
+  assert.equal(r.length, 3);
+  assert.equal(r[0].skuId, 'S1');
+  assert.ok(r[0].pct >= r[1].pct && r[1].pct >= r[2].pct);
+  assert.ok(r.every(c => typeof c.pct === 'number'));
+});
+await t('a confirmed vendor alias matches at 100 percent', () => {
+  const r = rankSkus('Inverter 5KW HYBRID (Dealer code)', skus, { 'inverter 5kw hybrid dealer code': 'S3' });
+  assert.equal(r[0].skuId, 'S3');
+  assert.equal(r[0].pct, 100);
+  assert.equal(r[0].method, 'alias');
+});
+await t('a party matches by GSTIN exactly, even when the name differs', () => {
+  const m = matchParty({ name: 'G. Traders Pvt', gstin: GSTIN }, [{ id: 'P1', name: 'Ganesh Traders', gstin: GSTIN }]);
+  assert.equal(m.id, 'P1');
+  assert.equal(m.method, 'gstin');
+  assert.equal(m.autoMatched, true);
+});
+await t('party name matching needs 90 percent to auto-match', () => {
+  const m = matchParty({ name: 'Sharma Steel Works', gstin: '' }, [{ id: 'P2', name: 'Ganesh Traders' }]);
+  assert.equal(m.autoMatched, false);
+  assert.ok(tokenSetRatio('Ganesh Traders Pune', 'Ganesh Traders') === 1);
+  assert.ok(textScore('Ganesh Traders', 'Ganesh Trders') > 0.85);
+});
+
+// ---------- model output validation ----------
+await t('a well-formed extraction validates and converts to paise', () => {
+  const v = validateExtraction(validExtraction());
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.lines[0].taxableValuePaise, 24500);
+  assert.equal(v.value.lines[0].qtyMilli, 2500);
+  assert.equal(v.value.header.placeOfSupplyCode, '27');
+  assert.equal(v.value.totals.grandTotalPaise, 28910);
+});
+await t('a bad date and an invalid GSTIN are rejected with field names', () => {
+  const bad = validExtraction();
+  bad.header.date = '10/05/2026';
+  bad.header.gstin = '27AAPFU0939F1ZX';
+  const v = validateExtraction(bad);
+  assert.equal(v.ok, false);
+  assert.ok(v.errors.includes('header.date'));
+  assert.ok(v.errors.includes('header.gstin'));
+});
+await t('an unknown classification or an out-of-range confidence is rejected', () => {
+  const bad = validExtraction();
+  bad.classification = 'receipt_note';
+  bad.lines[0].confidence = 1.4;
+  const v = validateExtraction(bad);
+  assert.ok(v.errors.includes('classification'));
+  assert.ok(v.errors.includes('lines[0].confidence'));
+});
+
+// ---------- token verification (a real RSA key, signed here) ----------
+const keyPair = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const pubJwk = { ...(await crypto.subtle.exportKey('jwk', keyPair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
+const b64u = bytes => Buffer.from(bytes).toString('base64url');
+async function signToken(claims, { kid = 'k1', key = keyPair.privateKey } = {}) {
+  const header = b64u(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })));
+  const payload = b64u(new TextEncoder().encode(JSON.stringify(claims)));
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${header}.${payload}`));
+  return `${header}.${payload}.${b64u(new Uint8Array(sig))}`;
+}
+const goodClaims = (over = {}) => ({ iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, sub: 'user-A',
+  iat: Math.floor(NOW / 1000) - 10, exp: Math.floor(NOW / 1000) + 3000, email: 'a@x.com', ...over });
+const getJwks = async () => ({ keys: [pubJwk] });
+
+await t('a correctly signed, unexpired token verifies and returns the user', async () => {
+  const who = await verifyFirebaseIdToken(await signToken(goodClaims()), { projectId: PROJECT, getJwks, now: NOW });
+  assert.equal(who.uid, 'user-A');
+});
+await t('a token signed by someone else is rejected', async () => {
+  const other = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const forged = await signToken(goodClaims(), { key: other.privateKey });
+  await assert.rejects(verifyFirebaseIdToken(forged, { projectId: PROJECT, getJwks, now: NOW }), /bad signature/);
+});
+await t('a token for another project, or an expired one, is rejected', async () => {
+  await assert.rejects(verifyFirebaseIdToken(await signToken(goodClaims({ aud: 'other-project' })), { projectId: PROJECT, getJwks, now: NOW }), /wrong audience/);
+  await assert.rejects(verifyFirebaseIdToken(await signToken(goodClaims({ exp: Math.floor(NOW / 1000) - 5 })), { projectId: PROJECT, getJwks, now: NOW }), /expired/);
+});
+
+// ---------- the Worker: access rules with mocked services ----------
+function fakeFirestore(members) {
+  return async (url, init) => {
+    const m = /orgs\/([^/]+)\/users\/([^?]+)$/.exec(url);
+    if (!m || !init.headers.authorization.startsWith('Bearer ')) return new Response('{}', { status: 403 });
+    const rec = members[`${m[1]}/${decodeURIComponent(m[2])}`];
+    if (!rec) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify({ fields: { role: { stringValue: rec.role }, active: { booleanValue: rec.active } } }), { status: 200 });
+  };
+}
+const MEMBERS = {
+  'ORG1/user-A': { role: 'billdesk', active: true },
+  'ORG1/user-K': { role: 'keeper', active: true },
+  'ORG1/user-OFF': { role: 'manager', active: false },
+  'ORG2/user-A': undefined,
+};
+const r2 = { 'orgs/ORG1/docs/inv1.png': new Uint8Array([137, 80, 78, 71]) };
+function makeEnv(modelReply, { aiFails = false } = {}) {
+  return {
+    PROJECT_ID: PROJECT,
+    AI: { run: async () => { if (aiFails) throw new Error('down'); return { response: modelReply }; } },
+    DOCS: { get: async key => (r2[key] ? { arrayBuffer: async () => r2[key].buffer } : null) },
+  };
+}
+async function call(body, { token, modelReply, members = MEMBERS, aiFails, rawAuth } = {}) {
+  const tok = token ?? await signToken(goodClaims());
+  const headers = { 'content-type': 'application/json' };
+  if (rawAuth !== undefined) headers.authorization = rawAuth; else headers.authorization = `Bearer ${tok}`;
+  const req = new Request('https://idp.example/v1/extract', { method: 'POST', headers, body: JSON.stringify(body) });
+  const res = await handle(req, makeEnv(modelReply ?? JSON.stringify(validExtraction()), { aiFails }),
+    { fetchFn: fakeFirestore(members), getJwks, now: () => NOW });
+  return { status: res.status, body: await res.json() };
+}
+const GOOD_BODY = { oid: 'ORG1', r2Key: 'orgs/ORG1/docs/inv1.png', mimeType: 'image/png', sizeBytes: 4 };
+
+await t('no sign-in: 401', async () => {
+  const r = await call(GOOD_BODY, { rawAuth: '' });
+  assert.equal(r.status, 401);
+});
+await t('a forged session: 401', async () => {
+  const r = await call(GOOD_BODY, { token: 'a.b.c' });
+  assert.equal(r.status, 401);
+});
+await t('a file from another organisation is refused before any OCR runs', async () => {
+  const r = await call({ ...GOOD_BODY, r2Key: 'orgs/ORG2/docs/inv1.png' });
+  assert.equal(r.status, 403);
+});
+await t('a non-member (or a deactivated member) gets 403', async () => {
+  assert.equal((await call({ ...GOOD_BODY, oid: 'ORG2' })).status, 403);
+  const off = await signToken(goodClaims({ sub: 'user-OFF' }));
+  assert.equal((await call(GOOD_BODY, { token: off })).status, 403);
+});
+await t('a keeper cannot process vouchers (role check)', async () => {
+  const k = await signToken(goodClaims({ sub: 'user-K' }));
+  assert.equal((await call(GOOD_BODY, { token: k })).status, 403);
+});
+await t('a billdesk member gets a proposal for review, with no writes', async () => {
+  const r = await call(GOOD_BODY);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, 'needs_review');
+  assert.equal(r.body.classification, 'tax_invoice');
+  assert.deepEqual(r.body.discrepancies, []);
+  assert.ok(Array.isArray(r.body.matches.lines[0].candidates));
+});
+await t('a wrong line total in the model output shows up as a discrepancy', async () => {
+  const bad = validExtraction();
+  bad.lines[0].lineTotal = '300.00';
+  bad.totals.grandTotal = '300.00';
+  const r = await call(GOOD_BODY, { modelReply: JSON.stringify(bad) });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.discrepancies.some(d => d.code === 'LINE_TOTAL_MISMATCH'));
+});
+await t('unreadable OCR output is reported as failed, not stored', async () => {
+  const r = await call(GOOD_BODY, { modelReply: 'not json at all' });
+  assert.equal(r.status, 422);
+  assert.equal(r.body.status, 'failed');
+});
+await t('an AI outage returns 503 with a clear message', async () => {
+  const r = await call(GOOD_BODY, { aiFails: true });
+  assert.equal(r.status, 503);
+});
+
+// ---------- approval planner ----------
+const stagingOk = { id: 'V1', type: 'invoice', status: 'needs_review', keyHash: 'kh1', businessKey: 'GST|INV|2026-27' };
+// A final draft in paise that passes every math check.
+const goodDraft = () => ({
+  header: { voucherNo: 'INV/26/001', gstin: GSTIN, placeOfSupply: '27-Maharashtra' },
+  lines: [{ description: 'Solar Panel', qtyMilli: 2500, taxableValuePaise: 24500, gstRate: 0.18, cgstPaise: 2205, sgstPaise: 2205, igstPaise: 0, lineTotalPaise: 28910 }],
+  totals: { subtotalPaise: 24500, totalTaxPaise: 4410, roundOffPaise: 0, grandTotalPaise: 28910 },
+});
+const baseApproval = (over = {}) => ({
+  orgId: 'ORG1', actor: { uid: 'mgr1', role: 'manager' }, staging: stagingOk, overrides: {}, lowConfidence: [], confirmed: [],
+  lines: [{ skuId: 'S1', warehouseId: 'W1', qtyMilli: 2500 }], existingKeyStagingId: null,
+  rawExtracted: { ...goodDraft(), a: 1 }, finalApproved: { ...goodDraft(), a: 2 },
+  nowIso: '2026-05-10T12:00:00Z', autoId: 'AUTO1', ...over,
+});
+await t('a keeper cannot approve (billdesk is not an approver either)', () => {
+  assert.equal(planApproval(baseApproval({ actor: { uid: 'k', role: 'keeper' } })).ok, false);
+  const bd = planApproval(baseApproval({ actor: { uid: 'b', role: 'billdesk' } }));
+  assert.equal(bd.ok, false);
+  assert.equal(bd.ops.length, 0);
+});
+await t('a duplicate business key blocks approval with nothing written', () => {
+  const p = planApproval(baseApproval({ existingKeyStagingId: 'OLDER' }));
+  assert.equal(p.ok, false);
+  assert.ok(p.errors.some(e => e.startsWith('Duplicate')));
+  assert.equal(p.ops.length, 0);
+});
+await t('math is recomputed from the final draft, so a wrong total cannot be approved', () => {
+  const bad = goodDraft();
+  bad.lines[0].lineTotalPaise = 30000;
+  const p = planApproval(baseApproval({ finalApproved: bad }));
+  assert.equal(p.ok, false);
+  assert.ok(p.discrepancies.some(d => d.code === 'LINE_TOTAL_MISMATCH'));
+});
+await t('a math failure needs an admin override with a reason; a manager cannot override', () => {
+  const bad = goodDraft();
+  bad.lines[0].lineTotalPaise = 30000;
+  bad.totals.grandTotalPaise = 30000;
+  // both the line and the grand total are wrong, so both paths need a reason
+  const reason = 'supplier rounding agreed';
+  const both = { 'lines[0].lineTotalPaise': reason, 'totals.grandTotalPaise': reason };
+  assert.equal(planApproval(baseApproval({ finalApproved: bad })).ok, false);
+  assert.equal(planApproval(baseApproval({ finalApproved: bad, overrides: both })).ok, false, 'manager cannot override');
+  const admin = baseApproval({ finalApproved: bad, overrides: both, actor: { uid: 'a1', role: 'admin' } });
+  assert.equal(planApproval(admin).ok, true);
+});
+await t('low-confidence fields must be confirmed by the reviewer', () => {
+  assert.equal(planApproval(baseApproval({ lowConfidence: ['header.partyName'] })).ok, false);
+  assert.equal(planApproval(baseApproval({ lowConfidence: ['header.partyName'], confirmed: ['header.partyName'] })).ok, true);
+});
+await t('a valid approval plans one atomic set: key, status, stock, audit, search', () => {
+  const p = planApproval(baseApproval());
+  assert.equal(p.ok, true, p.errors.join('; '));
+  const kinds = p.ops.map(o => o.path.split('/')[2]);
+  for (const k of ['voucher_keys', 'staging_vouchers', 'stock', 'audit_logs', 'search_index']) assert.ok(kinds.includes(k), k);
+  const audit = p.ops.find(o => o.path.includes('/audit_logs/'));
+  assert.deepEqual(audit.data.diff, [{ path: 'a', from: 1, to: 2 }]);
+});
+await t('a purchase order link adds the voucher to that order', () => {
+  const p = planApproval(baseApproval({ linkedPoId: 'PO9' }));
+  const link = p.ops.find(o => o.path.endsWith('/purchases/PO9'));
+  assert.deepEqual(link.data.linkedVoucherIds, { arrayUnion: 'V1' });
+});
+await t('diffObjects reports nested changes by path', () => {
+  assert.deepEqual(diffObjects({ h: { n: 'a', q: 1 } }, { h: { n: 'b', q: 1 } }), [{ path: 'h.n', from: 'a', to: 'b' }]);
+});
+
+// ---------- CORS ----------
+await t('browser preflight from an allowed origin gets 204 and the allow headers', async () => {
+  const env = { ...makeEnv('{}'), ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://sri-solar.pages.dev' } }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://sri-solar.pages.dev');
+});
+await t('an origin that is not listed gets no allow header, so the browser blocks it', async () => {
+  const env = { ...makeEnv('{}'), ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.headers.get('access-control-allow-origin'), null);
+});
+await t('a real request from an allowed origin also carries the allow header', async () => {
+  const tok = await signToken(goodClaims());
+  const env = { ...makeEnv(JSON.stringify(validExtraction())), ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' };
+  const req = new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { origin: 'https://sri-solar.pages.dev', authorization: `Bearer ${tok}`, 'content-type': 'application/json' },
+    body: JSON.stringify(GOOD_BODY) });
+  const res = await handle(req, env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://sri-solar.pages.dev');
+});
+
+// ---------- upload ----------
+async function callUpload({ body, oid = 'ORG1', mime = 'image/png', sha, token, members = MEMBERS, store = {} }) {
+  const bytes = new TextEncoder().encode(body);
+  const hash = sha ?? (await (await import('../src/validation.mjs')).sha256Hex(bytes.buffer));
+  const tok = token ?? await signToken(goodClaims());
+  const env = { PROJECT_ID: PROJECT, DOCS: {
+    head: async k => (store[k] ? { key: k } : null),
+    put: async (k, v) => { store[k] = v; },
+    get: async () => null } };
+  const req = new Request('https://idp.example/v1/upload', { method: 'POST',
+    headers: { authorization: `Bearer ${tok}`, 'x-oid': oid, 'x-sha256': hash, 'content-type': mime }, body: bytes });
+  const res = await handle(req, env, { fetchFn: fakeFirestore(members), getJwks, now: () => NOW });
+  return { status: res.status, body: await res.json(), store };
+}
+await t('upload stores the file under the organisation path, named by its hash', async () => {
+  const r = await callUpload({ body: 'invoice-bytes-1' });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.ok(r.body.r2Key.startsWith('orgs/ORG1/docs/'));
+  assert.equal(Object.keys(r.store).length, 1);
+});
+await t('a file whose content does not match its fingerprint is refused', async () => {
+  const r = await callUpload({ body: 'invoice-bytes-2', sha: 'a'.repeat(64) });
+  assert.equal(r.status, 400);
+  assert.equal(Object.keys(r.store).length, 0);
+});
+await t('the same file uploaded twice is refused as a duplicate', async () => {
+  const store = {};
+  await callUpload({ body: 'same-file', store });
+  const again = await callUpload({ body: 'same-file', store });
+  assert.equal(again.status, 409);
+  assert.equal(again.body.duplicate, true);
+});
+await t('a keeper cannot upload, and a non-member cannot upload', async () => {
+  const k = await signToken(goodClaims({ sub: 'user-K' }));
+  assert.equal((await callUpload({ body: 'x-keeper', token: k })).status, 403);
+  assert.equal((await callUpload({ body: 'x-nonmember', oid: 'ORG2' })).status, 403);
+});
+await t('an unsupported file type is refused before anything is stored', async () => {
+  const r = await callUpload({ body: 'x-pdf', mime: 'application/pdf' });
+  assert.equal(r.status, 415);
+});
+
+// ---------- model reply parsing and request shape ----------
+await t('JSON is found inside a reply that has words or a code fence around it', async () => {
+  const { parseModelJson } = await import('../src/extract.mjs');
+  const v = parseModelJson('Here is the result:\n```json\n{"a": 1}\n```\nDone.');
+  assert.equal(v.a, 1);
+  assert.throws(() => parseModelJson('no braces here'));
+});
+await t('the model is called with prompt, max_tokens and temperature (its published input)', async () => {
+  const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
+  let seen = null;
+  const ai = { run: async (model, input) => { seen = { model, input }; return { response: '{}' }; } };
+  await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
+  assert.equal(seen.model, VISION_MODEL);
+  assert.deepEqual(seen.input.image, [1, 2, 3], 'image is an array of integers');
+  assert.equal(typeof seen.input.prompt, 'string');
+  assert.ok(seen.input.prompt.length > 0 && seen.input.prompt.length <= 131072);
+  assert.equal(seen.input.temperature, 0);
+  assert.equal(seen.input.messages, undefined, 'messages is not in the published input');
+  assert.equal(seen.input.response_format, undefined, 'response_format is not in the published input');
+});
+
+await t('image input is an array of integers 0 to 255, one per byte', async () => {
+  const { imageInput } = await import('../src/extract.mjs');
+  const arr = imageInput(new Uint8Array([0, 128, 255]).buffer);
+  assert.deepEqual(arr, [0, 128, 255]);
+  assert.ok(arr.every(n => Number.isInteger(n) && n >= 0 && n <= 255));
+});
+await t('an image over the OCR size cap is refused before the model is called', async () => {
+  const { OCR_MAX_BYTES } = await import('../src/extract.mjs');
+  const big = new Uint8Array(OCR_MAX_BYTES + 10);
+  let called = false;
+  const store = {};
+  const env = { PROJECT_ID: PROJECT,
+    AI: { run: async () => { called = true; return { response: '{}' }; } },
+    DOCS: { get: async () => ({ arrayBuffer: async () => big.buffer }) } };
+  r2['orgs/ORG1/docs/big.png'] = big;
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims())}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ oid: 'ORG1', r2Key: 'orgs/ORG1/docs/big.png', mimeType: 'image/png', sizeBytes: 1000 }) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 413);
+  assert.equal(called, false);
+  delete r2['orgs/ORG1/docs/big.png'];
+});
+
+console.log(`\n${pass} IDP and search checks passed`);

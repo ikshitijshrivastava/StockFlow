@@ -1,0 +1,106 @@
+// IDP + Global Search: rules for the NEW collections only.
+// Merge these blocks inside the existing `match /databases/{database}/documents { ... }`
+// of firebase/firestore.rules. Helper names start with `idp` to avoid clashes.
+// Assumes membership at orgs/{oid}/users/{uid} with fields: role (admin|manager|keeper|billdesk) and active (bool).
+// Roles: upload = admin, manager, billdesk. Approve = admin, manager (decided 2026-05).
+//
+// Not covered here (check the existing rules before publishing):
+//   - orgs/{oid}/stock: approval adds kind "voucher_in" movements. Existing stock rules must allow that create.
+//   - orgs/{oid}/purchases: approval adds linkedVoucherIds to a purchase order. Existing rules must allow that update.
+
+function idpMember(oid) {
+  return request.auth != null
+    && exists(/databases/$(database)/documents/orgs/$(oid)/users/$(request.auth.uid))
+    && get(/databases/$(database)/documents/orgs/$(oid)/users/$(request.auth.uid)).data.active == true;
+}
+
+function idpRole(oid) {
+  return get(/databases/$(database)/documents/orgs/$(oid)/users/$(request.auth.uid)).data.role;
+}
+
+function idpCanUpload(oid) {
+  return idpMember(oid) && idpRole(oid) in ['admin', 'manager', 'billdesk'];
+}
+
+function idpCanReview(oid) {
+  return idpMember(oid) && idpRole(oid) in ['admin', 'manager'];
+}
+
+// Staging vouchers: created by uploaders, filled with the OCR proposal, then approved by a reviewer.
+match /orgs/{oid}/staging_vouchers/{docId} {
+  allow read: if idpMember(oid);
+
+  allow create: if idpCanUpload(oid)
+    && request.resource.data.keys().hasOnly(
+         ['orgId', 'fileSha256', 'r2Key', 'mimeType', 'sizeBytes', 'originalName',
+          'status', 'uploadedBy', 'uploadedAt', 'updatedAt', 'updatedBy'])
+    && request.resource.data.orgId == oid
+    && request.resource.data.fileSha256 == docId
+    && request.resource.data.r2Key.matches('orgs/' + oid + '/.*')
+    && request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+    && request.resource.data.sizeBytes is int
+    && request.resource.data.sizeBytes > 0
+    && request.resource.data.sizeBytes <= 10485760
+    && request.resource.data.status == 'uploaded'
+    && request.resource.data.uploadedBy == request.auth.uid;
+
+  allow update: if
+    // 1. Save the OCR proposal, edit the draft, or reject. Identity and file fields never change.
+    (
+      idpCanUpload(oid)
+      && resource.data.status in ['uploaded', 'needs_review']
+      && request.resource.data.status in ['needs_review', 'rejected']
+      && request.resource.data.orgId == resource.data.orgId
+      && request.resource.data.fileSha256 == resource.data.fileSha256
+      && request.resource.data.r2Key == resource.data.r2Key
+      && request.resource.data.uploadedBy == resource.data.uploadedBy
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+           'status', 'classification', 'rawModelOutput', 'header', 'lines', 'totals', 'payment',
+           'fieldConfidence', 'lowConfidence', 'discrepancies', 'matches', 'draft',
+           'rejectReason', 'updatedAt', 'updatedBy'])
+    )
+    ||
+    // 2. Approve. Only from needs_review, only by a reviewer, and the approver is recorded.
+    (
+      idpCanReview(oid)
+      && resource.data.status == 'needs_review'
+      && request.resource.data.status == 'approved'
+      && request.resource.data.approvedBy == request.auth.uid
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+           'status', 'draft', 'approvedBy', 'approvedAt', 'updatedAt', 'updatedBy'])
+    );
+
+  allow delete: if false;
+}
+
+// Duplicate guard on the business key. Created once, inside the approval transaction. Never changed.
+match /orgs/{oid}/voucher_keys/{keyHash} {
+  allow read: if idpMember(oid);
+  allow create: if idpCanReview(oid)
+    && request.resource.data.keys().hasOnly(['stagingId', 'businessKey', 'createdAt'])
+    && request.resource.data.stagingId is string;
+  allow update, delete: if false;
+}
+
+// Learned SKU mappings: written when a reviewer confirms a match.
+match /orgs/{oid}/vendor_sku_aliases/{aliasId} {
+  allow read: if idpMember(oid);
+  allow create, update: if idpCanReview(oid);
+  allow delete: if false;
+}
+
+// Search documents, written during approval and read by everyone in the org (for the local index).
+match /orgs/{oid}/search_index/{docId} {
+  allow read: if idpMember(oid);
+  allow create, update: if idpCanReview(oid);
+  allow delete: if false;
+}
+
+// Immutable audit trail. Reviewers write it in the approval transaction; nobody changes or deletes it.
+match /orgs/{oid}/audit_logs/{logId} {
+  allow read: if idpCanReview(oid);
+  allow create: if idpCanReview(oid)
+    && request.resource.data.actorUid == request.auth.uid
+    && request.resource.data.action in ['approve', 'reject', 'post', 'reverse'];
+  allow update, delete: if false;
+}
