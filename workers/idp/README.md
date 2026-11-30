@@ -38,3 +38,8 @@ No secret is stored: the Worker checks sign-ins with Google's public keys, and c
 
 The list in `wrangler.toml` is only a backup for when the database can't be reached.
 
+
+## Checking the reader after each deployment (one step)
+Run from the repository folder, replacing the two addresses:
+`sh scripts/check-reader.sh https://stockflow.<your-name>.workers.dev https://shreesolar.pages.dev`
+It reports three things: whether the reader is running, whether it reads the allowed-address list from the database, and whether the shop's address is allowed. Each line says PASS or FAIL, with the fix.

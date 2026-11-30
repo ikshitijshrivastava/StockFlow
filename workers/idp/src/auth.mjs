@@ -49,15 +49,18 @@ export async function verifyFirebaseIdToken(token, { projectId, getJwks, now }) 
 }
 
 /**
- * Returns {role, active} for a member, or null. Firestore rules decide what this user can read,
- * so a non-member gets a permission error rather than a document.
+ * Membership: the app stores each member at orgs/{oid}/users/{uid} with name, email and role.
+ * Removing a member deletes that record, so the record existing means membership.
+ * Returns {role} for a member, or {error} with the reason (so the user sees what is wrong).
  */
 export async function membershipFor({ projectId, oid, uid, idToken, fetchFn = fetch }) {
   const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/orgs/${encodeURIComponent(oid)}/users/${encodeURIComponent(uid)}`;
   const res = await fetchFn(url, { headers: { authorization: `Bearer ${idToken}` } });
-  if (!res.ok) return null;
+  if (res.status === 404) return { error: 'not a member' };
+  if (res.status === 403) return { error: 'the security rules do not allow this check' };
+  if (!res.ok) return { error: `membership check failed (${res.status})` };
   const doc = await res.json();
   const f = doc.fields || {};
-  if (!f.active || f.active.booleanValue !== true) return null;
-  return { role: f.role ? f.role.stringValue : '', active: true };
+  if (f.active && f.active.booleanValue === false) return { error: 'not a member' };
+  return { role: f.role ? f.role.stringValue : '' };
 }

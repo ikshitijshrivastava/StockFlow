@@ -11,3 +11,5 @@ binding = "AI"
 PROJECT_ID = "stockflow-d27fe"
 # Browser origins allowed to call the Worker (your Cloudflare Pages addresses), comma separated
 ALLOWED_ORIGINS = "https://sri-solar.pages.dev"
+# Public web key of the app (not a secret). Lets the reader read the allowed-address list.
+FIREBASE_API_KEY = "AIzaSyBHPncMFGpHJx85bhcKhH94hVexld40A-g"

@@ -683,4 +683,30 @@ await t('health check says the service is up and whether the asking app is allow
   assert.equal((await no.json()).originAllowed, false);
 });
 
+// ---------- membership: a member record means membership; a removed or missing one does not ----------
+await t('a member record without an active flag counts as membership (the app writes name, email, role only)', async () => {
+  const { membershipFor } = await import('../src/auth.mjs');
+  const fetchFn = async () => new Response(JSON.stringify({ fields: { role: { stringValue: 'billdesk' }, name: { stringValue: 'A' } } }), { status: 200 });
+  const m = await membershipFor({ projectId: PROJECT, oid: 'ORG1', uid: 'user-A', idToken: 't', fetchFn });
+  assert.equal(m.role, 'billdesk');
+});
+await t('no record, or a deactivated record, is refused with a clear reason', async () => {
+  const { membershipFor } = await import('../src/auth.mjs');
+  const missing = await membershipFor({ projectId: PROJECT, oid: 'ORG1', uid: 'x', idToken: 't', fetchFn: async () => new Response('{}', { status: 404 }) });
+  assert.equal(missing.error, 'not a member');
+  const off = await membershipFor({ projectId: PROJECT, oid: 'ORG1', uid: 'x', idToken: 't',
+    fetchFn: async () => new Response(JSON.stringify({ fields: { role: { stringValue: 'manager' }, active: { booleanValue: false } } }), { status: 200 }) });
+  assert.equal(off.error, 'not a member');
+});
+await t('a non-member is refused at the door, with the reason, before any reading happens', async () => {
+  let read = false;
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => { read = true; return { response: '{}' }; } }, DOCS: { get: async () => null } };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims({ sub: 'stranger' }))}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...GOOD_BODY, pages: undefined }) }), env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error, 'you are not a member of this organisation');
+  assert.equal(read, false);
+});
+
 console.log(`\n${pass} IDP and search checks passed`);

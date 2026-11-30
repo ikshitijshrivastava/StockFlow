@@ -23,8 +23,9 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
 // and falls back to ALLOWED_ORIGINS in wrangler.toml if the database can't be reached.
 const ORIGIN_CACHE_MS = 5 * 60 * 1000;
 let originCache = null; // { list, at }
+let originSource = 'none'; // 'database' or 'fallback': shown by the health check
 
-export function resetOriginCache() { originCache = null; }
+export function resetOriginCache() { originCache = null; originSource = 'none'; }
 
 export function parseOriginsDoc(doc) {
   const values = doc?.fields?.origins?.arrayValue?.values ?? [];
@@ -36,14 +37,20 @@ export async function allowedOrigins(env, deps) {
   if (originCache && now - originCache.at < ORIGIN_CACHE_MS) return originCache.list;
   const fallback = String(env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/meta/idp`;
+    // Google's Firestore service refuses unregistered callers unless a key is given. The key is public
+    // (it is already in the app's own configuration), so it is safe here.
+    const key = env.FIREBASE_API_KEY ? `?key=${encodeURIComponent(env.FIREBASE_API_KEY)}` : '';
+    const url = `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/meta/idp${key}`;
     const res = await deps.fetchFn(url);
     if (res.ok) {
       const list = [...new Set([...parseOriginsDoc(await res.json()), ...fallback])];
       originCache = { list, at: now }; // cached only after a successful read
+      originSource = 'database';
       return list;
     }
+    originSource = 'fallback';
   } catch {
+    originSource = 'fallback';
     // unreachable: fall through to the fallback, which is NOT cached so the next request retries
   }
   return fallback;
@@ -78,7 +85,7 @@ export async function handle(request, env, deps) {
   const cors = corsHeaders(origin, allowed);
   // Health check: no sign-in, no personal data. Lets the app say exactly what is wrong.
   if (request.method === 'GET' && new URL(request.url).pathname === '/v1/health') {
-    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '2', originAllowed: !!origin && allowed.includes(origin) }), {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '3', originAllowed: !!origin && allowed.includes(origin), addressListFrom: originSource }), {
       status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
@@ -136,7 +143,7 @@ async function route(request, env, deps) {
   }
 
   const member = await membershipFor({ projectId: env.PROJECT_ID, oid, uid: who.uid, idToken, fetchFn: deps.fetchFn });
-  if (!member) return json({ error: 'you are not a member of this organisation' }, 403);
+  if (member.error) return json({ error: member.error === 'not a member' ? 'you are not a member of this organisation' : member.error }, 403);
   if (!UPLOAD_ROLES.includes(member.role)) return json({ error: 'your role cannot process vouchers' }, 403);
 
   // Pages to read: the direct pictures, or the one stored file.
@@ -234,7 +241,7 @@ async function handleUpload(request, env, deps) {
   if ((await sha256Hex(bytes)) !== declared) return json({ error: 'file does not match its fingerprint, upload again' }, 400);
 
   const member = await membershipFor({ projectId: env.PROJECT_ID, oid, uid: who.uid, idToken, fetchFn: deps.fetchFn });
-  if (!member) return json({ error: 'you are not a member of this organisation' }, 403);
+  if (member.error) return json({ error: member.error === 'not a member' ? 'you are not a member of this organisation' : member.error }, 403);
   if (!UPLOAD_ROLES.includes(member.role)) return json({ error: 'your role cannot upload vouchers' }, 403);
 
   // No storage bucket configured: the file is verified and not kept. Duplicates are checked in Firestore.
