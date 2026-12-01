@@ -3,9 +3,9 @@
 import { rupeesToPaise, isValidGstin } from './validation.mjs';
 
 // Set to the vision model you choose from the Workers AI catalogue. Check its input format before deploying.
-// Free-tier vision model on Workers AI, with no licence step (Llama 3.2 Vision needed one).
-// Its call format: the image as an array of bytes, plus a prompt. Test with a real invoice before go-live.
-export const VISION_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
+// Free-tier multimodal vision model on Workers AI (Gemma 4 26B A4B, announced 4 April 2026).
+// Standard messages format with the image. Check the model's terms once in the Cloudflare dashboard.
+export const VISION_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
 export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'delivery_challan', 'payment_voucher', 'receipt_voucher', 'unknown'];
 
@@ -204,33 +204,27 @@ export function validateExtraction(o) {
 export const OCR_MAX_BYTES = 3 * 1024 * 1024;
 
 /**
- * Sends the page to the vision model. Tries the current message format first (the image is part of
- * the message, as the model's own notes recommend), then the older prompt-and-image format.
- * The first attempt that returns text wins. If every attempt fails, the last real error is thrown
- * so the reader can show it.
+ * Sends the page to the vision model in one call, using the standard messages format with the image
+ * as a data URI. No fallbacks: a failure is reported exactly as the model returns it.
  */
 export async function runVision(ai, bytes, mimeType) {
   if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
   const instruction = `${EXTRACT_PROMPT}\n\nImage type: ${mimeType}.\nReturn only the JSON object, no other text.`;
-  const u8 = new Uint8Array(bytes);
-  // The model accepts the image as raw binary or as a list of numbers. Binary is tried first.
-  // A list is tried only when the model reports a type mismatch; any other error stops at once.
-  const attempts = [
-    () => ai.run(VISION_MODEL, { image: u8, prompt: instruction, max_tokens: 1024 }),
-    () => ai.run(VISION_MODEL, { image: [...u8], prompt: instruction, max_tokens: 1024 }),
-  ];
-  let lastErr = new Error('the model returned no text');
-  for (const attempt of attempts) {
-    try {
-      const text = replyText(await attempt());
-      if (text.trim()) return text;
-      lastErr = new Error('the model returned no text');
-    } catch (err) {
-      lastErr = err;
-      if (!/type mismatch/i.test(String((err && err.message) || err))) throw err;
-    }
-  }
-  throw lastErr;
+  const dataUri = `data:${mimeType};base64,${bytesToBase64(bytes)}`;
+  const out = await ai.run(VISION_MODEL, {
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'text', text: instruction },
+        { type: 'image_url', image_url: { url: dataUri } },
+      ],
+    }],
+    temperature: 0.1,
+    max_tokens: 4096,
+  });
+  const text = replyText(out);
+  if (!text.trim()) throw new Error('the model returned no text');
+  return text;
 }
 
 /** The text of a model reply, whichever field the model returns it in. */
@@ -242,7 +236,11 @@ export function replyText(out) {
   }
   if (out.result) return replyText(out.result);
   const content = out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
-  return typeof content === 'string' ? content : '';
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part === 'string' ? part : (part && part.text) || '')).join('');
+  }
+  return '';
 }
 
 /**
@@ -256,15 +254,23 @@ export function imageInput(bytes) {
 }
 
 /**
- * Finds the JSON object inside the model's text, even if it added words or code fences around it.
- * Throws if no object can be read. The validator checks its contents afterwards.
+ * Finds the JSON object in the model's text. Reasoning text may contain braces before the answer,
+ * so each opening brace is tried, from the first, until one gives a valid JSON object.
+ * The validator checks its contents afterwards.
  */
 export function parseModelJson(text) {
   const str = String(text ?? '');
-  const start = str.indexOf('{');
   const end = str.lastIndexOf('}');
-  if (start === -1 || end <= start) throw new Error('no JSON object in model reply');
-  return JSON.parse(str.slice(start, end + 1));
+  if (end === -1) throw new Error('no JSON object in model reply');
+  for (let start = 0; start < end; start++) {
+    if (str[start] !== '{') continue;
+    try {
+      return JSON.parse(str.slice(start, end + 1));
+    } catch {
+      // not valid from this brace; try the next one
+    }
+  }
+  throw new Error('no JSON object in model reply');
 }
 
 /** Decodes base64 (no data: prefix) to bytes. Returns null if the text is not valid base64. */

@@ -643,7 +643,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '6');
+  assert.equal(b.version, '7');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
@@ -694,20 +694,6 @@ await t('if the model still refuses, the owner sees the real reason', async () =
   assert.ok(out.detail.includes('5016'));
 });
 
-await t('the free vision model is called with the image as bytes and a prompt, as its example shows', async () => {
-  const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
-  assert.equal(VISION_MODEL, '@cf/moondream/moondream3.1-9B-A2B');
-  const calls = [];
-  const ai = { run: async (model, input) => { calls.push({ model, input }); return { response: '{"ok":1}' }; } };
-  const out = await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
-  assert.equal(out, '{"ok":1}');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, VISION_MODEL);
-  assert.ok(calls[0].input.image instanceof Uint8Array, 'binary is sent first');
-  assert.deepEqual([...calls[0].input.image], [1, 2, 3]);
-  assert.equal(typeof calls[0].input.prompt, 'string');
-  assert.equal(calls[0].input.messages, undefined);
-});
 await t('the model reply is read from whichever field it uses', async () => {
   const { replyText } = await import('../src/extract.mjs');
   assert.equal(replyText({ response: '{"a":1}' }), '{"a":1}');
@@ -722,18 +708,6 @@ await t('when the model fails, the real reason reaches the reader', async () => 
   await assert.rejects(runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg'), /model overloaded: queue full/);
 });
 
-await t('if the model reports a type mismatch for binary, the list form is tried', async () => {
-  const { runVision } = await import('../src/extract.mjs');
-  const seen = [];
-  const ai = { run: async (model, input) => {
-    seen.push(Array.isArray(input.image) ? 'array' : 'binary');
-    if (!Array.isArray(input.image)) throw new Error("5006: Error: Type mismatch of '/image', 'string' not in 'array','binary'");
-    return { response: '{"ok":3}' };
-  } };
-  const out = await runVision(ai, new Uint8Array([1, 2]).buffer, 'image/png');
-  assert.equal(out, '{"ok":3}');
-  assert.deepEqual(seen, ['binary', 'array']);
-});
 await t('other model errors stop at once, without a second attempt', async () => {
   const { runVision } = await import('../src/extract.mjs');
   let calls = 0;
@@ -742,4 +716,26 @@ await t('other model errors stop at once, without a second attempt', async () =>
   assert.equal(calls, 1);
 });
 
+await t('the vision model is called once, in the messages format, with the image as a data URI', async () => {
+  const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
+  assert.equal(VISION_MODEL, '@cf/google/gemma-4-26b-a4b-it');
+  const calls = [];
+  const ai = { run: async (model, input) => { calls.push({ model, input }); return { response: '{"ok":1}' }; } };
+  const out = await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
+  assert.equal(out, '{"ok":1}');
+  assert.equal(calls.length, 1, 'one call only, no fallbacks');
+  assert.equal(calls[0].model, VISION_MODEL);
+  const part = calls[0].input.messages[0].content[1];
+  assert.equal(part.type, 'image_url');
+  assert.ok(part.image_url.url.startsWith('data:image/png;base64,'));
+});
+await t('the model reply is read when its content is a list of parts', async () => {
+  const { replyText } = await import('../src/extract.mjs');
+  assert.equal(replyText({ choices: [{ message: { content: [{ type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }] } }] }), '{"a":1}');
+});
+await t('reasoning text with braces before the answer does not stop the JSON being found', async () => {
+  const { parseModelJson } = await import('../src/extract.mjs');
+  const v = parseModelJson('Let me think {about} the page. Answer: {"voucherNo":"X1","lines":[]}');
+  assert.equal(v.voucherNo, 'X1');
+});
 console.log(`\n${pass} IDP and search checks passed`);
