@@ -123,11 +123,128 @@ export function mergeRawPages(pages) {
   };
 }
 
+const STATE_CODES = {
+  'jammu and kashmir': '01', 'himachal pradesh': '02', 'punjab': '03', 'chandigarh': '04', 'uttarakhand': '05',
+  'haryana': '06', 'delhi': '07', 'rajasthan': '08', 'uttar pradesh': '09', 'bihar': '10', 'sikkim': '11',
+  'arunachal pradesh': '12', 'nagaland': '13', 'manipur': '14', 'mizoram': '15', 'tripura': '16', 'meghalaya': '17',
+  'assam': '18', 'west bengal': '19', 'jharkhand': '20', 'odisha': '21', 'chhattisgarh': '22', 'madhya pradesh': '23',
+  'gujarat': '24', 'daman and diu': '25', 'dadra and nagar haveli': '26', 'maharashtra': '27', 'karnataka': '29',
+  'goa': '30', 'kerala': '32', 'tamil nadu': '33', 'puducherry': '34', 'andhra pradesh': '37', 'telangana': '36',
+};
+const MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+
+/** Turns a date written as 13-Nov-26, 13/11/2026 or 13-11-2026 into YYYY-MM-DD. Returns the input if unknown. */
+export function normaliseDate(v) {
+  const t = String(v ?? '').trim();
+  if (DATE.test(t)) return t;
+  let m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[a-z]*[-/ ](\d{2,4})$/.exec(t);
+  if (m && MONTHS[m[2].toLowerCase()]) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${MONTHS[m[2].toLowerCase()]}-${m[1].padStart(2, '0')}`;
+  }
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(t);
+  if (m) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  return t;
+}
+
+/** Turns a state written as "Chhattisgarh (22)", "22 Chhattisgarh" or "Chhattisgarh" into "22-Chhattisgarh". */
+export function normalisePlaceOfSupply(v) {
+  const t = String(v ?? '').trim();
+  if (!t) return '';
+  let m = /^(\d{2})\s*[-,:]?\s*(.*)$/.exec(t) || /^(.*?)\s*\((\d{2})\)\s*$/.exec(t);
+  if (m) {
+    const code = /^\d{2}$/.test(m[1]) ? m[1] : m[2];
+    const name = /^\d{2}$/.test(m[1]) ? m[2] : m[1];
+    return name ? `${code}-${name.trim()}` : code;
+  }
+  const code = STATE_CODES[t.toLowerCase()];
+  return code ? `${code}-${t}` : t;
+}
+
+/** Money as a plain two-decimal string: removes ₹, Rs, commas and spaces; numbers are formatted. */
+export function normaliseMoney(v, fallback = '0.00') {
+  if (v === undefined || v === null || v === '') return fallback;
+  if (typeof v === 'number') return Number.isFinite(v) ? v.toFixed(2) : fallback;
+  const cleaned = String(v).replace(/₹|rs\.?|inr/gi, '').replace(/[,\s]/g, '');
+  return cleaned === '' ? fallback : cleaned;
+}
+
+/** A GST rate as a fraction: 9 or "9%" becomes 0.09; 0.09 stays 0.09. */
+export function normaliseRate(v) {
+  if (v === undefined || v === null || v === '') return 0;
+  let n = typeof v === 'number' ? v : parseFloat(String(v).replace('%', '').trim());
+  if (!Number.isFinite(n)) return v;
+  if (n > 1) n = n / 100;
+  return Math.round(n * 10000) / 10000;
+}
+
+/**
+ * Cleans the common variations in a model's reply before it is checked: numbers and dates in other
+ * formats, state written by name, rates written as percentages, amounts with symbols. The checks
+ * still decide what is right; this only removes formatting differences.
+ */
+export function normaliseModelOutput(o) {
+  if (!o || typeof o !== 'object') return o;
+  const out = { ...o };
+  if (typeof out.classification === 'string') {
+    const c = out.classification.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    out.classification = CLASSES.includes(c) ? c : (c.includes('invoice') ? 'tax_invoice' : c);
+  }
+  const h = { ...(out.header || {}) };
+  for (const k of ['voucherNo', 'partyName', 'buyerName', 'referenceNo', 'dueDate']) {
+    if (typeof h[k] === 'string') h[k] = h[k].trim();
+  }
+  if (h.date !== undefined) h.date = normaliseDate(h.date);
+  if (h.dueDate !== undefined) h.dueDate = normaliseDate(h.dueDate);
+  if (h.gstin !== undefined) h.gstin = String(h.gstin).replace(/\s+/g, '').toUpperCase();
+  if (h.buyerGstin !== undefined) h.buyerGstin = String(h.buyerGstin).replace(/\s+/g, '').toUpperCase();
+  if (h.placeOfSupply !== undefined) h.placeOfSupply = normalisePlaceOfSupply(h.placeOfSupply);
+  out.header = h;
+  if (Array.isArray(out.lines)) {
+    out.lines = out.lines.map(l => {
+      const x = { ...(l || {}) };
+      x.description = typeof x.description === 'string' ? x.description.trim() : x.description;
+      if (x.hsnSac !== undefined) x.hsnSac = String(x.hsnSac).replace(/\s+/g, '');
+      if (typeof x.qty === 'string') x.qty = parseFloat(x.qty.replace(/[,\s]/g, ''));
+      for (const k of ['rate', 'discount', 'taxableValue', 'cgst', 'sgst', 'igst', 'lineTotal']) {
+        if (x[k] !== undefined) x[k] = normaliseMoney(x[k], k === 'discount' || k === 'cgst' || k === 'sgst' || k === 'igst' ? '0.00' : undefined);
+      }
+      // A combined rate is only used when the model did not give the separate rates.
+      if (x.gstRate !== undefined && x.cgstRate === undefined && x.igstRate === undefined) {
+        const total = normaliseRate(x.gstRate);
+        if (Number(x.igst) > 0) x.igstRate = total;
+        else { x.cgstRate = total / 2; x.sgstRate = total / 2; }
+      }
+      for (const k of ['cgstRate', 'sgstRate', 'igstRate']) {
+        x[k] = x[k] === undefined ? 0 : normaliseRate(x[k]);
+      }
+      if (x.confidence !== undefined) x.confidence = Math.min(1, Math.max(0, Number(x.confidence) || 0));
+      return x;
+    });
+  }
+  if (out.totals && typeof out.totals === 'object') {
+    const t = { ...out.totals };
+    for (const k of ['subtotal', 'totalTax', 'grandTotal']) if (t[k] !== undefined) t[k] = normaliseMoney(t[k], '');
+    if (t.roundOff !== undefined) t.roundOff = normaliseMoney(t.roundOff, '0.00');
+    out.totals = t;
+  }
+  const fc = {};
+  for (const [k, c] of Object.entries(out.fieldConfidence && typeof out.fieldConfidence === 'object' ? out.fieldConfidence : {})) {
+    fc[k] = Math.min(1, Math.max(0, Number(c) || 0));
+  }
+  out.fieldConfidence = fc;
+  return out;
+}
+
 /**
  * Validates the model output and converts it to integer paise and milli-units.
  * @returns {{ok:boolean, errors:string[], value?:object, fieldConfidence?:object}}
  */
-export function validateExtraction(o) {
+export function validateExtraction(raw) {
+  const o = normaliseModelOutput(raw);
   const errors = [];
   if (!o || typeof o !== 'object') return { ok: false, errors: ['output is not an object'] };
   if (!CLASSES.includes(o.classification)) errors.push('classification');

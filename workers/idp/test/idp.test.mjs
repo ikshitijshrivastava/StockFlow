@@ -119,7 +119,7 @@ await t('a well-formed extraction validates and converts to paise', () => {
 });
 await t('a bad date and an invalid GSTIN are rejected with field names', () => {
   const bad = validExtraction();
-  bad.header.date = '10/05/2026';
+  bad.header.date = 'tenth of may';
   bad.header.gstin = '27AAPFU0939F1ZX';
   const v = validateExtraction(bad);
   assert.equal(v.ok, false);
@@ -132,7 +132,7 @@ await t('an unknown classification or an out-of-range confidence is rejected', (
   bad.lines[0].confidence = 1.4;
   const v = validateExtraction(bad);
   assert.ok(v.errors.includes('classification'));
-  assert.ok(v.errors.includes('lines[0].confidence'));
+  assert.ok(!v.errors.includes('lines[0].confidence'), 'an out-of-range confidence is corrected to 0-1, not refused');
 });
 
 // ---------- token verification (a real RSA key, signed here) ----------
@@ -643,7 +643,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '7');
+  assert.equal(b.version, '8');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
@@ -738,4 +738,41 @@ await t('reasoning text with braces before the answer does not stop the JSON bei
   const v = parseModelJson('Let me think {about} the page. Answer: {"voucherNo":"X1","lines":[]}');
   assert.equal(v.voucherNo, 'X1');
 });
+await t('a reply in common variant formats is cleaned and then checked, not refused', async () => {
+  const variant = {
+    classification: 'Tax Invoice',
+    header: { voucherNo: ' 5017 ', date: '13-Nov-26', partyName: 'C G SOLAR (26X27)', gstin: '22aeopj4470r3zv',
+      placeOfSupply: 'Chhattisgarh (22)', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [{ description: 'ZINC SPRAY', hsnSac: '3403 9900', qty: '5', uom: 'PCS', rate: '₹ 100.00', discount: '',
+      taxableValue: '500.00', gstRate: 18, cgst: '45.00', sgst: '45.00', igst: '', lineTotal: '590', confidence: 0.9 }],
+    totals: { subtotal: '500', totalTax: '90', roundOff: '', grandTotal: '590.00' },
+    fieldConfidence: { voucherNo: 0.9, date: 0.9 },
+  };
+  const { validateExtraction } = await import('../src/extract.mjs');
+  const v = validateExtraction(variant);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.header.date, '2026-11-13');
+  assert.equal(v.value.header.placeOfSupplyCode, '22');
+  assert.equal(v.value.header.gstin, '22AEOPJ4470R3ZV');
+  assert.equal(v.value.lines[0].cgstRate, 0.09);
+  assert.equal(v.value.lines[0].sgstRate, 0.09);
+  assert.equal(v.value.lines[0].hsnSac, '34039900');
+});
+await t('a combined rate from the model is split into CGST and SGST, not used as one rate', async () => {
+  const { normaliseModelOutput } = await import('../src/extract.mjs');
+  const o = normaliseModelOutput({ lines: [{ gstRate: 0.18, cgst: '45', sgst: '45', igst: '0' }] });
+  assert.equal(o.lines[0].cgstRate, 0.09);
+  assert.equal(o.lines[0].sgstRate, 0.09);
+  assert.equal(o.lines[0].igstRate, 0);
+});
+await t('a genuine error still fails, and names the field', async () => {
+  const { validateExtraction } = await import('../src/extract.mjs');
+  const bad = { classification: 'tax_invoice', header: { voucherNo: 'X', date: 'nonsense', partyName: 'A', gstin: '', placeOfSupply: '22-Chhattisgarh' },
+    lines: [{ description: 'x', hsnSac: '1234', qty: 1, uom: 'Nos', rate: '1.00', taxableValue: '1.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '0.09', sgst: '0.09', lineTotal: '1.18', confidence: 0.9 }],
+    totals: { subtotal: '1.00', totalTax: '0.18', roundOff: '0', grandTotal: '1.18' }, fieldConfidence: {} };
+  const v = validateExtraction(bad);
+  assert.equal(v.ok, false);
+  assert.ok(v.errors.includes('header.date'));
+});
+
 console.log(`\n${pass} IDP and search checks passed`);

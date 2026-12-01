@@ -29,6 +29,6 @@ t('the update notice keeps the rules version check and never removes saved data'
   assert(js.includes('const APP_RULES_VERSION=3;'));
   assert(!/delete\(\)/.test(js.slice(js.indexOf('window.applyUpdate=async'),js.indexOf('// Platform owner: publish'))))});
 t('the service worker takes over when asked, so the new version loads on reload',()=>{
-  assert(sw.includes('"SKIP_WAITING"'));assert(sw.includes('stockbill-v26'))});
+  assert(sw.includes('"SKIP_WAITING"'));assert(sw.includes('stockbill-v27'))});
 console.log(`\n${pass} round 17 checks passed (table readability, owner-controlled updates)`);
 function assert(c){if(!c)throw new Error('assertion failed')}

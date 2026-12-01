@@ -1484,7 +1484,7 @@ async function readWithReader(file){
       return say("The reading service did not answer this request. Try again in a minute.",true);
     }
     const out=await res.json().catch(()=>({}));
-    if(!res.ok)return say((out.error||"The reader could not read this file. Type the lines in by hand.")+(out.detail?" Reason: "+out.detail:"")+(out.hint?" "+out.hint:""),true);
+    if(!res.ok)return say((out.error||"The reader could not read this file. Type the lines in by hand.")+(out.detail?" Reason: "+out.detail:"")+(out.errors&&out.errors.length?" Fields to check: "+out.errors.join(", "):"")+(out.hint?" "+out.hint:""),true);
     if(isPdf&&numPages>6)out.clientNote="This PDF has "+numPages+" pages. The first 6 were read; check the rest by hand.";
     applyReaderProposal(out,file.name,isPdf);
   }catch(e){err(e)}
