@@ -117,24 +117,25 @@ await t('a well-formed extraction validates and converts to paise', () => {
   assert.equal(v.value.header.placeOfSupplyCode, '27');
   assert.equal(v.value.totals.grandTotalPaise, 28910);
 });
-await t('a bad date and an invalid GSTIN are rejected with field names', () => {
+await t('a bad date and an invalid GSTIN are listed as missing, not invented', () => {
   const bad = validExtraction();
   bad.header.date = 'tenth of may';
   bad.header.gstin = '27AAPFU0939F1ZX';
   const v = validateExtraction(bad);
-  assert.equal(v.ok, false);
-  assert.ok(v.errors.includes('header.date'));
-  assert.ok(v.errors.includes('header.gstin'));
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.ok(v.missing.includes('header.date'));
+  assert.ok(v.missing.includes('header.gstin'));
+  assert.equal(v.value.header.date, '');
+  assert.equal(v.value.header.gstin, '');
 });
-await t('an unknown classification or an out-of-range confidence is rejected', () => {
+await t('an unknown classification is listed as missing; an out-of-range confidence is corrected', () => {
   const bad = validExtraction();
   bad.classification = 'receipt_note';
   bad.lines[0].confidence = 1.4;
   const v = validateExtraction(bad);
-  assert.ok(v.errors.includes('classification'));
-  assert.ok(!v.errors.includes('lines[0].confidence'), 'an out-of-range confidence is corrected to 0-1, not refused');
+  assert.ok(v.missing.includes('classification'));
+  assert.ok(!v.errors.includes('lines[0].confidence'));
 });
-
 // ---------- token verification (a real RSA key, signed here) ----------
 const keyPair = await crypto.subtle.generateKey(
   { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -643,7 +644,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '8');
+  assert.equal(b.version, '9');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
@@ -765,14 +766,49 @@ await t('a combined rate from the model is split into CGST and SGST, not used as
   assert.equal(o.lines[0].sgstRate, 0.09);
   assert.equal(o.lines[0].igstRate, 0);
 });
-await t('a genuine error still fails, and names the field', async () => {
-  const { validateExtraction } = await import('../src/extract.mjs');
-  const bad = { classification: 'tax_invoice', header: { voucherNo: 'X', date: 'nonsense', partyName: 'A', gstin: '', placeOfSupply: '22-Chhattisgarh' },
-    lines: [{ description: 'x', hsnSac: '1234', qty: 1, uom: 'Nos', rate: '1.00', taxableValue: '1.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '0.09', sgst: '0.09', lineTotal: '1.18', confidence: 0.9 }],
-    totals: { subtotal: '1.00', totalTax: '0.18', roundOff: '0', grandTotal: '1.18' }, fieldConfidence: {} };
-  const v = validateExtraction(bad);
-  assert.equal(v.ok, false);
-  assert.ok(v.errors.includes('header.date'));
+await t('a page with no items is a hard stop; an unreadable date is only listed as missing', async () => {
+  const { validateExtraction: ve } = await import('../src/extract.mjs');
+  const noItems = { classification: 'tax_invoice', header: { voucherNo: 'X', date: '2026-11-13', partyName: 'A', gstin: '', placeOfSupply: '22-Chhattisgarh' }, lines: [], totals: { subtotal: '1.00', totalTax: '0.18', roundOff: '0', grandTotal: '1.18' }, fieldConfidence: {} };
+  const hard = ve(noItems);
+  assert.equal(hard.ok, false);
+  assert.ok(hard.errors.some(e => e.includes('no items')));
+  const soft = ve({ ...noItems, header: { ...noItems.header, date: 'nonsense' }, lines: [{ description: 'x', hsnSac: '1234', qty: 1, uom: 'Nos', rate: '1.00', taxableValue: '1.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '0.09', sgst: '0.09', lineTotal: '1.18', confidence: 0.9 }] });
+  assert.equal(soft.ok, true, JSON.stringify(soft.errors));
+  assert.ok(soft.missing.includes('header.date'));
 });
-
+await t('nothing is invented: a missing voucher number and supplier stay empty and are listed', () => {
+  const v = validateExtraction({ ...validExtraction(), header: { ...validExtraction().header, voucherNo: '', partyName: '' } });
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.header.voucherNo, '');
+  assert.equal(v.value.header.partyName, '');
+  assert.ok(v.missing.includes('header.voucherNo'));
+  assert.ok(v.missing.includes('header.partyName'));
+});
+await t('a missing place of supply is taken from the buyer GSTIN, which is our company', () => {
+  const x = validExtraction();
+  x.header.placeOfSupply = '';
+  x.header.buyerGstin = '22BSTPM3817R1ZY';
+  const v = validateExtraction(x);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.header.placeOfSupplyCode, '22');
+});
+await t('missing totals are worked out from the lines and listed for checking', () => {
+  const x = validExtraction();
+  x.totals = { subtotal: '', totalTax: '', roundOff: '', grandTotal: '' };
+  const v = validateExtraction(x);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.ok(v.missing.includes('totals'));
+  assert.equal(v.value.totals.grandTotalPaise, 28910);
+});
+await t('the reader asks for one call, and retries without settings only if the model refuses them', async () => {
+  const { runVision } = await import('../src/extract.mjs');
+  const calls = [];
+  const refusing = { run: async (m, input) => { calls.push(input); if (input.max_tokens) throw new Error('max_tokens not supported by this model'); return { response: '{"ok":4}' }; } };
+  assert.equal(await runVision(refusing, new Uint8Array([1]).buffer, 'image/png'), '{"ok":4}');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].max_tokens, undefined);
+  const other = { run: async () => { calls.length = 0; calls.push(1); throw new Error('image too large'); } };
+  await assert.rejects(runVision(other, new Uint8Array([1]).buffer, 'image/png'), /image too large/);
+  assert.equal(calls.length, 1, 'other errors are not retried');
+});
 console.log(`\n${pass} IDP and search checks passed`);

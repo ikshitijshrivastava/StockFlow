@@ -1494,6 +1494,7 @@ function applyReaderProposal(out,fileName,isPdf){
   const h=out.header||{},t=out.totals||{};
   const warnings=[];
   if(out.clientNote)warnings.push(out.clientNote);
+  if(out.missing&&out.missing.length)warnings.push("Please fill in or check on the invoice: "+out.missing.join(", ")+".");
   const ourGstin=(typeof company!=="undefined"&&company&&company.gstin)||"";
   if(h.buyerGstin&&ourGstin&&String(h.buyerGstin).toUpperCase()!==String(ourGstin).toUpperCase()){
     warnings.push("This invoice is made out to "+(h.buyerName||"another buyer")+" ("+h.buyerGstin+"), not to your company. Check it before saving.");

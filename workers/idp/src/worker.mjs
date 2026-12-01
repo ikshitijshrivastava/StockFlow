@@ -43,7 +43,7 @@ export async function handle(request, env, deps) {
   const cors = corsHeaders();
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/v1/health') {
-    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '8', originAllowed: true }), {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '9', originAllowed: true }), {
       status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
@@ -114,24 +114,28 @@ async function route(request, env, deps) {
     pageBytes.push(b);
   }
 
-  const rawPages = [];
-  for (let i = 0; i < pageBytes.length; i++) {
+  // Read pages in parallel so multi-page PDFs finish in the time of a single page.
+  const pageResults = await Promise.all(pageBytes.map(async (bytes, i) => {
     let raw;
     try {
-      raw = await runVision(env.AI, pageBytes[i], mimeType);
+      raw = await runVision(env.AI, bytes, mimeType);
     } catch (err) {
       const detail = String((err && err.message) || err).slice(0, 300);
       const hint = /5016|agree/i.test(detail)
-        ? 'The model licence has not been accepted yet. The account holder accepts it once: Cloudflare dashboard → AI → Workers AI → Playground → choose llama-3.2-11b-vision-instruct → type agree and send.'
+        ? 'The model licence has not been accepted yet. The account holder accepts it once in Cloudflare Workers AI Playground.'
         : undefined;
-      return json({ status: 'failed', error: 'The reading service could not read this page', detail, hint }, 503);
+      return { errorResponse: json({ status: 'failed', error: 'The reading service could not read this page', detail, hint }, 503) };
     }
     try {
-      rawPages.push(parseModelJson(raw));
+      return { parsed: parseModelJson(raw) };
     } catch {
-      return json({ status: 'failed', error: `OCR output could not be read (page ${i + 1})` }, 422);
+      return { errorResponse: json({ status: 'failed', error: `OCR output could not be read (page ${i + 1})` }, 422) };
     }
-  }
+  }));
+
+  const failed = pageResults.find(r => r.errorResponse);
+  if (failed) return failed.errorResponse;
+  const rawPages = pageResults.map(r => r.parsed);
 
   // Combine the pages, then run the full checks on the whole invoice.
   const merged = mergeRawPages(rawPages);
@@ -157,6 +161,7 @@ async function route(request, env, deps) {
     payment: x.payment,
     fieldConfidence: v.fieldConfidence,
     lowConfidence: lowConfidencePaths(v.fieldConfidence),
+    missing: v.missing,
     discrepancies,
     matches: { party, lines: lineMatches },
     rawModelOutput: merged,
