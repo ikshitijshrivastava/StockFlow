@@ -4,7 +4,7 @@ import { rupeesToPaise, isValidGstin } from './validation.mjs';
 
 export const VISION_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const OCR_MAX_BYTES = 3 * 1024 * 1024;
-const VISION_TIMEOUT_MS = 28000;
+const VISION_TIMEOUT_MS = 22000;
 
 export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'delivery_challan', 'payment_voucher', 'receipt_voucher', 'unknown'];
 
@@ -340,7 +340,7 @@ export function validateExtraction(raw) {
 function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The AI reader took over 28 seconds. Please try a smaller/clearer photo or 1 page at a time.')), ms);
+    timer = setTimeout(() => reject(new Error('The AI reader took over 22 seconds. Please try a smaller/clearer photo or 1 page at a time.')), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -378,8 +378,10 @@ export async function runVision(ai, bytes, mimeType) {
     }), VISION_TIMEOUT_MS));
   } catch (err) {
     const msg = String((err && err.message) || err);
-    if (/took over 28 seconds|5016|agree|authentication|quota|neuron|10000/i.test(msg)) throw err;
-    return requireText(await withTimeout(ai.run(VISION_MODEL, { messages, temperature: 0, max_tokens: 1800 }), VISION_TIMEOUT_MS));
+    if (/took over 22 seconds/i.test(msg) || !/max_tokens|temperature|reasoning_effort|response_format|unsupported|unknown (field|parameter)|not supported/i.test(msg)) {
+      throw err;
+    }
+    return requireText(await withTimeout(ai.run(VISION_MODEL, { messages }), VISION_TIMEOUT_MS));
   }
 }
 
@@ -428,4 +430,5 @@ export function bytesToBase64(bytes) {
   let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
-}
+                                                               }
+
