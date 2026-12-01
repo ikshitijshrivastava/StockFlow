@@ -5,7 +5,7 @@ import { rankSkus, matchParty, tokenSetRatio, textScore } from '../src/fuzzy.mjs
 import { validateExtraction, mergeRawPages } from '../src/extract.mjs';
 import { checkLines, checkTotals, isValidGstin } from '../src/validation.mjs';
 import { verifyFirebaseIdToken } from '../src/auth.mjs';
-import { handle, allowedOrigins, resetOriginCache, parseOriginsDoc } from '../src/worker.mjs';
+import { handle } from '../src/worker.mjs';
 import { planApproval, diffObjects } from '../src/approve.mjs';
 
 let pass = 0;
@@ -313,30 +313,6 @@ await t('diffObjects reports nested changes by path', () => {
 });
 
 // ---------- CORS ----------
-await t('browser preflight from an allowed origin gets 204 and the allow headers', async () => {
-  const env = { ...makeEnv('{}'), ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' };
-  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://sri-solar.pages.dev' } }),
-    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
-  assert.equal(res.status, 204);
-  assert.equal(res.headers.get('access-control-allow-origin'), 'https://sri-solar.pages.dev');
-});
-await t('an origin that is not listed gets no allow header, so the browser blocks it', async () => {
-  const env = { ...makeEnv('{}'), ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' };
-  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }),
-    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
-  assert.equal(res.headers.get('access-control-allow-origin'), null);
-});
-await t('a real request from an allowed origin also carries the allow header', async () => {
-  const tok = await signToken(goodClaims());
-  const env = { ...makeEnv(JSON.stringify(validExtraction())), ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' };
-  const req = new Request('https://idp.example/v1/extract', { method: 'POST',
-    headers: { origin: 'https://sri-solar.pages.dev', authorization: `Bearer ${tok}`, 'content-type': 'application/json' },
-    body: JSON.stringify(GOOD_BODY) });
-  const res = await handle(req, env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('access-control-allow-origin'), 'https://sri-solar.pages.dev');
-});
-
 // ---------- upload ----------
 async function callUpload({ body, oid = 'ORG1', mime = 'image/png', sha, token, members = MEMBERS, store = {} }) {
   const bytes = new TextEncoder().encode(body);
@@ -457,38 +433,6 @@ await t('upload without a bucket verifies the fingerprint and stores nothing', a
 
 // ---------- allowed addresses from the database ----------
 const originsDoc = list => ({ fields: { origins: { arrayValue: { values: list.map(stringValue => ({ stringValue })) } } } });
-await t('addresses saved by the owner are read from the database and used for CORS', async () => {
-  resetOriginCache();
-  let calls = 0;
-  const fetchFn = async url => { calls++; assert.ok(url.endsWith('/documents/meta/idp')); return new Response(JSON.stringify(originsDoc(['https://new-shop.pages.dev'])), { status: 200 }); };
-  const env = { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: 'https://old.pages.dev' };
-  const list = await allowedOrigins(env, { fetchFn, now: () => NOW });
-  assert.ok(list.includes('https://new-shop.pages.dev'));
-  assert.ok(list.includes('https://old.pages.dev'), 'wrangler list is kept as fallback');
-  // cached: a second call within five minutes does not hit the database
-  await allowedOrigins(env, { fetchFn, now: () => NOW + 60000 });
-  assert.equal(calls, 1);
-});
-await t('when the database cannot be reached, the wrangler list is used', async () => {
-  resetOriginCache();
-  const fetchFn = async () => { throw new Error('network down'); };
-  const list = await allowedOrigins({ PROJECT_ID: PROJECT, ALLOWED_ORIGINS: 'https://sri-solar.pages.dev' }, { fetchFn, now: () => NOW });
-  assert.deepEqual(list, ['https://sri-solar.pages.dev']);
-});
-await t('bad or unsafe entries in the database are ignored', () => {
-  const got = parseOriginsDoc(originsDoc(['https://ok.pages.dev', 'http://plain.example', 'https://evil.example/path', 'javascript:alert(1)']));
-  assert.deepEqual(got, ['https://ok.pages.dev']);
-});
-await t('a new address added in the database allows the browser preflight', async () => {
-  resetOriginCache();
-  const fetchFn = async () => new Response(JSON.stringify(originsDoc(['https://brand-new.pages.dev'])), { status: 200 });
-  const env = { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: '' };
-  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://brand-new.pages.dev' } }),
-    env, { fetchFn: async (url, init) => (url.includes('/meta/idp') ? fetchFn() : fakeFirestore(MEMBERS)(url, init)), getJwks, now: () => NOW });
-  assert.equal(res.headers.get('access-control-allow-origin'), 'https://brand-new.pages.dev');
-  resetOriginCache();
-});
-
 // ---------- three real invoices, entered as the reader should report them ----------
 const OWN_GSTIN = '22BSTPM3817R1ZY';   // Shree Solar Synergy (the buyer on all three)
 const invoiceA = { // C G SOLAR, 5017, one page
@@ -645,44 +589,7 @@ await t('the current slabs are 0, 0.25, 3, 5, 18 and 40 per cent', async () => {
 });
 
 // ---------- health check ----------
-await t('health check: running, and reports that a listed shop address is allowed', async () => {
-  resetOriginCache();
-  const fetchFn = async () => new Response(JSON.stringify(originsDoc(['https://shreesolar.pages.dev'])), { status: 200 });
-  const res = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://shreesolar.pages.dev' } }),
-    { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: '' }, { fetchFn, getJwks, now: () => NOW });
-  const body = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(body.ok, true);
-  assert.equal(body.originAllowed, true);
-  assert.equal(res.headers.get('access-control-allow-origin'), 'https://shreesolar.pages.dev');
-  resetOriginCache();
-});
-await t('health check: an address that is not listed is reported as not allowed, with no allow header', async () => {
-  resetOriginCache();
-  const fetchFn = async () => new Response(JSON.stringify(originsDoc(['https://shreesolar.pages.dev'])), { status: 200 });
-  const res = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://other.pages.dev' } }),
-    { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: '' }, { fetchFn, getJwks, now: () => NOW });
-  const body = await res.json();
-  assert.equal(body.originAllowed, false);
-  assert.equal(res.headers.get('access-control-allow-origin'), null);
-  resetOriginCache();
-});
-
 // ---------- health check (used by the app to explain a connection failure) ----------
-await t('health check says the service is up and whether the asking app is allowed', async () => {
-  resetOriginCache();
-  const env = { PROJECT_ID: PROJECT, ALLOWED_ORIGINS: 'https://shreesolar.pages.dev' };
-  const deps = { fetchFn: async () => new Response('{}', { status: 404 }), getJwks, now: () => NOW };
-  const ok = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://shreesolar.pages.dev' } }), env, deps);
-  const jok = await ok.json();
-  assert.equal(ok.status, 200);
-  assert.equal(jok.ok, true);
-  assert.equal(jok.originAllowed, true);
-  assert.equal(ok.headers.get('access-control-allow-origin'), 'https://shreesolar.pages.dev');
-  const no = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://other.pages.dev' } }), env, deps);
-  assert.equal((await no.json()).originAllowed, false);
-});
-
 // ---------- membership: a member record means membership; a removed or missing one does not ----------
 await t('a member record without an active flag counts as membership (the app writes name, email, role only)', async () => {
   const { membershipFor } = await import('../src/auth.mjs');
@@ -707,6 +614,39 @@ await t('a non-member is refused at the door, with the reason, before any readin
   assert.equal(res.status, 403);
   assert.equal((await res.json()).error, 'you are not a member of this organisation');
   assert.equal(read, false);
+});
+
+// ---------- access: any web address may call; the sign-in token and membership decide ----------
+await t('a browser preflight from any address is answered, so the real check decides', async () => {
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'OPTIONS', headers: { origin: 'https://anything.pages.dev' } }),
+    { PROJECT_ID: PROJECT }, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+});
+await t('a signed-in member can read an invoice from any address (no list to maintain)', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => ({ response: JSON.stringify(validExtraction()) }) } };
+  const body = { oid: 'ORG1', mimeType: 'image/png', imageBase64: Buffer.from([137, 80, 78, 71]).toString('base64') };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { origin: 'https://brand-new-shop.pages.dev', authorization: `Bearer ${await signToken(goodClaims())}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body) }), env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+});
+await t('without a sign-in token, any address is refused with 401', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => ({ response: '{}' }) } };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { origin: 'https://evil.example', 'content-type': 'application/json' },
+    body: JSON.stringify({ oid: 'ORG1', mimeType: 'image/png', imageBase64: 'AAAA' }) }), env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  assert.equal(res.status, 401);
+});
+await t('the health check answers without sign-in and reports the reader version', async () => {
+  const res = await handle(new Request('https://idp.example/v1/health', { method: 'GET', headers: { origin: 'https://shop.pages.dev' } }),
+    { PROJECT_ID: PROJECT }, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  const b = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(b.ok, true);
+  assert.equal(b.service, 'stockbill-idp');
+  assert.equal(b.version, '4');
 });
 
 console.log(`\n${pass} IDP and search checks passed`);

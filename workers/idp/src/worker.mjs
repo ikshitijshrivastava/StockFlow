@@ -1,12 +1,11 @@
-// Cloudflare Worker: POST /v1/extract
-// Checks the signed-in user, their membership and role, the file location and type, then runs OCR and matching.
-// It returns a proposal for review. It writes nothing to Firestore.
-// Bindings: env.AI (Workers AI), env.DOCS (R2 bucket), env.PROJECT_ID (Firebase project ID, a plain string).
+// Cloudflare Worker: photo and PDF invoice reader.
+// Routes: GET /v1/health (no sign-in), POST /v1/extract, POST /v1/upload (both need a signed-in member).
+// Security: every request needs a valid Firebase ID token (no cookies), then membership and role.
+// Browsers may call the reader from any address, because a page without the user's token can do nothing.
 import { verifyFirebaseIdToken, fetchGoogleJwks, membershipFor } from './auth.mjs';
 import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes, mergeRawPages } from './extract.mjs';
-import { checkLines, checkTotals, lowConfidencePaths } from './validation.mjs';
+import { checkLines, checkTotals, lowConfidencePaths, sha256Hex } from './validation.mjs';
 import { matchParty, rankSkus } from './fuzzy.mjs';
-import { sha256Hex } from './validation.mjs';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
@@ -14,59 +13,20 @@ export const MAX_PAGES = 6;
 const UPLOAD_ROLES = ['admin', 'manager', 'billdesk'];
 const MAX_PARTIES = 2000, MAX_ITEMS = 5000;
 
+/** CORS: any web page may call the reader. Safe because every request must carry the signed-in
+ * user's ID token (no cookies), and the reader then checks membership and role. */
+export function corsHeaders() {
+  return {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'authorization, content-type, x-oid, x-sha256',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-max-age': '600',
+  };
+}
+
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
-
-// The allowed-address list lives in the database (meta/idp), changed by the platform owner in the app.
-// It's read without a sign-in (the document holds only addresses), cached for 5 minutes,
-// and falls back to ALLOWED_ORIGINS in wrangler.toml if the database can't be reached.
-const ORIGIN_CACHE_MS = 5 * 60 * 1000;
-let originCache = null; // { list, at }
-let originSource = 'none'; // 'database' or 'fallback': shown by the health check
-
-export function resetOriginCache() { originCache = null; originSource = 'none'; }
-
-export function parseOriginsDoc(doc) {
-  const values = doc?.fields?.origins?.arrayValue?.values ?? [];
-  return values.map(v => v?.stringValue).filter(x => typeof x === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(x));
-}
-
-export async function allowedOrigins(env, deps) {
-  const now = deps.now();
-  if (originCache && now - originCache.at < ORIGIN_CACHE_MS) return originCache.list;
-  const fallback = String(env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
-  try {
-    // Google's Firestore service refuses unregistered callers unless a key is given. The key is public
-    // (it is already in the app's own configuration), so it is safe here.
-    const key = env.FIREBASE_API_KEY ? `?key=${encodeURIComponent(env.FIREBASE_API_KEY)}` : '';
-    const url = `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/meta/idp${key}`;
-    const res = await deps.fetchFn(url);
-    if (res.ok) {
-      const list = [...new Set([...parseOriginsDoc(await res.json()), ...fallback])];
-      originCache = { list, at: now }; // cached only after a successful read
-      originSource = 'database';
-      return list;
-    }
-    originSource = 'fallback';
-  } catch {
-    originSource = 'fallback';
-    // unreachable: fall through to the fallback, which is NOT cached so the next request retries
-  }
-  return fallback;
-}
-
-/** CORS: only the listed addresses may call the Worker from a browser. */
-export function corsHeaders(origin, allowed) {
-  if (!origin || !allowed.includes(origin)) return {};
-  return {
-    'access-control-allow-origin': origin,
-    'access-control-allow-headers': 'authorization, content-type',
-    'access-control-allow-methods': 'POST, OPTIONS',
-    'access-control-max-age': '600',
-    vary: 'origin',
-  };
-}
 
 export default {
   fetch(request, env) {
@@ -80,24 +40,14 @@ export default {
 
 /** The request handler, with its outside dependencies passed in so it can be tested. */
 export async function handle(request, env, deps) {
-  const allowed = await allowedOrigins(env, deps);
-  const origin = request.headers.get('origin');
-  const cors = corsHeaders(origin, allowed);
-  // Health check: no sign-in, no personal data. Lets the app say exactly what is wrong.
-  if (request.method === 'GET' && new URL(request.url).pathname === '/v1/health') {
-    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '3', originAllowed: !!origin && allowed.includes(origin), addressListFrom: originSource }), {
+  const cors = corsHeaders();
+  const url = new URL(request.url);
+  if (request.method === 'GET' && url.pathname === '/v1/health') {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '4', originAllowed: true }), {
       status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-  // Health check: open in the app to see whether the service is running and whether this address is allowed.
-  if (request.method === 'GET' && new URL(request.url).pathname === '/v1/health') {
-    return new Response(JSON.stringify({
-      ok: true,
-      originAllowed: !!origin && allowed.includes(origin),
-      checkedAt: new Date(deps.now()).toISOString(),
-    }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors } });
-  }
   const res = await route(request, env, deps);
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(cors)) headers.set(k, v);
@@ -123,18 +73,17 @@ async function route(request, env, deps) {
   let body;
   try { body = await request.json(); } catch { return json({ error: 'request is not valid JSON' }, 400); }
   const { oid, r2Key, mimeType, masters = {}, aliases = {} } = body || {};
-  // Direct mode: the photo is sent in the request as base64 and is not stored anywhere (no R2 needed).
+
   // Pages: a list of pictures, one per page (a PDF). A single picture is still accepted.
   const pagesIn = Array.isArray(body?.pages) ? body.pages : (typeof body?.imageBase64 === 'string' ? [body.imageBase64] : null);
   const direct = pagesIn !== null;
-  const sizeBytes = direct ? undefined : body?.sizeBytes;
 
   if (typeof oid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(oid)) return json({ error: 'bad organisation' }, 400);
   if (!direct && (typeof r2Key !== 'string' || !r2Key.startsWith(`orgs/${oid}/`) || r2Key.includes('..'))) {
     return json({ error: 'that file does not belong to this organisation' }, 403);
   }
   if (!ALLOWED_MIME.includes(mimeType)) return json({ error: 'unsupported file type (JPG, PNG or WebP)' }, 415);
-  if (!direct && !(sizeBytes > 0 && sizeBytes <= MAX_BYTES)) return json({ error: 'file is too large (10 MB limit)' }, 413);
+  if (!direct && !(body?.sizeBytes > 0 && body.sizeBytes <= MAX_BYTES)) return json({ error: 'file is too large (10 MB limit)' }, 413);
   if (direct && (pagesIn.length < 1 || pagesIn.length > MAX_PAGES)) {
     return json({ error: `send between 1 and ${MAX_PAGES} pages` }, 400);
   }
@@ -146,7 +95,7 @@ async function route(request, env, deps) {
   if (member.error) return json({ error: member.error === 'not a member' ? 'you are not a member of this organisation' : member.error }, 403);
   if (!UPLOAD_ROLES.includes(member.role)) return json({ error: 'your role cannot process vouchers' }, 403);
 
-  // Pages to read: the direct pictures, or the one stored file.
+  // Read each page. A page that cannot be read stops the whole invoice, so nothing partial is saved.
   let pageBytes = [];
   if (direct) {
     for (let i = 0; i < pagesIn.length; i++) {
@@ -164,7 +113,6 @@ async function route(request, env, deps) {
     pageBytes.push(b);
   }
 
-  // Read each page. A page that cannot be read stops the whole invoice, so nothing partial is saved.
   const rawPages = [];
   for (let i = 0; i < pageBytes.length; i++) {
     let raw;
@@ -184,8 +132,6 @@ async function route(request, env, deps) {
   const merged = mergeRawPages(rawPages);
   const v = validateExtraction(merged);
   if (!v.ok) return json({ status: 'failed', error: 'OCR output did not match the expected layout', errors: v.errors }, 422);
-  const parsed = merged;
-
   const x = v.value;
   const discrepancies = [
     ...checkLines(x.lines, x.header.gstin, x.header.placeOfSupplyCode, x.header.date),
@@ -208,7 +154,7 @@ async function route(request, env, deps) {
     lowConfidence: lowConfidencePaths(v.fieldConfidence),
     discrepancies,
     matches: { party, lines: lineMatches },
-    rawModelOutput: parsed,
+    rawModelOutput: merged,
     pagesRead: rawPages.length,
     memberRole: member.role,
   });
@@ -217,7 +163,7 @@ async function route(request, env, deps) {
 /**
  * POST /v1/upload: stores the raw file in R2 under the organisation's own path.
  * Headers: authorization (Bearer ID token), x-oid, x-sha256 (client-computed), content-type (the file type).
- * The Worker recomputes the hash, so a wrong hash is refused. An existing copy is a duplicate (409).
+ * The Worker recomputes the hash and refuses a mismatch. An existing copy is a duplicate (409).
  */
 async function handleUpload(request, env, deps) {
   const auth = request.headers.get('authorization') || '';

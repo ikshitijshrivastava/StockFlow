@@ -2596,8 +2596,8 @@ const IDP_ORIGIN_RE=/^https:\/\/[a-z0-9.-]+$/;
 function idpOriginsCard(){
   if(!me||!me.super)return "";
   const list=(idpMeta&&idpMeta.origins)||[];
-  return `<div class="card"><h2>Document reading: allowed app addresses</h2>
-  <p class="mut">Add the address of each organisation's app, one per line, for example <b>https://sri-solar.pages.dev</b>. Use the full address with https:// and no slash at the end. The reading service picks up changes within five minutes. No redeploy is needed.</p>
+  return `<div class="card"><h2>Document reading: app addresses (optional)</h2>
+  <p class="mut">The reading service now accepts requests from any app address. Access is controlled by each user's sign-in and organisation membership, so this list is optional and can be left empty.</p>
   <label>Addresses (one per line)</label>
   <textarea id="idpOrigins" rows="5" style="width:100%">${esc(list.join("\n"))}</textarea>
   <label style="margin-top:8px">Photo and PDF reading service address</label><input id="idpReader" value="${esc((idpMeta&&idpMeta.readerUrl)||"")}" placeholder="https://stockbill-idp.your-subdomain.workers.dev" style="width:100%">
