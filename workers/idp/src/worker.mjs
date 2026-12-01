@@ -3,7 +3,7 @@
 // Security: every request needs a valid Firebase ID token (no cookies), then membership and role.
 // Browsers may call the reader from any address, because a page without the user's token can do nothing.
 import { verifyFirebaseIdToken, fetchGoogleJwks, membershipFor } from './auth.mjs';
-import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes, mergeRawPages } from './extract.mjs';
+import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes, mergeRawPages, VISION_MODEL, replyText } from './extract.mjs';
 import { checkLines, checkTotals, lowConfidencePaths, sha256Hex } from './validation.mjs';
 import { matchParty, rankSkus } from './fuzzy.mjs';
 
@@ -56,6 +56,7 @@ export async function handle(request, env, deps) {
 
 async function route(request, env, deps) {
   const url = new URL(request.url);
+  if (request.method === 'POST' && url.pathname === '/v1/accept-licence') return handleAcceptLicence(request, env, deps);
   if (request.method === 'POST' && url.pathname === '/v1/upload') return handleUpload(request, env, deps);
   if (request.method !== 'POST' || url.pathname !== '/v1/extract') return json({ error: 'not found' }, 404);
 
@@ -119,7 +120,11 @@ async function route(request, env, deps) {
     try {
       raw = await runVision(env.AI, pageBytes[i], mimeType);
     } catch (err) {
-      return json({ status: 'failed', error: 'The reading service could not read this page', detail: String((err && err.message) || err).slice(0, 300) }, 503);
+      const detail = String((err && err.message) || err).slice(0, 300);
+      const hint = /5016|agree/i.test(detail)
+        ? 'The model licence has not been accepted yet. The account holder accepts it once: Cloudflare dashboard → AI → Workers AI → Playground → choose llama-3.2-11b-vision-instruct → type agree and send.'
+        : undefined;
+      return json({ status: 'failed', error: 'The reading service could not read this page', detail, hint }, 503);
     }
     try {
       rawPages.push(parseModelJson(raw));
@@ -197,4 +202,29 @@ async function handleUpload(request, env, deps) {
   if (await env.DOCS.head(r2Key)) return json({ error: 'this exact file was already uploaded', duplicate: true, r2Key }, 409);
   await env.DOCS.put(r2Key, bytes, { httpMetadata: { contentType: mimeType } });
   return json({ status: 'stored', r2Key, sha256: declared, sizeBytes: bytes.byteLength }, 201);
+}
+
+/**
+ * POST /v1/accept-licence: the platform owner accepts the vision model's licence once.
+ * Sends the one-time prompt "agree" to the model, as Cloudflare requires. Only the platform owner may call it.
+ */
+async function handleAcceptLicence(request, env, deps) {
+  const auth = request.headers.get('authorization') || '';
+  if (!auth.startsWith('Bearer ')) return json({ error: 'sign in required' }, 401);
+  const idToken = auth.slice(7);
+  let who;
+  try {
+    who = await verifyFirebaseIdToken(idToken, { projectId: env.PROJECT_ID, getJwks: deps.getJwks, now: deps.now() });
+  } catch {
+    return json({ error: 'your session has expired, sign in again' }, 401);
+  }
+  const url = `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/platform/${encodeURIComponent(who.uid)}`;
+  const res = await deps.fetchFn(url, { headers: { authorization: `Bearer ${idToken}` } });
+  if (!res.ok) return json({ error: 'only the platform owner can accept the model licence' }, 403);
+  try {
+    const out = await env.AI.run(VISION_MODEL, { prompt: 'agree', max_tokens: 10 });
+    return json({ status: 'accepted', reply: replyText(out).slice(0, 100) }, 200);
+  } catch (err) {
+    return json({ status: 'failed', detail: String((err && err.message) || err).slice(0, 300) }, 503);
+  }
 }

@@ -681,4 +681,52 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(b.version, '4');
 });
 
+await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => { throw new Error("5016: Prior to using this model, you must submit the prompt 'agree'."); } } };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims())}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ oid: 'ORG1', mimeType: 'image/png', imageBase64: Buffer.from([137, 80, 78, 71]).toString('base64') }) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  const out = await res.json();
+  assert.equal(res.status, 503);
+  assert.ok(out.hint && out.hint.includes('accepts it once'), JSON.stringify(out));
+});
+
+// ---------- licence acceptance: only the platform owner ----------
+const ownerFetch = (ownerUid) => async (url, init) => {
+  if (url.includes('/documents/platform/')) {
+    return url.endsWith('/platform/' + ownerUid) ? new Response('{}', { status: 200 }) : new Response('{}', { status: 403 });
+  }
+  return new Response('{}', { status: 403 });
+};
+await t('only the platform owner can accept the model licence; others are refused', async () => {
+  let called = false;
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => { called = true; return { response: 'ok' }; } } };
+  const res = await handle(new Request('https://idp.example/v1/accept-licence', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims({ sub: 'user-A' }))}` } }),
+    env, { fetchFn: ownerFetch('owner-1'), getJwks, now: () => NOW });
+  assert.equal(res.status, 403);
+  assert.equal(called, false);
+});
+await t('the platform owner accepts the licence once, with the one-time prompt agree', async () => {
+  const calls = [];
+  const env = { PROJECT_ID: PROJECT, AI: { run: async (model, input) => { calls.push({ model, input }); return { response: 'agree' }; } } };
+  const res = await handle(new Request('https://idp.example/v1/accept-licence', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims({ sub: 'owner-1' }))}` } }),
+    env, { fetchFn: ownerFetch('owner-1'), getJwks, now: () => NOW });
+  const out = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(out));
+  assert.equal(out.status, 'accepted');
+  assert.equal(calls[0].input.prompt, 'agree');
+});
+await t('if the model still refuses, the owner sees the real reason', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => { throw new Error('5016: not accepted'); } } };
+  const res = await handle(new Request('https://idp.example/v1/accept-licence', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims({ sub: 'owner-1' }))}` } }),
+    env, { fetchFn: ownerFetch('owner-1'), getJwks, now: () => NOW });
+  const out = await res.json();
+  assert.equal(res.status, 503);
+  assert.ok(out.detail.includes('5016'));
+});
+
 console.log(`\n${pass} IDP and search checks passed`);

@@ -1484,7 +1484,7 @@ async function readWithReader(file){
       return say("The reading service did not answer this request. Try again in a minute.",true);
     }
     const out=await res.json().catch(()=>({}));
-    if(!res.ok)return say((out.error||"The reader could not read this file. Type the lines in by hand.")+(out.detail?" Reason: "+out.detail:""),true);
+    if(!res.ok)return say((out.error||"The reader could not read this file. Type the lines in by hand.")+(out.detail?" Reason: "+out.detail:"")+(out.hint?" "+out.hint:""),true);
     if(isPdf&&numPages>6)out.clientNote="This PDF has "+numPages+" pages. The first 6 were read; check the rest by hand.";
     applyReaderProposal(out,file.name,isPdf);
   }catch(e){err(e)}
@@ -2601,7 +2601,9 @@ function idpOriginsCard(){
   <label>Addresses (one per line)</label>
   <textarea id="idpOrigins" rows="5" style="width:100%">${esc(list.join("\n"))}</textarea>
   <label style="margin-top:8px">Photo and PDF reading service address</label><input id="idpReader" value="${esc((idpMeta&&idpMeta.readerUrl)||"")}" placeholder="https://stockbill-idp.your-subdomain.workers.dev" style="width:100%">
-  <div class="row" style="margin-top:8px"><button class="b" onclick="saveIdpOrigins()">Save addresses</button><button class="b s" onclick="testReaderConnection()">Test reader connection</button></div></div>`;
+  <div class="row" style="margin-top:8px"><button class="b" onclick="saveIdpOrigins()">Save addresses</button><button class="b s" onclick="testReaderConnection()">Test reader connection</button></div>
+  <p class="mut" style="margin-top:14px">Reading model licence (once, owner only). Read the licence at github.com/meta-llama/llama-models (llama3_2/LICENSE). By accepting, you confirm the company is not domiciled in and does not have its principal place of business in the European Union. Then tap Accept.</p>
+  <div class="row"><button class="b" onclick="acceptReaderLicence()">Accept reading model licence</button></div></div>`;
 }
 window.testReaderConnection=async()=>{
   const url=gv("idpReader").trim().replace(/\/$/,"");
@@ -2610,6 +2612,18 @@ window.testReaderConnection=async()=>{
   const d=await diagnoseReader(url);
   if(!d.reachable)return say("The reading service cannot be reached at "+url+". Check the address and that the service is deployed.",true);
   say(d.allowed?"The reading service is running at "+url+", and this app is allowed to use it.":"The reading service is running at "+url+". This screen is not a shop address, so the allowed-list check is made from the shop's own app when it reads an invoice.");
+};
+window.acceptReaderLicence=async()=>{
+  const url=gv("idpReader").trim().replace(/\/$/,"")||(idpMeta&&idpMeta.readerUrl)||"";
+  if(!url)return say("Save the reading service address first.",true);
+  if(!confirm("Accept the reading model licence for this company? You confirm the company is not domiciled in, and does not have its principal place of business in, the European Union."))return;
+  try{
+    const tok=await auth.currentUser.getIdToken();
+    const res=await fetch(url+"/v1/accept-licence",{method:"POST",headers:{authorization:"Bearer "+tok}});
+    const out=await res.json().catch(()=>({}));
+    if(!res.ok)return say((out.error||"The licence could not be accepted.")+(out.detail?" Reason: "+out.detail:""),true);
+    say("The reading model licence is accepted. Invoices can now be read.");
+  }catch(e){err(e)}
 };
 window.saveIdpOrigins=async()=>{
   const lines=gv("idpOrigins").split(/\r?\n/).map(x=>x.trim().toLowerCase()).filter(Boolean);
