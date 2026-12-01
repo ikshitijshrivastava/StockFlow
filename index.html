@@ -48,9 +48,21 @@ input[type=checkbox]{width:auto}
 .mbox{background:#fff;border-radius:12px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
 
 .ex-short{--exbg:#fff3cd;--exbd:#d97706}.ex-over{--exbg:#dbeafe;--exbd:#2563eb}.ex-bill{--exbg:#ede9fe;--exbd:#7c3aed}
-.ex-direct{--exbg:#fce7f3;--exbd:#db2777}.ex-del{--exbg:#fee2e2;--exbd:#dc2626}.ex-other{--exbg:#e5e7eb;--exbd:#6b7280}
-tr.ex-short td,tr.ex-over td,tr.ex-bill td,tr.ex-direct td,tr.ex-del td,tr.ex-other td{background:var(--exbg);color:#1d2a24}
-tr.ex-short td:first-child,tr.ex-over td:first-child,tr.ex-bill td:first-child,tr.ex-direct td:first-child,tr.ex-del td:first-child,tr.ex-other td:first-child{box-shadow:inset 5px 0 var(--exbd)}
+.ex-direct{--exbg:#fce7f3;--exbd:#db2777}.ex-del{--exbg:#fee2e2;--exbd:#dc2626}.ex-dup{--exbg:#fef3c7;--exbd:#b45309}.ex-other{--exbg:#e5e7eb;--exbd:#6b7280}
+tr.ex-short td,tr.ex-over td,tr.ex-bill td,tr.ex-direct td,tr.ex-del td,tr.ex-dup td,tr.ex-other td{background:var(--exbg);color:#1d2a24}
+tr.ex-short td:first-child,tr.ex-over td:first-child,tr.ex-bill td:first-child,tr.ex-direct td:first-child,tr.ex-del td:first-child,tr.ex-dup td:first-child,tr.ex-other td:first-child{background:var(--exbg);box-shadow:inset 5px 0 var(--exbd),1px 0 0 var(--line)}
+/* Frozen column headers & first-column row headers on all scrollable lists */
+.tw{overflow:auto;max-height:68vh;position:relative}
+.tw table th{position:sticky;top:0;z-index:3;background:var(--head,#e6ece8);box-shadow:0 1px 0 var(--line)}
+.tw table th:first-child,.tw table td:first-child{position:sticky;left:0;z-index:2;background:var(--card)}
+.tw table th:first-child{z-index:4;background:var(--head,#e6ece8);box-shadow:1px 1px 0 var(--line)}
+.tw table td:first-child{box-shadow:1px 0 0 var(--line)}
+.sheet .tw{max-height:none}
+.cmdbar{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:8px;align-items:end}
+@media (max-width:700px){.cmdbar{grid-template-columns:1fr}}
+.help-cat{display:inline-block;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;cursor:pointer;margin:2px}
+.help-cat.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+@media print{.tw{overflow:visible!important;max-height:none!important}.tw table th,.tw table td{position:static!important;box-shadow:none!important}}
 .exchip{padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--exbd);background:var(--exbg);color:#1d2a24}
 .exbox .mut{font-size:13px}
 .wrapcells td,.wrapcells th{white-space:normal;word-break:break-word;vertical-align:top}
@@ -85,6 +97,13 @@ const CFG={apiKey:"AIzaSyBHPncMFGpHJx85bhcKhH94hVexld40A-g",authDomain:"stockflo
 
 firebase.initializeApp(CFG);
 const auth=firebase.auth(),db=firebase.firestore();
+const SESSION_URL_PARAMS=(typeof location!=="undefined"&&location.search)?new URLSearchParams(location.search):null;
+const SESSION_ISOLATED=!!(SESSION_URL_PARAMS&&SESSION_URL_PARAMS.get("multi")==="1");
+const SESSION_TAB_ID=(SESSION_URL_PARAMS&&SESSION_URL_PARAMS.get("s"))||("t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+let multiSessionBlocked=false;
+if(SESSION_ISOLATED&&auth&&typeof auth.setPersistence==="function"&&firebase.auth&&firebase.auth.Auth&&firebase.auth.Auth.Persistence){
+  auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(()=>{});
+}
 const ROLES={admin:"Admin",manager:"Warehouse manager",keeper:"Warehouse keeper",billdesk:"Bill desk",super:"Platform owner"};
 const ORG_ROLES=["admin","manager","keeper","billdesk"];
 
@@ -97,7 +116,8 @@ const MODS={
   sales:{label:"Sales (challans)",desc:"Delivery challans, returns, manager verification",requires:["inventory"]},
   billing:{label:"Billing",desc:"GST bills from challans, payments, UPI/NEFT details",requires:["sales"]},
   purchase:{label:"Purchase",desc:"Purchase orders and goods receipts into warehouses",requires:["inventory"]},
-  reports:{label:"Reports & dashboards",desc:"Sales, receivables, stock value, exceptions, CSV download",requires:[]}
+  reports:{label:"Reports & dashboards",desc:"Sales, receivables, stock value, exceptions, CSV download",requires:[]},
+  users:{label:"User management",desc:"Invite users, roles, granular permissions and user limit",requires:[],dflt:true}
 };
 const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.forEach(r=>reqAll(r,s));return s};            // k + everything it needs
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
@@ -109,9 +129,31 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const O=n=>db.collection("orgs/"+orgId+"/"+n);      // this organisation's collection
 const D=p=>db.doc("orgs/"+orgId+"/"+p);             // this organisation's document
-const has=m=>!!(org&&org.modules&&org.modules[m]);
+const ORG_CARDS=[
+  ["items","Items & Excel upload"],["setup","Setup & backup"],["whs","Warehouses"],["stock","Stock ledger"],
+  ["products","Products (kits)"],["challans","Delivery challans"],["bills","GST bills & e-way"],["offers","Offers & discounts"],
+  ["purchases","Purchase orders & OCR"],["reports","Reports & dashboards"],["users","User management"],
+  ["audit","Audit log"],["company","Company & plan"],["help","Help & guide"],["searchBar","Search & Go to bar"]
+];
+const USER_PERM_SCREENS=[
+  ["items","Items"],["setup","Setup"],["whs","Warehouses"],["stock","Stock"],["products","Products"],
+  ["challans","Challans"],["bills","Bills"],["offers","Offers"],["purchases","Purchase"],["reports","Reports"],
+  ["users","Users"],["audit","Audit log"],["company","Company & plan"],["help","Help"]
+];
+const has=m=>m==="users"?!!(org&&(!org.modules||org.modules.users!==false)):!!(org&&org.modules&&org.modules[m]);
+const cardOn=k=>!(org&&org.cards&&org.cards[k]===false);
 const orgOK=()=>org&&org.active!==false&&(!org.validUntil||Date.now()<=org.validUntil);
-const canEdit=()=>me&&(me.role==="admin"||me.role==="manager");
+const hasUserPerm=(u,k)=>{
+  if(!u)return false;
+  if(u.super||u.role==="admin")return true;
+  if(u.perms&&typeof u.perms==="object"&&k in u.perms)return !!u.perms[k];
+  return null;
+};
+const canEdit=()=>{
+  if(!me)return false;
+  const p=hasUserPerm(me,"act_edit");
+  return p!==null?p:(me.role==="admin"||me.role==="manager");
+};
 /* ---------- AUDIT LOG: who changed what (append-only, see rules) ---------- */
 const auditRec=(action,entity,ref,detail)=>({action,entity,ref:String(ref??""),detail:String(detail??"").slice(0,300),by:me?me.name:"",uid:me?me.uid:"",at:Date.now()});
 const auditTo=(oid,action,entity,ref,detail)=>db.collection("orgs/"+oid+"/audit").add(auditRec(action,entity,ref,detail)).catch(e=>console.warn("audit write failed",e));
@@ -145,6 +187,12 @@ async function boot(u){
   org={id:orgId,...od.data()};
   if(!orgOK()){me=null;return loginView("This organisation's subscription is inactive or expired. Please contact your vendor.",true)}
   me={uid:u.uid,...ud.data(),super:false};
+  if(SESSION_ISOLATED&&!org.multiSession){
+    me=null;
+    return loginView("Multiple sessions on one device are turned off for this organisation. Ask your vendor to enable it.",true);
+  }
+  multiSessionBlocked=false;
+  claimSingleSessionLock();
   D("users/"+u.uid).update({lastSeen:Date.now()}).catch(()=>{});
   tab="";await loadAll();draw();
 }
@@ -238,25 +286,38 @@ async function loadAll(){
 }
 
 function tabsFor(){
-  if(!orgId){if(!canSeeAccessReport(me))return [];return [{k:"orgs",l:"Organisations",on:true},{k:"access",l:"Access report",on:true}]}
+  if(!orgId){if(!canSeeAccessReport(me))return [];return [{k:"orgs",l:"Organisations",on:true},{k:"access",l:"Access report",on:true},{k:"help",l:"Help",on:true}]}
+  const allow=(k,m,defAllow)=>{
+    if(!cardOn(k))return false;
+    if(m&&!has(m))return false;
+    const p=hasUserPerm(me,k);
+    return p!==null?p:defAllow;
+  };
   const t=[["items","Items","inventory"],["setup","Setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["challans","Challans","sales"],["bills","Bills","billing"],["offers","Offers","billing"],["purchases","Purchase","purchase"],["reports","Reports","reports"]]
-    .map(([k,l,m])=>({k,l,on:has(m)&&((k!=="reports"&&k!=="setup")||canEdit())}));
-  if(isAdmin())t.push({k:"users",l:"Users",on:true},{k:"audit",l:"Audit log",on:true},{k:"company",l:"Company & plan",on:true});
+    .map(([k,l,m])=>({k,l,on:allow(k,m,(k!=="reports"&&k!=="setup")||canEdit())}));
+  const uOn=allow("users","users",isAdmin());
+  const aOn=allow("audit",null,isAdmin());
+  const cOn=allow("company",null,isAdmin());
+  if(isAdmin()||uOn)t.push({k:"users",l:"Users",on:uOn});
+  if(isAdmin()||aOn)t.push({k:"audit",l:"Audit log",on:aOn});
+  if(isAdmin()||cOn)t.push({k:"company",l:"Company & plan",on:cOn});
+  if(cardOn("help"))t.push({k:"help",l:"Help",on:allow("help",null,true)});
   return t;
 }
-window.goTab=k=>{tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;restorePending=true;if(k==="access"){loadAccessReport().then(draw);return}if(k==="audit"){loadAudit().then(draw);return}draw()};
+window.goTab=k=>{tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;permEditingUid=null;restorePending=true;if(k==="access"){loadAccessReport().then(draw);return}if(k==="audit"){loadAudit().then(draw);return}draw()};
 function draw(){
   if(!me)return;                       // signed out: the sign-in screen is drawn by loginView
   syncDrafts();applyLook();
   const ts=tabsFor();
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
-  $("#app").innerHTML=`<header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}</small>
+  const views={items:itemsView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  $("#app").innerHTML=`<header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small>
+  ${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ New session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="auth.signOut()">Log out</button></header>
   <nav>${ts.map(t=>t.on?`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`
-    :`<button style="opacity:.55" onclick="say('${t.l} is not part of your plan. Contact your vendor to enable it.',true)">🔒 ${t.l}</button>`).join("")}</nav>
-  <main>${note}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+    :`<button style="opacity:.55" onclick="say('${t.l} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${t.l}</button>`).join("")}</nav>
+  <main>${note}${multiSessionBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   syncScrollers();
   persistDrafts();
   if(restorePending){restorePending=false;restoreFm()}
@@ -279,7 +340,13 @@ function whView(){
 }
 window.addWh=async()=>{
   const name=$("#wn").value.trim();if(!name)return say("Warehouse name is required.",true);
-  try{await O("warehouses").add({name,location:$("#wl").value.trim(),incharge:$("#wi").value.trim()});await audit("Created","Warehouse",name,"");await loadAll();say("Warehouse saved.")}catch(e){err(e)}
+  let ex=null;
+  const dup=findDupWarehouse(name,whs);
+  if(dup){
+    ex=readException("Duplicate entry",`Warehouse "${dup.name}" already exists`);
+    if(!ex)return;
+  }
+  try{await O("warehouses").add({name,location:$("#wl").value.trim(),incharge:$("#wi").value.trim(),exception:ex});await audit(ex?"Exception duplicate":"Created","Warehouse",name,ex?ex.reason:"");await loadAll();say(ex?"Duplicate warehouse saved with self-approved exception.":"Warehouse saved.")}catch(e){err(e)}
 };
 window.delWh=async id=>{
   if(!confirm("Remove this warehouse from the lists? Its stock and challan history is kept."))return;
@@ -312,26 +379,100 @@ window.addMove=async()=>{
   if(!wh||!item)return say("Add a warehouse and an item first.",true);
   if(!(qty>0))return say("Enter a quantity above zero.",true);
   const have=avail(balances()[wh+"|"+item]);
+  const ref=$("#sr").value.trim();
   let ex=null;
   if((type==="out"||type==="damage")&&qty>have){
     ex=readException("Stock out beyond availability",`${iItemLabel(item)} in ${wName(wh)}: taking ${qty}, only ${have} available`);
     if(!ex)return;
   }
-  try{const ref=$("#sr").value.trim();await O("stock").add({wh,item,type,qty,ref,by:me.name,at:Date.now(),exception:ex});await audit(ex?"Exception stock "+type:"Stock "+type,"Stock",iItemLabel(item),wName(wh)+" · qty "+qty+(ref?" · "+ref:"")+(ex?" · "+ex.reason:""));await loadAll();say("Movement saved.")}catch(e){err(e)}
+  if(!ex){
+    const dup=findDupStockMove({wh,item,type,qty,ref},stock,Date.now());
+    if(dup){
+      ex=readException("Duplicate entry",`Same stock ${MT[type]} of ${qty} for ${iItemLabel(item)} in ${wName(wh)}${ref?" (ref "+ref+")":""} was already recorded`);
+      if(!ex)return;
+    }
+  }
+  try{await O("stock").add({wh,item,type,qty,ref,by:me.name,at:Date.now(),exception:ex});await audit(ex?"Exception stock "+type:"Stock "+type,"Stock",iItemLabel(item),wName(wh)+" · qty "+qty+(ref?" · "+ref:"")+(ex?" · "+ex.reason:""));await loadAll();say(ex?"Movement saved with self-approved exception.":"Movement saved.")}catch(e){err(e)}
 };
 
 /* ---------- USERS (organisation admin) ---------- */
+let permEditingUid=null;
+function userLimitInfo(){
+  const max=Number((org&&org.maxUsers)||0),used=users.length;
+  return {max,used,reached:max>0&&used>=max,left:max>0?Math.max(0,max-used):Infinity};
+}
+function permSummary(u){
+  if(u.role==="admin")return "Full admin access";
+  if(!u.perms||!Object.keys(u.perms).length)return "Role default";
+  const on=USER_PERM_SCREENS.filter(([k])=>u.perms[k]).map(([,l])=>l);
+  return on.length?on.join(", "):"Custom (restricted)";
+}
+function permEditorCard(){
+  if(!permEditingUid)return "";
+  const u=users.find(x=>x.id===permEditingUid);
+  if(!u||u.role==="admin")return "";
+  const p=u.perms||{};
+  const defTab=k=>{
+    if(k==="users"||k==="audit"||k==="company")return false;
+    if(k==="reports"||k==="setup")return u.role==="manager";
+    return true;
+  };
+  const checked=(k,def)=>k in p?!!p[k]:def;
+  const actEdit=checked("act_edit",u.role==="manager");
+  const actCreate=checked("act_create",u.role==="manager"||u.role==="keeper");
+  const actBill=checked("act_bill",u.role==="manager"||u.role==="billdesk");
+  return `<div class="card" style="border:2px solid var(--pri)"><h2>Access &amp; permissions: ${esc(u.name)} (${ROLES[u.role]})</h2>
+    <p class="mut">Grant or restrict which screens and actions this user can access. Modules or cards turned off by the platform owner stay off.</p>
+    <h3>Screens</h3><div class="mods">${USER_PERM_SCREENS.map(([k,l])=>`<label class="chk"><input type="checkbox" id="upm_${k}" ${checked(k,defTab(k))?"checked":""}> ${l}</label>`).join("")}</div>
+    <h3>Actions</h3><div class="mods">
+      <label class="chk"><input type="checkbox" id="upm_act_edit" ${actEdit?"checked":""}> Create / edit masters &amp; verify</label>
+      <label class="chk"><input type="checkbox" id="upm_act_create" ${actCreate?"checked":""}> Post stock, challans &amp; purchases</label>
+      <label class="chk"><input type="checkbox" id="upm_act_bill" ${actBill?"checked":""}> Create bills &amp; record payments</label>
+    </div>
+    <div class="row"><button class="b" onclick="savePerms('${esc(u.id)}')">Save permissions</button>
+    <button class="b s" onclick="resetPerms('${esc(u.id)}')">Reset to role default</button>
+    <button class="b s" onclick="permEditingUid=null;draw()">Close</button></div></div>`;
+}
+window.openPerms=id=>{permEditingUid=permEditingUid===id?null:id;draw()};
+window.savePerms=async id=>{
+  const u=users.find(x=>x.id===id);if(!u)return;
+  const perms={};
+  USER_PERM_SCREENS.forEach(([k])=>{const el=document.getElementById("upm_"+k);if(el)perms[k]=!!el.checked});
+  ["act_edit","act_create","act_bill"].forEach(k=>{const el=document.getElementById("upm_"+k);if(el)perms[k]=!!el.checked});
+  try{
+    await D("users/"+id).update({perms});
+    await audit("Permissions updated","User",u.email||id,Object.keys(perms).filter(k=>perms[k]).join(", "));
+    permEditingUid=null;await loadAll();say("Permissions saved for "+u.name+".");
+  }catch(e){err(e)}
+};
+window.resetPerms=async id=>{
+  const u=users.find(x=>x.id===id);if(!u)return;
+  try{
+    await D("users/"+id).update({perms:null});
+    await audit("Permissions reset","User",u.email||id,"role default");
+    permEditingUid=null;await loadAll();say("Permissions reset to role default.");
+  }catch(e){err(e)}
+};
 function usersView(){
-  return `<div class="card"><h2>Add user</h2><div class="g">
+  const lim=userLimitInfo();
+  const capText=lim.max>0?`${lim.used} of ${lim.max} users used (${lim.left} remaining)`:`${lim.used} user(s) · no limit set`;
+  return `<div class="card"><h2>Add user</h2>
+  <p class="mut">User count: <b>${capText}</b>${lim.reached?` · <span class="badge x">Limit reached</span>`:""}</p>
+  ${lim.reached?`<div class="msg e">User limit (${lim.max}) reached for this organisation. Contact your vendor to increase the user count.</div>`:""}
+  <div class="g">
   <div><label>Name</label><input id="un"></div><div><label>Email</label><input id="ue" type="email"></div>
   <div><label>Role</label><select id="ur">${ORG_ROLES.map(r=>`<option value="${r}">${ROLES[r]}</option>`).join("")}</select></div></div>
-  <div class="row"><button class="b" onclick="addUser()">Create user</button></div></div>
-  <div class="card"><h2>Users (${users.length})</h2><div class="tw"><table><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr>
+  <div class="row"><button class="b" ${lim.reached?"disabled":""} onclick="addUser()">Create user</button></div></div>
+  ${permEditorCard()}
+  <div class="card"><h2>Users (${lim.max>0?lim.used+"/"+lim.max:lim.used})</h2><div class="tw"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Access &amp; permissions</th><th></th></tr>
   ${users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>
   <select ${u.id===me.uid?"disabled":""} onchange="setRole('${u.id}',this.value)">${ORG_ROLES.map(r=>`<option value="${r}" ${u.role===r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td>
-  <td>${u.id===me.uid?"":`<button class="b d" onclick="revoke('${u.id}')">Remove access</button>`}</td></tr>`).join("")}</table></div></div>`;
+  <td style="white-space:normal">${esc(permSummary(u))}</td>
+  <td>${u.role==="admin"?"":`<button class="b s" onclick="openPerms('${esc(u.id)}')">Permissions</button> `}${u.id===me.uid?"":`<button class="b d" onclick="revoke('${u.id}')">Remove access</button>`}</td></tr>`).join("")}</table></div></div>`;
 }
 window.addUser=async()=>{
+  const lim=userLimitInfo();
+  if(lim.reached)return say(`User limit (${lim.max}) reached. Contact your vendor to increase the user count.`,true);
   const name=$("#un").value.trim(),email=$("#ue").value.trim(),role=$("#ur").value;
   if(!name||!email)return say("Enter the name and email.",true);
   let sec;
@@ -371,8 +512,8 @@ const gv=id=>{const e=$("#"+id);return e?e.value:""};
 const comps=(l,q)=>l.kind==="product"?(l.comp||[]).map(c=>[c.item,rnd(c.qty*q)]):[[l.ref,q]];
 function needOf(lines,key){key=key||"out";const m={};lines.forEach(l=>comps(l,l[key]).forEach(([i,n])=>m[i]=rnd((m[i]||0)+n)));return m}
 const pend=l=>rnd(l.out-(l.billed||0)-(l.returned||0));
-const canCreateCh=()=>me&&["admin","manager","keeper"].includes(me.role);
-const canBill=()=>me&&["admin","manager","billdesk"].includes(me.role);
+const canCreateCh=()=>{if(!me)return false;const p=hasUserPerm(me,"act_create");return p!==null?p:["admin","manager","keeper"].includes(me.role)};
+const canBill=()=>{if(!me)return false;const p=hasUserPerm(me,"act_bill");return p!==null?p:["admin","manager","billdesk"].includes(me.role)};
 const compText=ls=>(ls||[]).map(c=>`${c.qty} × ${iName(c.item)}`).join(", ");
 
 /* ---------- PRODUCTS (compositions) ---------- */
@@ -505,6 +646,13 @@ window.createChallan=async()=>{
     if(shorts.length){
       ex=readException("Dispatch with short stock",shorts.map(x=>`${iName(x.i)}: need ${x.n}, have ${x.h} in ${wName(cd.wh)}`).join("; "));
       if(!ex)return;
+    }
+    if(!ex){
+      const dup=findDupChallan({party:cd.party,date:cd.date||today(),lines:cd.lines},challans);
+      if(dup){
+        ex=readException("Duplicate entry",`Challan ${dup.no} for ${dup.party} on ${dfmt(dup.date)} has the same items and quantities`);
+        if(!ex)return;
+      }
     }
     const ref=O("challans").doc(),cref=D("counters/main"),at=Date.now();
     let no;
@@ -883,6 +1031,15 @@ window.saveBill=async()=>{
     ex=readException(direct?"Direct bill (no challan)":"Bill beyond challan",issues.join("; "));
     if(!ex)return;
   }
+  if(!ex){
+    const previewLines=direct?directLinesFor(bd.direct,items,bd.inter,opts):billLinesFor(c.lines,bd.sel,items,bd.inter,{...opts,over:true}).lines;
+    const previewTot=billTotals(previewLines).total;
+    const dup=findDupBill({party:direct?bd.party:(c&&c.party)||"",date:bd.date||today()},previewLines,previewTot,bills);
+    if(dup){
+      ex=readException("Duplicate entry",`Bill ${dup.no} for ${dup.party} on ${dfmt(dup.date)} has the same total (${fmt(dup.total)})`);
+      if(!ex)return;
+    }
+  }
   const kref=D("counters/bill"),bref=bd.key?O("bills").doc(bd.key):O("bills").doc(),at=Date.now();
   let no,dup=false;
   try{
@@ -1112,6 +1269,12 @@ window.savePO=async()=>{
   if(!supplier)return say("Enter the supplier name.",true);
   if(!pu.wh)return say("Choose the receiving warehouse.",true);
   let lines;try{lines=poLinesFor(pu.lines,itemsById())}catch(e){return err(e)}
+  let ex=null;
+  const dup=findDupPO({supplier,date:pu.date||today(),wh:pu.wh},lines,purchases);
+  if(dup){
+    ex=readException("Duplicate entry",`Purchase order ${dup.no} for ${dup.supplier} on ${dfmt(dup.date)} has the same items`);
+    if(!ex)return;
+  }
   const ref=O("purchases").doc(),kref=D("counters/purchase"),at=Date.now();
   let no;
   try{
@@ -1119,8 +1282,8 @@ window.savePO=async()=>{
       const k=await t.get(kref),n=((k.exists&&k.data().purchase)||0)+1;
       no="PO-"+String(n).padStart(4,"0");
       t.set(kref,{purchase:n},{merge:true});
-      t.set(ref,{no,date:pu.date||today(),supplier,gstin:(pu.gstin||"").trim(),addr:(pu.addr||"").trim(),phone:(pu.phone||"").trim(),wh:pu.wh,whName:wName(pu.wh),lines,status:"open",exception:null,createdBy:me.name,createdUid:me.uid,at,log:[{t:"Order placed",by:me.name,at}]});
-      t.set(O("audit").doc(),auditRec("Created","Purchase order",no,supplier+" · "+lines.length+" lines"));
+      t.set(ref,{no,date:pu.date||today(),supplier,gstin:(pu.gstin||"").trim(),addr:(pu.addr||"").trim(),phone:(pu.phone||"").trim(),wh:pu.wh,whName:wName(pu.wh),lines,status:"open",exception:ex,createdBy:me.name,createdUid:me.uid,at,log:[{t:"Order placed"+(ex?" (duplicate exception: "+ex.reason+")":""),by:me.name,at}]});
+      t.set(O("audit").doc(),auditRec(ex?"Exception duplicate":"Created","Purchase order",no,supplier+" · "+lines.length+" lines"+(ex?" · "+ex.reason:"")));
     });
     pu=null;viewingPO=ref.id;await loadAll();say(`Purchase order ${no} saved.`);
   }catch(e){err(e)}
@@ -1331,7 +1494,7 @@ function checkDirectPurchase(dp,itemMap){
 /* ---------- DRAFTS: unsaved work survives moving between screens and reloads (per organisation and user) ---------- */
 let dp=null,logoDraft,restorePending=false;
 let DR={fm:{}},DRLOADED=null;
-const DRKEY=()=>"sb:drafts:"+(orgId||"-")+":"+((me&&me.uid)||"-");
+const DRKEY=()=>"sb:drafts:"+(orgId||"-")+":"+((me&&me.uid)||"-")+(SESSION_ISOLATED?(":"+SESSION_TAB_ID):"");
 function loadDrafts(){try{DR=JSON.parse(localStorage.getItem(DRKEY())||"null")||{fm:{}};DR.fm=DR.fm||{}}catch(e){DR={fm:{}}}}
 function persistDrafts(){
   if(!me)return;
@@ -1742,8 +1905,12 @@ window.saveDirectPurchase=async()=>{
   dpSync();
   const im=itemsById(),chk=checkDirectPurchase(dp,im);
   if(chk.blocking.length)return say(chk.blocking.join(" "),true);
+  let ex=null;
   const dupe=findDuplicateInvoice(dp.supplier,dp.invoiceNo,dp.invoiceDate||dp.date);
-  if(dupe)return say(`This invoice is already entered as ${dupe.no} (${dupe.supplier}, invoice ${dupe.invoiceNo}). Nothing was saved.`,true);
+  if(dupe){
+    ex=readException("Duplicate entry",`Invoice ${dupe.invoiceNo} from ${dupe.supplier} is already entered as ${dupe.no}`);
+    if(!ex)return;
+  }
   const lines=dp.lines.map(l=>{const it=im[l.code],q=rnd(Number(l.qty)),hsn=String(l.hsn||"").trim()||(it.hsn&&it.hsn!=="-"?it.hsn:"");return {code:l.code,name:it.name,hsn,unit:it.unit||"pcs",gst:Number(l.gst)||Number(it.gst)||0,ordered:q,received:q,rate:money(l.rate)}});
   const total=money(lines.reduce((a,l)=>a+l.received*l.rate,0));
   const ref=O("purchases").doc(),kref=D("counters/purchase"),at=Date.now(),src=dp.source==="invoice"?"invoice":"direct";
@@ -1755,10 +1922,10 @@ window.saveDirectPurchase=async()=>{
       t.set(kref,{purchase:n},{merge:true});
       t.set(ref,{no,source:src,fileName:dp.fileName||"",date:dp.date||today(),invoiceNo:(dp.invoiceNo||"").trim(),invoiceDate:dp.invoiceDate||"",
         invoiceTotal:money(dp.invoiceTotal)||null,supplier:supRec.name,gstin:supRec.gstin,addr:supRec.addr,phone:supRec.phone,
-        wh:dp.wh,whName:wName(dp.wh),lines,value:total,status:"received",exception:null,createdBy:me.name,createdUid:me.uid,at,
-        log:[{t:"Entered "+(src==="invoice"?"from invoice "+dp.fileName:"directly")+" and approved",by:me.name,at}]});
-      lines.forEach(l=>t.set(O("stock").doc(),stockDoc(dp.wh,l.code,"in",l.received,no,ref.id,null)));
-      t.set(O("audit").doc(),auditRec("Entered","Purchase",no,supRec.name+" · "+lines.length+" lines · "+fmt(total)+(dp.invoiceNo?" · invoice "+dp.invoiceNo:"")));
+        wh:dp.wh,whName:wName(dp.wh),lines,value:total,status:"received",exception:ex,createdBy:me.name,createdUid:me.uid,at,
+        log:[{t:"Entered "+(src==="invoice"?"from invoice "+dp.fileName:"directly")+" and approved"+(ex?" (duplicate exception: "+ex.reason+")":""),by:me.name,at}]});
+      lines.forEach(l=>t.set(O("stock").doc(),stockDoc(dp.wh,l.code,"in",l.received,no,ref.id,ex)));
+      t.set(O("audit").doc(),auditRec(ex?"Exception duplicate":"Entered","Purchase",no,supRec.name+" · "+lines.length+" lines · "+fmt(total)+(dp.invoiceNo?" · invoice "+dp.invoiceNo:"")+(ex?" · "+ex.reason:"")));
     });
     storeSupplierRec(supRec);
     if(canEdit()){
@@ -1915,10 +2082,16 @@ window.saveOffer=async()=>{
   if(!(value>0))return say("Enter a discount above zero.",true);
   if(type==="pct"&&value>100)return say("A percentage cannot be more than 100.",true);
   if(from&&to&&to<from)return say("The end date is before the start date.",true);
+  let ex=null;
+  const dup=findDupOffer({name,target,from,to},offers);
+  if(dup){
+    ex=readException("Duplicate entry",`Offer "${dup.name}" already exists for this item/product`);
+    if(!ex)return;
+  }
   try{
-    await O("offers").add({name,target,type,value,from,to,active:true,createdBy:me.name,at:Date.now()});
-    await audit("Created","Offer",name,targetLabel(target)+" · "+(type==="pct"?value+"%":"₹"+value+" per unit")+(from?" · from "+from:"")+(to?" to "+to:""));
-    await loadAll();say("Offer saved.");
+    await O("offers").add({name,target,type,value,from,to,active:true,exception:ex,createdBy:me.name,at:Date.now()});
+    await audit(ex?"Exception duplicate":"Created","Offer",name,targetLabel(target)+" · "+(type==="pct"?value+"%":"₹"+value+" per unit")+(from?" · from "+from:"")+(to?" to "+to:"")+(ex?" · "+ex.reason:""));
+    await loadAll();say(ex?"Offer saved with self-approved duplicate exception.":"Offer saved.");
   }catch(e){err(e)}
 };
 window.toggleOffer=async(id,on)=>{try{await D("offers/"+id).update({active:on});await audit(on?"Turned on":"Turned off","Offer",(offers.find(x=>x.id===id)||{}).name||id,"");await loadAll();say(on?"Offer on.":"Offer off.")}catch(e){err(e)}};
@@ -2027,7 +2200,8 @@ const EX_KINDS=[
   {cls:"ex-over",label:"Received over the order",test:t=>/more than ordered/i.test(t)},
   {cls:"ex-bill",label:"Bill beyond challan",test:t=>/Bill beyond/i.test(t)},
   {cls:"ex-direct",label:"Direct bill (no challan)",test:t=>/Direct bill/i.test(t)},
-  {cls:"ex-del",label:"Deleted with history",test:t=>/Delete/i.test(t)}];
+  {cls:"ex-del",label:"Deleted with history",test:t=>/Delete/i.test(t)},
+  {cls:"ex-dup",label:"Duplicate entry",test:t=>/duplicate/i.test(t)}];
 function exClass(ex){
   if(!ex)return "";
   const t=String(ex.type||""),k=EX_KINDS.find(k=>k.test(t));
@@ -2054,21 +2228,24 @@ const PALETTES={
 /*PURE9-END*/
 
 /* ---------- EXCEPTION: inline tick box (no popup). The action goes ahead only if the box is ticked and a reason is given. ---------- */
-const EX_TABS=["stock","items","whs","challans","bills"];
+const EX_TABS=["stock","items","whs","products","challans","bills","purchases","offers"];
 function exBox(){
   return `<div class="exbox card" style="border:2px dashed var(--pay)">
-    <b>Exception</b> <span class="mut" style="white-space:normal">Tick and give a reason only if this goes beyond stock, the pending quantity or the rules. It is recorded on the document, in the audit log and in Reports.</span>
-    <div class="g" style="margin-top:8px"><div><label>Reason for the exception</label><input id="exr" placeholder="e.g. urgent customer order, stock being counted"></div></div>
+    <b>Exception (self-approval)</b> <span class="mut" style="white-space:normal">Tick and give a reason only if this is a duplicate entry or goes beyond stock, the pending quantity or the rules. It is recorded on the document, in the audit log and in Reports.</span>
+    <div class="g" style="margin-top:8px"><div><label>Reason for the exception</label><input id="exr" placeholder="e.g. urgent customer order, duplicate verified by me"></div></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px;color:var(--ink)"><input type="checkbox" id="exc" style="width:auto"> I approve this exception as ${esc((me||{}).name||"")}</label>
     <div id="exm" class="msg e" style="display:none;margin-top:8px"></div></div>`;
 }
 // Reads the tick box and reason at the moment of saving. Returns the exception record, or null with the reason shown in the box.
-function readException(type){
+function readException(type,detail){
   const reason=(gv("exr")||"").trim(),ticked=!!($("#exc")&&$("#exc").checked),m=$("#exm");
+  const prefix=(type?type+": ":"")+(detail?detail+". ":"");
   const fail=t=>{if(m){m.textContent=t;m.style.display="block";m.scrollIntoView&&m.scrollIntoView({block:"center"})}else say(t,true);return null};
-  if(!ticked)return fail("Exception: tick the box to go ahead with this exception.");
-  if(!reason)return fail("Exception: enter the reason first.");
-  return exceptionRecord(type,reason,me,{approverUid:me.uid,approver:me.name,approverRole:me.role},Date.now());
+  if(!ticked)return fail(prefix+"Tick the approval box above and enter a reason to approve as yourself.");
+  if(!reason)return fail(prefix+"Enter the reason for approving this exception.");
+  const rec=exceptionRecord(type,detail?`${detail} — ${reason}`:reason,me,{approverUid:me.uid,approver:me.name,approverRole:me.role},Date.now());
+  if(approverProblem(me.role,rec.approverUid,me.uid))return fail("An exception can only be approved by yourself.");
+  return rec;
 }
 function exLegend(){
   return `<div class="row" style="margin:0 0 10px;gap:6px"><span class="mut">Exceptions are highlighted:</span>${EX_KINDS.map(k=>`<span class="exchip ${k.cls}">${esc(k.label)}</span>`).join("")}</div>`;
@@ -2474,7 +2651,14 @@ window.saveItem=async()=>{
   const d={code};ITEM_NAME_KEYS.forEach((k,i)=>{d[k]=n[i]});
   d.unit=$("#iu").value.trim()||"pcs";d.hsn=blankText($("#ih").value);d.gst=Number($("#ig").value)||0;d.rate=Number($("#ir").value)||0;
   d.name=itemDisplay(d);
-  try{await D("items/"+itemIdOf(code)).set(d,{merge:true});await audit("Saved","Item",itemIdOf(code),d.name+" · rate "+d.rate+" · GST "+d.gst+"%");editing=null;await loadAll();say("Item saved.")}catch(e){err(e)}
+  let ex=null;
+  const dup=findDupItem(code,d.name,items,editing);
+  if(dup){
+    ex=readException("Duplicate entry",`Item "${dup.code} – ${dup.name}" already exists`);
+    if(!ex)return;
+    d.exception=ex;
+  }
+  try{await D("items/"+itemIdOf(code)).set(d,{merge:true});await audit(ex?"Exception duplicate":"Saved","Item",itemIdOf(code),d.name+" · rate "+d.rate+" · GST "+d.gst+"%"+(ex?" · "+ex.reason:""));editing=null;await loadAll();say(ex?"Item saved with self-approved duplicate exception.":"Item saved.")}catch(e){err(e)}
 };
 // Excel or CSV rows, first sheet
 async function readRows(f){
@@ -2695,42 +2879,306 @@ function searchVouchers(query,vouchers,limit,minScore){
 }
 /*PURE13-END*/
 
-/* ---------- FIND A VOUCHER (search box on every screen) ---------- */
-const VOUCHER_KIND_LABEL={challan:"Challan",bill:"Bill",purchase:"Purchase"};
+/*PURE18-BEGIN*/
+/* ---------- DUPLICATE ENTRY DETECTION (pure, tested in tests/test_round18.js) ---------- */
+function findDupWarehouse(name,whList){
+  const k=normKey(name);if(!k)return null;
+  return (whList||[]).find(w=>w.active!==false&&normKey(w.name)===k)||null;
+}
+function findDupItem(code,name,itemList,editingId){
+  const cid=itemIdOf(code||""),nk=normKey(name||"");
+  return (itemList||[]).find(it=>{
+    if(it.active===false)return false;
+    if(editingId&&it.id===editingId)return false;
+    if(cid&&it.id===cid)return true;
+    if(nk&&normKey(it.name)===nk)return true;
+    return false;
+  })||null;
+}
+function findDupStockMove(move,stockList,nowMs){
+  const ref=normKey(move.ref||""),win=24*3600000;
+  return (stockList||[]).find(s=>{
+    if(s.wh!==move.wh||s.item!==move.item||s.type!==move.type)return false;
+    if(ref&&normKey(s.ref||"")===ref)return true;
+    if(Number(s.qty)===Number(move.qty)&&Math.abs((nowMs||Date.now())-(s.at||0))<win&&normKey(s.ref||"")===ref)return true;
+    return false;
+  })||null;
+}
+const lineSig=(ls,fn)=>(ls||[]).map(fn).sort().join("|");
+function findDupChallan(draft,challanList){
+  const p=normKey(draft.party||""),d=draft.date||"",sig=lineSig(draft.lines,l=>`${l.kind||"item"}:${l.ref||l.code}:${Number(l.out)||0}`);
+  if(!p||!sig)return null;
+  return (challanList||[]).find(c=>c.status!=="cancelled"&&normKey(c.party)===p&&(c.date||"")===d&&lineSig(c.lines,l=>`${l.kind||"item"}:${l.ref||l.code}:${Number(l.out)||0}`)===sig)||null;
+}
+function findDupBill(draft,lines,total,billList){
+  const p=normKey(draft.party||""),d=draft.date||"",t=money(total);
+  if(!p||!(t>0))return null;
+  return (billList||[]).find(b=>!b.cancelled&&normKey(b.party)===p&&(b.date||"")===d&&Math.abs(money(b.total)-t)<=1&&(b.lines||[]).length===(lines||[]).length)||null;
+}
+function findDupPO(draft,lines,purchaseList){
+  const s=normKey(draft.supplier||""),d=draft.date||"",sig=lineSig(lines,l=>`${l.code}:${Number(l.ordered)||0}:${money(l.rate)}`);
+  if(!s||!sig)return null;
+  return (purchaseList||[]).find(p=>p.status!=="cancelled"&&normKey(p.supplier)===s&&(p.date||"")===d&&p.wh===draft.wh&&lineSig(p.lines,l=>`${l.code}:${Number(l.ordered)||0}:${money(l.rate)}`)===sig)||null;
+}
+function findDupOffer(draft,offerList){
+  const n=normKey(draft.name||""),tgt=draft.target||"";
+  if(!n&&!tgt)return null;
+  return (offerList||[]).find(o=>{
+    if(o.active===false)return false;
+    if(n&&normKey(o.name)===n)return true;
+    if(tgt&&o.target===tgt){
+      const a1=draft.from||"0000-00-00",a2=draft.to||"9999-99-99",b1=o.from||"0000-00-00",b2=o.to||"9999-99-99";
+      if(a1<=b2&&b1<=a2)return true;
+    }
+    return false;
+  })||null;
+}
+/* ---------- INDEXED HELP DOCUMENT (pure, fuzzy-searchable) ---------- */
+const HELP_DOCS=[
+  {id:"start",cat:"Getting Started",title:"Quick start: setting up your organisation",tab:"setup",
+    keywords:"start setup new organisation guide overview workflow first time",
+    summary:"Follow these four steps to go live in under 10 minutes.",
+    steps:["Add your company name, GSTIN, address, pincode and bank/UPI details under Company & plan.","Create at least one warehouse under Warehouses (or tap + New warehouse right inside Purchase).","Add items manually or upload your Excel/CSV item list under Items.","Upload opening stock under Setup (or enter your first purchase invoice) and start billing."]},
+  {id:"goto",cat:"Getting Started",title:"Using Search & Go to from any screen (Ctrl+K)",tab:"items",
+    keywords:"search go to jump shortcut ctrl k cmd k navigation find voucher screen",
+    summary:"Jump directly to any screen, create a new voucher, or search any record from the top bar.",
+    steps:["Use the Go to dropdown on any screen to jump straight to Items, Warehouses, Stock, Challans, Bills, Purchase, Reports, Users, or Help.","Type in the Search box (or press Ctrl+K / Cmd+K) to fuzzy-search screens, vouchers, items, warehouses and help topics.","Typos and partial words work (for example 'inv 12', 'shre solr', or 'new bill'). Press Enter to open the top match."]},
+  {id:"warehouses",cat:"Masters",title:"Adding and managing warehouses",tab:"whs",
+    keywords:"warehouse godown store location add remove",
+    summary:"Track stock separately across every godown, store or branch.",
+    steps:["Open Warehouses and enter Name, Location and Incharge, then tap Save warehouse.","You can also add a new warehouse inline inside Purchase entry using the + New warehouse button.","Removing a warehouse hides it from new entries while keeping its full stock and challan history."]},
+  {id:"items",cat:"Masters",title:"Items, 8 name parts, HSN & Excel upload",tab:"items",
+    keywords:"item product code hsn gst rate excel csv template upload captions",
+    summary:"Store up to 8 structured name parts (Brand, Model, Size, etc.), HSN, GST% and base rate.",
+    steps:["Under Items, tap Download template to get the Excel/CSV format.","Row 1 holds fixed headers (code, name1..name8, unit, HSN, GST%, Rate excluding GST). Row 2 holds your custom captions.","Uploading an existing item code updates that item; blank text cells are saved as '-' and blank rates as 0."]},
+  {id:"products",cat:"Masters",title:"Products (kits / bundles) and stock check",tab:"products",
+    keywords:"product kit bundle composition bom recipe explode",
+    summary:"Group multiple items into one sellable kit so stock deducts automatically for every component.",
+    steps:["Open Products, enter a Product code and name, and add each component item with its quantity per kit.","Use Check requirement at the bottom of Products to see how many kits a warehouse can build from current stock.","When you dispatch or bill a product, StockBill explodes it into its component items automatically."]},
+  {id:"stock",cat:"Inventory & Stock",title:"Stock ledger and opening stock",tab:"stock",
+    keywords:"stock ledger movement in out return damage opening balance negative",
+    summary:"Every movement is append-only (Stock in, Stock out, Returned, Damaged) so balances are always auditable.",
+    steps:["Upload initial balances in bulk under Setup -> Opening stock.","Record manual adjustments under Stock -> Record stock movement.","Issuing more than available stock raises an Exception that requires your self-approval and reason."]},
+  {id:"challans",cat:"Sales & Billing",title:"Delivery challans, verification and returns",tab:"challans",
+    keywords:"challan delivery dispatch verify manager return cancel pending",
+    summary:"Dispatch goods from a warehouse, deduct stock immediately, and track billed vs returned quantities.",
+    steps:["Open Challans -> + New challan, choose the warehouse, party and lines, then tap Create challan & deduct stock.","Managers or admins can verify dispatched challans.","Record customer returns directly on the challan to add goods back into warehouse stock."]},
+  {id:"bills",cat:"Sales & Billing",title:"GST tax invoices, payments and e-Way Bill JSON",tab:"bills",
+    keywords:"bill invoice gst cgst sgst igst payment upi neft eway json portal",
+    summary:"Generate GST bills from pending challans (or direct bills) with automatic CGST/SGST or IGST split.",
+    steps:["Open Bills -> + New bill from challan, pick a challan, review rates/discounts and tap Save bill.","Record partial or full payments (UPI, NEFT/RTGS, Cash, Cheque) directly on the bill.","For bills above ₹50,000, fill in Vehicle number and Distance, save, and download the GST portal e-Way Bill JSON."]},
+  {id:"offers",cat:"Sales & Billing",title:"Offers and discounts",tab:"offers",
+    keywords:"offer discount percentage flat festival scheme promo",
+    summary:"Run time-bound percentage or flat per-unit offers on any item or product.",
+    steps:["Open Offers, choose an item or product, set % or ₹ per unit and optional start/end dates.","Active offers apply automatically during billing; typing a manual Disc % on a bill line overrides the offer."]},
+  {id:"purchase_ocr",cat:"Purchases & OCR",title:"Purchase orders, photo/PDF OCR & inline item creation",tab:"purchases",
+    keywords:"purchase order po invoice ocr pdf photo scan supplier hsn add item warehouse",
+    summary:"Enter purchases against a PO or scan a supplier invoice photo/PDF directly with AI.",
+    steps:["Open Purchase -> + Enter purchase invoice (no PO) and tap Upload invoice (Excel, CSV, photo or PDF).","Review the extracted Supplier, GSTIN, Invoice no., Date, HSN, Qty, Rate and GST%.","Use + New warehouse or + Add new item right on the screen if a warehouse or item is not yet in your master list.","Tap Save supplier (or Approve and save entry) so the supplier's GSTIN, phone and address are remembered next time."]},
+  {id:"duplicates",cat:"Admin & Controls",title:"Duplicate entry checks and self-approved exceptions",tab:"reports",
+    keywords:"duplicate exception approve self audit reason warning highlight",
+    summary:"StockBill automatically spots duplicate entries and blocks them unless you explicitly approve the exception yourself.",
+    steps:["When a duplicate warehouse, item, stock movement, challan, bill, purchase or offer is detected, a warning appears in the Exception box.","To override a genuine duplicate, tick 'I approve this exception as [your name]' and type a clear reason, then tap Save again.","Every approved exception is highlighted in colour, logged in the Audit log, and listed under Reports -> Exceptions."]},
+  {id:"users_perms",cat:"Admin & Controls",title:"User management, user limit & granular permissions",tab:"users",
+    keywords:"user invite role admin manager keeper billdesk permission access limit count",
+    summary:"Admins invite staff by email and grant fine-grained screen and action permissions within the owner's user limit.",
+    steps:["Open Users to see how many user slots are used out of the organisation's limit set by the platform owner.","Enter Name, Email and Role, then tap Create user—the user receives a password-setup email.","Tap Permissions beside any non-admin user to turn individual screens or actions on/off."]},
+  {id:"owner_switches",cat:"Admin & Controls",title:"Platform owner switches: modules, cards & multi-session",tab:"orgs",
+    keywords:"owner platform switch activate deactivate card module user limit multi session",
+    summary:"The platform owner controls every module, every individual card, user count cap and multi-session mode per organisation.",
+    steps:["Sign in as Platform owner -> Organisations.","Tick or untick any module (including User management) or any individual organisation card under Cards & features.","Set Max users (0 = unlimited) and toggle 'Allow multiple sessions on one device' as needed."]},
+  {id:"multisession",cat:"Admin & Controls",title:"Working on multiple sessions on one device",tab:"company",
+    keywords:"multi session multiple tabs device login switch parallel workspace",
+    summary:"When enabled by the platform owner, run two independent StockBill sessions side-by-side on one device.",
+    steps:["The platform owner switches on 'Allow multiple sessions on one device' for the organisation.","Tap '+ New session' in the top bar to open an isolated session tab with its own login and separate unsaved drafts.","When the switch is off, StockBill enforces a single active session per device and alerts if a second tab is opened."]},
+  {id:"frozen_tables",cat:"Getting Started",title:"Scrolling wide or long lists with frozen headers",tab:"items",
+    keywords:"freeze frozen header row column scroll table list view",
+    summary:"Every scrollable list keeps its top column headers and first column frozen while you scroll.",
+    steps:["Scroll vertically through long lists—the column header row stays pinned at the top.","Scroll horizontally on tablets or narrow screens—the first column (code, voucher number or name) stays visible on the left."]},
+  {id:"backups",cat:"Backups & Shortcuts",title:"Manual, drive & automatic backups",tab:"setup",
+    keywords:"backup restore full incremental download drive json",
+    summary:"Keep local full and incremental JSON backups without storing any secrets.",
+    steps:["Open Setup -> Backup to download a Full backup or Changes since last backup.","On desktop Chrome/Edge, tap 'Save full backup to a drive' to write straight to a USB or external folder.","Automatic backups trigger once every 24 hours when an admin signs in (full every 7 days, incremental in between)."]}
+];
+function searchHelpDocs(query,cat){
+  const q=fzNorm(query||"");
+  const pool=(HELP_DOCS||[]).filter(h=>!cat||h.cat===cat);
+  if(!q)return pool.map(h=>({...h,score:100}));
+  return pool.map(h=>{
+    const s=Math.max(
+      fuzzyScore(q,h.title)*1.0,
+      fuzzyScore(q,h.keywords)*0.95,
+      fuzzyScore(q,h.cat)*0.8,
+      fuzzyScore(q,h.summary)*0.75,
+      fuzzyScore(q,(h.steps||[]).join(" "))*0.6
+    );
+    return {...h,score:Math.round(s*100)};
+  }).filter(h=>h.score>=35).sort((a,b)=>b.score-a.score);
+}
+/*PURE18-END*/
+
+/* ---------- MULTI-SESSION CONTROL (one device) ---------- */
+function claimSingleSessionLock(){
+  if(!orgId||!me||!me.uid||!org||org.multiSession)return;
+  try{localStorage.setItem("sb:sesslock:"+orgId+":"+me.uid,SESSION_TAB_ID)}catch(e){}
+}
+if(typeof window!=="undefined"&&typeof window.addEventListener==="function"){
+  window.addEventListener("storage",e=>{
+    if(!orgId||!me||!me.uid||!org||org.multiSession)return;
+    if(e.key==="sb:sesslock:"+orgId+":"+me.uid&&e.newValue&&e.newValue!==SESSION_TAB_ID){
+      multiSessionBlocked=true;draw();
+    }
+  });
+}
+function multiSessionBanner(){
+  if(!multiSessionBlocked||!org||org.multiSession)return "";
+  return `<div class="msg e" style="white-space:normal">Another StockBill tab was opened on this device. Multiple sessions on one device are turned off for this organisation. <button class="b s" onclick="multiSessionBlocked=false;claimSingleSessionLock();draw()">Use this tab</button></div>`;
+}
+window.openNewSession=()=>{
+  if(!org||!org.multiSession)return say("Multiple sessions on one device are turned off for this organisation.",true);
+  const url=(location.pathname||"/")+"?multi=1&s="+Date.now().toString(36);
+  window.open(url,"_blank");
+};
+
+/* ---------- INDEXED HELP SCREEN (fuzzy search + category index) ---------- */
+let helpQuery="",helpCat="";
+window.setHelpQuery=v=>{helpQuery=v;draw()};
+window.setHelpCat=c=>{helpCat=c;draw()};
+window.jumpHelpTopic=id=>{helpCat="";helpQuery="";draw();setTimeout(()=>{const el=document.getElementById("help_"+id);if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"start"})},20)};
+function helpView(){
+  const cats=["",...[...new Set(HELP_DOCS.map(h=>h.cat))]];
+  const res=searchHelpDocs(helpQuery,helpCat);
+  return `<div class="card"><h2>Help &amp; User Guide (Indexed)</h2>
+    <p class="mut">Search any topic in plain words—typos are fine. Or browse the category index below.</p>
+    <div class="g"><div><label>Search help</label><input id="help_q" type="search" value="${esc(helpQuery)}" placeholder="e.g. add warehouse, duplicate, eway bill, ocr, permissions" oninput="helpQuery=this.value;renderHelpResults()"></div></div>
+    <div style="margin-top:8px">${cats.map(c=>`<button type="button" class="help-cat ${helpCat===c?"on":""}" onclick="setHelpCat('${esc(c)}')">${c?esc(c):"All topics ("+HELP_DOCS.length+")"}</button>`).join("")}</div>
+    <div style="margin-top:10px"><b>Quick index:</b> ${HELP_DOCS.map(h=>`<a href="#help_${h.id}" onclick="event.preventDefault();jumpHelpTopic('${h.id}')" style="color:var(--pri);margin-right:10px;font-size:13px">${esc(h.title)}</a>`).join("")}</div>
+  </div>
+  <div id="help_list">${renderHelpCards(res)}</div>`;
+}
+function renderHelpCards(res){
+  if(!res.length)return `<div class="card mut">No help topic matches "${esc(helpQuery)}". Try another keyword or tap "All topics".</div>`;
+  const ts=tabsFor();
+  return res.map(h=>{
+    const canJump=ts.some(t=>t.k===h.tab&&t.on);
+    return `<div class="card" id="help_${h.id}">
+      <div class="row" style="margin:0 0 6px;justify-content:space-between">
+        <div><span class="badge">${esc(h.cat)}</span> <b style="font-size:16px;margin-left:6px">${esc(h.title)}</b></div>
+        ${helpQuery?`<span class="mut">${h.score}% match</span>`:""}
+      </div>
+      <p style="margin:4px 0 8px">${esc(h.summary)}</p>
+      <ol style="margin:0 0 8px 18px;padding:0">${h.steps.map(s=>`<li style="margin-bottom:4px">${esc(s)}</li>`).join("")}</ol>
+      ${canJump?`<button type="button" class="b s" onclick="goTab('${esc(h.tab)}')">Go to ${esc((ts.find(t=>t.k===h.tab)||{}).l||h.tab)} →</button>`:""}
+    </div>`;
+  }).join("");
+}
+window.renderHelpResults=()=>{
+  const box=document.getElementById("help_list");
+  if(box)box.innerHTML=renderHelpCards(searchHelpDocs(helpQuery,helpCat));
+};
+
+/* ---------- UNIVERSAL "SEARCH" AND "GO TO" BAR (on every screen) ---------- */
+const VOUCHER_KIND_LABEL={challan:"Challan",bill:"Bill",purchase:"Purchase",screen:"Go to",item:"Item",warehouse:"Warehouse",help:"Help"};
+function gotoTargets(){
+  const ts=tabsFor().filter(t=>t.on);
+  const list=ts.map(t=>({id:"tab:"+t.k,kind:"screen",title:t.l,sub:"Open "+t.l+" screen",tab:t.k,act:null,text:t.l+" "+t.k}));
+  if(orgId){
+    if(ts.some(t=>t.k==="challans")&&canCreateCh())list.push({id:"act:new_ch",kind:"screen",title:"+ New delivery challan",sub:"Quick action",tab:"challans",act:"new_ch",text:"new challan dispatch create"});
+    if(ts.some(t=>t.k==="bills")&&canBill())list.push({id:"act:new_bill",kind:"screen",title:"+ New GST bill",sub:"Quick action",tab:"bills",act:"new_bill",text:"new bill invoice create gst"});
+    if(ts.some(t=>t.k==="purchases")&&canCreateCh())list.push({id:"act:new_po",kind:"screen",title:"+ New purchase order",sub:"Quick action",tab:"purchases",act:"new_po",text:"new purchase order po"});
+    if(ts.some(t=>t.k==="purchases")&&canCreateCh())list.push({id:"act:new_dp",kind:"screen",title:"+ Enter purchase invoice (OCR / PDF)",sub:"Quick action",tab:"purchases",act:"new_dp",text:"enter purchase invoice ocr pdf photo scan"});
+  }
+  return list;
+}
+function runUniversalSearch(q){
+  const qn=fzNorm(q);if(!qn)return [];
+  const out=[];
+  gotoTargets().forEach(g=>{
+    const s=Math.max(fuzzyScore(qn,g.title),fuzzyScore(qn,g.text)*0.95);
+    if(s>=0.5)out.push({kind:"screen",id:g.id,title:g.title,party:g.sub,date:"",status:"",amount:null,score:Math.round(s*100)+1,tab:g.tab,act:g.act});
+  });
+  if(orgId){
+    searchVouchers(q,buildVouchers(challans,bills,purchases),8,0.45).forEach(v=>out.push(v));
+    (items||[]).forEach(it=>{
+      const s=Math.max(fuzzyScore(qn,it.code),fuzzyScore(qn,it.name),fuzzyScore(qn,it.hsn||"")*0.8);
+      if(s>=0.6)out.push({kind:"item",id:it.id,title:it.code+" – "+it.name,party:"HSN "+(it.hsn||"-")+" · ₹"+fmt(it.rate),date:"",status:"",amount:null,score:Math.round(s*90)});
+    });
+    (whs||[]).forEach(w=>{
+      const s=fuzzyScore(qn,(w.name||"")+" "+(w.location||""));
+      if(s>=0.6)out.push({kind:"warehouse",id:w.id,title:w.name,party:w.location||"Warehouse",date:"",status:"",amount:null,score:Math.round(s*85)});
+    });
+  }
+  searchHelpDocs(q,"").slice(0,4).forEach(h=>{
+    if(h.score>=50)out.push({kind:"help",id:h.id,title:"Help: "+h.title,party:h.cat,date:"",status:"",amount:null,score:Math.round(h.score*0.85)});
+  });
+  return out.sort((a,b)=>b.score-a.score).slice(0,12);
+}
 function voucherBox(){
-  if(!orgId||!(challans.length||bills.length||purchases.length))return "";
-  return `<div class="card" style="padding:10px 14px;margin-bottom:10px">
-    <label style="margin:0 0 4px">Find a voucher: any number, party, GSTIN, invoice number or item. Typos are fine.</label>
-    <input type="search" placeholder="e.g. inv 0012, shre solr, sunrise panel" autocomplete="off" oninput="voucherFind(this.value)" onkeydown="voucherEnter(event,this.value)" style="width:100%">
+  if(orgId&&!cardOn("searchBar"))return "";
+  const targets=gotoTargets();
+  return `<div class="card noprint" style="padding:10px 14px;margin-bottom:10px">
+    <div class="cmdbar">
+      <div><label style="margin:0 0 4px">Go to screen</label>
+        <select id="goto_sel" onchange="jumpGoTo(this.value);this.value=''"><option value="">Go to any screen…</option>${targets.map(g=>`<option value="${esc(g.id)}">${esc(g.title)}</option>`).join("")}</select>
+      </div>
+      <div><label style="margin:0 0 4px">Search (vouchers, items, screens, help · Ctrl+K)</label>
+        <input id="gsearch" type="search" placeholder="e.g. inv 0012, bills, add warehouse, help ocr…" autocomplete="off" oninput="voucherFind(this.value)" onkeydown="voucherEnter(event,this.value)" style="width:100%">
+      </div>
+    </div>
     <div id="vres"></div></div>`;
 }
+window.jumpGoTo=val=>{
+  if(!val)return;
+  const g=gotoTargets().find(x=>x.id===val);if(!g)return;
+  viewing=null;viewingBill=null;viewingPO=null;editing=null;permEditingUid=null;
+  tab=g.tab;
+  if(g.act==="new_ch")cd=cd||cdNew();
+  else if(g.act==="new_bill")bd=bd||bdNew();
+  else if(g.act==="new_po")pu=pu||puNew();
+  else if(g.act==="new_dp")dp=dp||dpNew();
+  if(tab==="access"){loadAccessReport().then(draw);return}
+  if(tab==="audit"){loadAudit().then(draw);return}
+  restorePending=false;draw();
+};
 window.voucherFind=q=>{
   const box=document.getElementById("vres");if(!box)return;
   if(!String(q).trim()){box.innerHTML="";return}
-  const res=searchVouchers(q,buildVouchers(challans,bills,purchases),12);
+  const res=runUniversalSearch(q);
   box.innerHTML=res.length
-    ?res.map(v=>`<div class="vrow" tabindex="0" role="button" onclick="openVoucher('${v.kind}','${esc(v.id)}')" onkeydown="if(event.key==='Enter')openVoucher('${v.kind}','${esc(v.id)}')"
+    ?res.map(v=>`<div class="vrow" tabindex="0" role="button" onclick="openVoucher('${esc(v.kind)}','${esc(v.id)}')" onkeydown="if(event.key==='Enter')openVoucher('${esc(v.kind)}','${esc(v.id)}')"
         style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid var(--line);margin-top:6px;background:var(--card)">
-        <span><b>${esc(v.title)}</b> <span class="mut">${esc(VOUCHER_KIND_LABEL[v.kind]||"")}</span><br>
+        <span><b>${esc(v.title)}</b> <span class="badge">${esc(VOUCHER_KIND_LABEL[v.kind]||"")}</span><br>
         <span class="mut" style="font-size:13px">${esc(v.party)}${v.date?" · "+dfmt(v.date):""}${v.status?" · "+esc(v.status):""}</span></span>
-        <span style="text-align:right">${v.amount!==null&&v.amount!==undefined?fmt(v.amount):""}<br><span class="mut" style="font-size:12px">${v.score}% match</span></span></div>`).join("")
-    :`<div class="mut" style="margin-top:6px">No voucher close to "${esc(q)}". Try fewer words or another spelling.</div>`;
+        <span style="text-align:right">${v.amount!==null&&v.amount!==undefined?fmt(v.amount):""}<br><span class="mut" style="font-size:12px">${Math.min(100,v.score)}% match</span></span></div>`).join("")
+    :`<div class="mut" style="margin-top:6px">No match close to "${esc(q)}". Try fewer words or open Help.</div>`;
 };
 // Enter opens the best match
 window.voucherEnter=(e,q)=>{
   if(e.key!=="Enter")return;
   e.preventDefault();
-  const top=searchVouchers(q,buildVouchers(challans,bills,purchases),1)[0];
+  const top=runUniversalSearch(q)[0];
   if(top)openVoucher(top.kind,top.id);
 };
 window.openVoucher=(kind,id)=>{
-  viewing=null;viewingBill=null;viewingPO=null;editing=null;
-  if(kind==="challan"){tab="challans";viewing=id}
+  viewing=null;viewingBill=null;viewingPO=null;editing=null;permEditingUid=null;
+  if(kind==="screen")return jumpGoTo(id);
+  if(kind==="item"){tab="items";if(canEdit())editing=id}
+  else if(kind==="warehouse"){tab="whs"}
+  else if(kind==="help"){tab="help";helpCat="";helpQuery="";draw();setTimeout(()=>{const el=document.getElementById("help_"+id);if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"start"})},20);return}
+  else if(kind==="challan"){tab="challans";viewing=id}
   else if(kind==="bill"){tab="bills";viewingBill=id}
   else{tab="purchases";viewingPO=id}
   restorePending=false;
   draw();
 };
+if(typeof document!=="undefined"&&typeof document.addEventListener==="function"){
+  document.addEventListener("keydown",e=>{
+    if((e.ctrlKey||e.metaKey)&&String(e.key||"").toLowerCase()==="k"){
+      const el=document.getElementById("gsearch");
+      if(el){e.preventDefault();el.focus();el.select&&el.select()}
+    }
+  });
+}
 
 /* ---------- ROUND 16: removal instead of deletion, invitations, safe retries, version check ---------- */
 let allItems=[],allWhs=[],rulesMeta=null;
@@ -2875,18 +3323,35 @@ window.saveCompany=async()=>{
 
 /* ---------- PLATFORM CONSOLE (platform owner only) ---------- */
 async function loadOrgs(){const rm=await db.doc("meta/rules").get().catch(()=>null);if(rm&&rm.exists)rulesMeta=rm.data();const im=await db.doc("meta/idp").get().catch(()=>null);if(im&&im.exists)idpMeta=im.data();const s=await db.collection("orgs").get();orgsList=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))}
-const modBox=(o,k)=>`<label class="chk"><input type="checkbox" ${o.modules&&o.modules[k]?"checked":""} onchange="toggleMod('${o.id}','${k}',this.checked)"> ${MODS[k].label}${MODS[k].soon?" <span class='mut'>(soon)</span>":""}</label>`;
+const modBox=(o,k)=>{
+  const on=k==="users"?(!o.modules||o.modules.users!==false):!!(o.modules&&o.modules[k]);
+  return `<label class="chk"><input type="checkbox" ${on?"checked":""} onchange="toggleMod('${o.id}','${k}',this.checked)"> ${MODS[k].label}${MODS[k].soon?" <span class='mut'>(soon)</span>":""}</label>`;
+};
+const cardBox=(o,k,l)=>{
+  const on=!(o.cards&&o.cards[k]===false);
+  return `<label class="chk"><input type="checkbox" ${on?"checked":""} onchange="toggleCard('${o.id}','${k}',this.checked)"> ${l}</label>`;
+};
 function orgsView(){
   const mk=Object.entries(MODS);
   return `<div class="card"><h2>New organisation (customer)</h2><div class="g">
   <div><label>Organisation name</label><input id="on"></div><div><label>Web page name (browser tab and installed app)</label><input id="oweb" placeholder="e.g. Sri Traders Stock"></div><div><label>Web address (letters, digits, hyphens; becomes sri-solar.pages.dev)</label><input id="osl" placeholder="sri-solar"></div><div><label>Admin name</label><input id="oan"></div>
-  <div><label>Admin email</label><input id="oae" type="email"></div></div>
+  <div><label>Admin email</label><input id="oae" type="email"></div>
+  <div><label>User limit (0 = unlimited)</label><input id="omu" type="number" min="0" value="0"></div></div>
+  <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="oms"> Allow multiple sessions on one device</label></div>
   <h3>Modules purchased</h3><div class="mods">${mk.map(([k,m])=>`<label class="chk"><input type="checkbox" id="nm_${k}" ${m.dflt?"checked":""}> ${m.label}${m.soon?" <span class='mut'>(soon)</span>":""}</label>`).join("")}</div>
   <p class="mut">Modules that need others switch those on automatically (e.g. Sales needs Inventory and Warehouse).</p>
   <div class="row"><button class="b" onclick="createOrg()">Create organisation</button></div></div>
   ${orgsList.map(o=>`<div class="card"><h2>${esc(o.name)} ${o.active===false?"<span class='badge x'>Suspended</span>":"<span class='badge ok'>Active</span>"}</h2>
+  <h3>Modules</h3>
   <div class="mods">${Object.keys(MODS).map(k=>modBox(o,k)).join("")}</div>
-  <div class="g" style="margin-top:8px"><div><label>Valid until (blank = no expiry)</label><input type="date" value="${ymd(o.validUntil)}" onchange="setValid('${o.id}',this.value)"></div></div>
+  <h3>Cards &amp; features (activate / deactivate)</h3>
+  <div class="mods">${ORG_CARDS.map(([k,l])=>cardBox(o,k,l)).join("")}</div>
+  <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" ${o.multiSession?"checked":""} onchange="setMultiSession('${o.id}',this.checked)"> Allow multiple sessions on one device</label></div>
+  <div class="g" style="margin-top:8px">
+    <div><label>User limit (0 = unlimited)</label><input id="mu_${o.id}" type="number" min="0" value="${Number(o.maxUsers)||0}"></div>
+    <div style="align-self:end"><button class="b s" onclick="setMaxUsers('${o.id}')">Save user limit</button></div>
+    <div><label>Valid until (blank = no expiry)</label><input type="date" value="${ymd(o.validUntil)}" onchange="setValid('${o.id}',this.value)"></div>
+  </div>
   <div class="g" style="margin-top:8px"><div><label>Web page name</label><input id="wn_${o.id}" value="${esc(o.appName||o.name)}"></div></div>
   <div class="row"><button class="b s" onclick="setAppName('${o.id}')">Save web page name</button></div>
   <div class="g" style="margin-top:8px"><div><label>Web address (letters, digits, hyphens)</label><input id="sl_${o.id}" value="${esc(o.slug||"")}" placeholder="sri-solar"></div></div>
@@ -2896,10 +3361,25 @@ function orgsView(){
   <div class="card"><h2>Import data from the old single-company version</h2><p class="mut">Copies items, warehouses, stock, products, challans, company details, counters and users into one organisation. Safe to re-run. Skip this if you are starting fresh.</p>
   <div class="row"><select id="mg" style="max-width:260px">${opts(orgsList,o=>o.name)}</select><button class="b" onclick="migrate()">Import</button></div></div>`;
 }
+window.toggleCard=(id,k,on)=>{
+  const c={...((orgsList.find(x=>x.id===id)||{}).cards||{})};
+  c[k]=on;
+  const label=(ORG_CARDS.find(x=>x[0]===k)||[k,k])[1];
+  orgUpd(id,{cards:c},`${label} card ${on?"activated":"deactivated"}.`);
+};
+window.setMaxUsers=id=>{
+  const n=Math.max(0,Math.floor(Number(gv("mu_"+id))||0));
+  orgUpd(id,{maxUsers:n},n?`User limit set to ${n}.`:"User limit cleared (unlimited).");
+};
+window.setMultiSession=(id,on)=>{
+  orgUpd(id,{multiSession:!!on},on?"Multiple sessions on one device enabled.":"Multiple sessions on one device disabled.");
+};
 window.createOrg=async()=>{
   const name=gv("on").trim(),an=gv("oan").trim(),ae=gv("oae").trim(),ap=randomPassword();
   if(!name||!an||!ae)return say("Enter organisation name, admin name and admin email.",true);
   const modules=fullMods(Object.keys(MODS).filter(k=>$("#nm_"+k)&&$("#nm_"+k).checked));
+  const maxUsers=Math.max(0,Math.floor(Number(gv("omu"))||0));
+  const multiSession=!!($("#oms")&&$("#oms").checked);
   const slug=slugify(gv("osl")||gv("oweb")||name);
   if(slug&&!SLUG_RE.test(slug))return say("A web address needs 3 to 40 lowercase letters, digits or hyphens.",true);
   let sec;
@@ -2907,7 +3387,7 @@ window.createOrg=async()=>{
     sec=firebase.initializeApp(CFG,"sec"+Date.now());
     const c=await sec.auth().createUserWithEmailAndPassword(ae,ap);await sec.auth().sendPasswordResetEmail(ae);await sec.auth().signOut();
     const ref=db.collection("orgs").doc(),b=db.batch();
-    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,validUntil:0,createdAt:Date.now()});
+    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,multiSession,validUntil:0,createdAt:Date.now()});
     b.set(db.doc("orgs/"+ref.id+"/users/"+c.user.uid),{name:an,email:ae,role:"admin"});
     b.set(db.doc("userOrg/"+c.user.uid),{orgId:ref.id});
     await b.commit();await auditTo(ref.id,"Created","Organisation",name,"admin "+ae+" · modules: "+Object.keys(modules).filter(k=>modules[k]).join(", "));await loadOrgs();say(`${name} created. An invitation email was sent to ${ae}.`);
@@ -2919,7 +3399,7 @@ window.toggleMod=(id,k,on)=>{
   (on?reqAll(k):depsOf(k)).forEach(x=>m[x]=on);
   orgUpd(id,{modules:m},on?`${MODS[k].label} enabled (with anything it needs).`:`${MODS[k].label} disabled (with anything that depends on it).`);
 };
-window.setAll=(id,on)=>orgUpd(id,{modules:Object.fromEntries(Object.keys(MODS).map(k=>[k,on]))},on?"All modules enabled.":"All modules disabled.");
+window.setAll=(id,on)=>orgUpd(id,{modules:Object.fromEntries(Object.keys(MODS).map(k=>[k,on])),cards:Object.fromEntries(ORG_CARDS.map(([k])=>[k,on]))},on?"All modules and cards enabled.":"All modules and cards disabled.");
 window.setActive=(id,on)=>orgUpd(id,{active:on},on?"Organisation reactivated.":"Organisation suspended: its users are locked out.");
 window.setValid=(id,v)=>orgUpd(id,{validUntil:v?new Date(v+"T23:59:59").getTime():0},v?"Expiry saved.":"Expiry cleared.");
 window.enterOrg=async id=>{
