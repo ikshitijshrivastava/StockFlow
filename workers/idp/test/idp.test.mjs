@@ -362,41 +362,6 @@ await t('JSON is found inside a reply that has words or a code fence around it',
   assert.equal(v.a, 1);
   assert.throws(() => parseModelJson('no braces here'));
 });
-await t('the model is asked in the current message format first, with the page as an image', async () => {
-  const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
-  const calls = [];
-  const ai = { run: async (model, input) => { calls.push({ model, input }); return { response: '{"ok":1}' }; } };
-  const out = await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
-  assert.equal(out, '{"ok":1}');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, VISION_MODEL);
-  const msg = calls[0].input.messages[0];
-  assert.equal(msg.role, 'user');
-  assert.equal(msg.content[1].type, 'image_url');
-  assert.ok(msg.content[1].image_url.url.startsWith('data:image/png;base64,'));
-  assert.equal(calls[0].input.temperature, 0);
-});
-await t('if the current format is refused, the older prompt-and-image format is tried', async () => {
-  const { runVision } = await import('../src/extract.mjs');
-  const calls = [];
-  const ai = { run: async (model, input) => { calls.push(input); if (input.messages) throw new Error('messages not supported'); return { response: '{"ok":2}' }; } };
-  const out = await runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg');
-  assert.equal(out, '{"ok":2}');
-  assert.equal(calls.length, 2);
-  assert.ok(Array.isArray(calls[1].image));
-  assert.ok(typeof calls[1].prompt === 'string' && calls[1].prompt.length > 0);
-});
-await t('when every format fails, the real reason is what the reader reports', async () => {
-  const { runVision } = await import('../src/extract.mjs');
-  const ai = { run: async () => { throw new Error('model overloaded: queue full'); } };
-  await assert.rejects(runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg'), /model overloaded: queue full/);
-});
-await t('a reply in the chat style (choices) is read too', async () => {
-  const { replyText } = await import('../src/extract.mjs');
-  assert.equal(replyText({ choices: [{ message: { content: '{"a":1}' } }] }), '{"a":1}');
-  assert.equal(replyText({ result: { response: '{"b":2}' } }), '{"b":2}');
-  assert.equal(replyText({ response: '{"c":3}' }), '{"c":3}');
-});
 await t('the reader passes the real error reason to the app', async () => {
   const env = { PROJECT_ID: PROJECT, AI: { run: async () => { throw new Error('image too large for model'); } } };
   const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
@@ -727,6 +692,33 @@ await t('if the model still refuses, the owner sees the real reason', async () =
   const out = await res.json();
   assert.equal(res.status, 503);
   assert.ok(out.detail.includes('5016'));
+});
+
+await t('the free vision model is called with the image as bytes and a prompt, as its example shows', async () => {
+  const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
+  assert.equal(VISION_MODEL, '@cf/moondream/moondream3.1-9B-A2B');
+  const calls = [];
+  const ai = { run: async (model, input) => { calls.push({ model, input }); return { response: '{"ok":1}' }; } };
+  const out = await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
+  assert.equal(out, '{"ok":1}');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, VISION_MODEL);
+  assert.deepEqual(calls[0].input.image, [1, 2, 3]);
+  assert.equal(typeof calls[0].input.prompt, 'string');
+  assert.equal(calls[0].input.messages, undefined);
+});
+await t('the model reply is read from whichever field it uses', async () => {
+  const { replyText } = await import('../src/extract.mjs');
+  assert.equal(replyText({ response: '{"a":1}' }), '{"a":1}');
+  assert.equal(replyText({ answer: '{"b":2}' }), '{"b":2}');
+  assert.equal(replyText({ description: '{"c":3}' }), '{"c":3}');
+  assert.equal(replyText({ result: { response: '{"d":4}' } }), '{"d":4}');
+  assert.equal(replyText({ choices: [{ message: { content: '{"e":5}' } }] }), '{"e":5}');
+});
+await t('when the model fails, the real reason reaches the reader', async () => {
+  const { runVision } = await import('../src/extract.mjs');
+  const ai = { run: async () => { throw new Error('model overloaded: queue full'); } };
+  await assert.rejects(runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg'), /model overloaded: queue full/);
 });
 
 console.log(`\n${pass} IDP and search checks passed`);

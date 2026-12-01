@@ -3,7 +3,9 @@
 import { rupeesToPaise, isValidGstin } from './validation.mjs';
 
 // Set to the vision model you choose from the Workers AI catalogue. Check its input format before deploying.
-export const VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
+// Free-tier vision model on Workers AI, with no licence step (Llama 3.2 Vision needed one).
+// Its call format: the image as an array of bytes, plus a prompt. Test with a real invoice before go-live.
+export const VISION_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
 
 export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'delivery_challan', 'payment_voucher', 'receipt_voucher', 'unknown'];
 
@@ -210,41 +212,24 @@ export const OCR_MAX_BYTES = 3 * 1024 * 1024;
 export async function runVision(ai, bytes, mimeType) {
   if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
   const instruction = `${EXTRACT_PROMPT}\n\nImage type: ${mimeType}.\nReturn only the JSON object, no other text.`;
-  const dataUrl = `data:${mimeType};base64,${bytesToBase64(bytes)}`;
-  const attempts = [
-    () => ai.run(VISION_MODEL, {
-      messages: [{ role: 'user', content: [
-        { type: 'text', text: instruction },
-        { type: 'image_url', image_url: { url: dataUrl } },
-      ] }],
-      max_tokens: 4000,
-      temperature: 0,
-    }),
-    () => ai.run(VISION_MODEL, {
-      prompt: instruction,
-      image: imageInput(bytes),
-      max_tokens: 4000,
-      temperature: 0,
-    }),
-  ];
-  let lastErr = new Error('the model returned no text');
-  for (const attempt of attempts) {
-    try {
-      const text = replyText(await attempt());
-      if (text.trim()) return text;
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  throw lastErr;
+  const out = await ai.run(VISION_MODEL, {
+    image: [...new Uint8Array(bytes)],
+    prompt: instruction,
+    max_tokens: 1024,
+  });
+  const text = replyText(out);
+  if (!text.trim()) throw new Error('the model returned no text');
+  return text;
 }
 
-/** The text of a model reply, whichever shape the model returns it in. */
+/** The text of a model reply, whichever field the model returns it in. */
 export function replyText(out) {
   if (!out) return '';
   if (typeof out === 'string') return out;
-  if (typeof out.response === 'string') return out.response;
-  if (out.result && typeof out.result.response === 'string') return out.result.response;
+  for (const key of ['response', 'answer', 'description', 'caption']) {
+    if (typeof out[key] === 'string') return out[key];
+  }
+  if (out.result) return replyText(out.result);
   const content = out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
   return typeof content === 'string' ? content : '';
 }
