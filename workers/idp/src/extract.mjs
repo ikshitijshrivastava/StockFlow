@@ -212,14 +212,25 @@ export const OCR_MAX_BYTES = 3 * 1024 * 1024;
 export async function runVision(ai, bytes, mimeType) {
   if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
   const instruction = `${EXTRACT_PROMPT}\n\nImage type: ${mimeType}.\nReturn only the JSON object, no other text.`;
-  const out = await ai.run(VISION_MODEL, {
-    image: [...new Uint8Array(bytes)],
-    prompt: instruction,
-    max_tokens: 1024,
-  });
-  const text = replyText(out);
-  if (!text.trim()) throw new Error('the model returned no text');
-  return text;
+  const u8 = new Uint8Array(bytes);
+  // The model accepts the image as raw binary or as a list of numbers. Binary is tried first.
+  // A list is tried only when the model reports a type mismatch; any other error stops at once.
+  const attempts = [
+    () => ai.run(VISION_MODEL, { image: u8, prompt: instruction, max_tokens: 1024 }),
+    () => ai.run(VISION_MODEL, { image: [...u8], prompt: instruction, max_tokens: 1024 }),
+  ];
+  let lastErr = new Error('the model returned no text');
+  for (const attempt of attempts) {
+    try {
+      const text = replyText(await attempt());
+      if (text.trim()) return text;
+      lastErr = new Error('the model returned no text');
+    } catch (err) {
+      lastErr = err;
+      if (!/type mismatch/i.test(String((err && err.message) || err))) throw err;
+    }
+  }
+  throw lastErr;
 }
 
 /** The text of a model reply, whichever field the model returns it in. */

@@ -643,7 +643,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '5');
+  assert.equal(b.version, '6');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
@@ -703,7 +703,8 @@ await t('the free vision model is called with the image as bytes and a prompt, a
   assert.equal(out, '{"ok":1}');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].model, VISION_MODEL);
-  assert.deepEqual(calls[0].input.image, [1, 2, 3]);
+  assert.ok(calls[0].input.image instanceof Uint8Array, 'binary is sent first');
+  assert.deepEqual([...calls[0].input.image], [1, 2, 3]);
   assert.equal(typeof calls[0].input.prompt, 'string');
   assert.equal(calls[0].input.messages, undefined);
 });
@@ -719,6 +720,26 @@ await t('when the model fails, the real reason reaches the reader', async () => 
   const { runVision } = await import('../src/extract.mjs');
   const ai = { run: async () => { throw new Error('model overloaded: queue full'); } };
   await assert.rejects(runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg'), /model overloaded: queue full/);
+});
+
+await t('if the model reports a type mismatch for binary, the list form is tried', async () => {
+  const { runVision } = await import('../src/extract.mjs');
+  const seen = [];
+  const ai = { run: async (model, input) => {
+    seen.push(Array.isArray(input.image) ? 'array' : 'binary');
+    if (!Array.isArray(input.image)) throw new Error("5006: Error: Type mismatch of '/image', 'string' not in 'array','binary'");
+    return { response: '{"ok":3}' };
+  } };
+  const out = await runVision(ai, new Uint8Array([1, 2]).buffer, 'image/png');
+  assert.equal(out, '{"ok":3}');
+  assert.deepEqual(seen, ['binary', 'array']);
+});
+await t('other model errors stop at once, without a second attempt', async () => {
+  const { runVision } = await import('../src/extract.mjs');
+  let calls = 0;
+  const ai = { run: async () => { calls++; throw new Error('5016: licence not accepted'); } };
+  await assert.rejects(runVision(ai, new Uint8Array([1]).buffer, 'image/png'), /5016/);
+  assert.equal(calls, 1);
 });
 
 console.log(`\n${pass} IDP and search checks passed`);
