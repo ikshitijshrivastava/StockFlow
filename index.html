@@ -1417,11 +1417,11 @@ window.saveSupplierQuick=mode=>{
   if(mode==="dp"&&dp){
     dpSync();const name=(dp.supplier||"").trim();if(!name)return say("Enter the supplier name first.",true);
     storeSupplierRec({name,gstin:dp.gstin,phone:dp.phone,addr:dp.addr});
-    say("Supplier details saved. Next time pick ""+name+"" from the list.");
+    say('Supplier details saved. Next time pick "'+name+'" from the list.');
   }else if(mode==="po"&&pu){
     puSync();const name=(pu.supplier||"").trim();if(!name)return say("Enter the supplier name first.",true);
     storeSupplierRec({name,gstin:pu.gstin,phone:pu.phone,addr:pu.addr});
-    say("Supplier details saved. Next time pick ""+name+"" from the list.");
+    say('Supplier details saved. Next time pick "'+name+'" from the list.');
   }
 };
 window.toggleQuickWh=mode=>{
@@ -1453,7 +1453,7 @@ window.saveQuickWh=async mode=>{
     if(mode==="dp"&&dp){dp.wh=ref.id;persistDrafts()}
     if(mode==="po"&&pu){pu.wh=ref.id;persistDrafts()}
     quickWhTarget=null;
-    say("Warehouse ""+name+"" added and selected.");
+    say('Warehouse "'+name+'" added and selected.');
   }catch(e){err(e)}
 };
 function suggestItemCode(desc){
@@ -1512,7 +1512,7 @@ window.saveQuickItem=async()=>{
       persistDrafts();
     }
     quickItemLine=null;
-    say("Item ""+name+"" added and selected on Line "+(idx+1)+".");
+    say('Item "'+name+'" added and selected on Line '+(idx+1)+'.');
   }catch(e){err(e)}
 };
 function dpSync(){
