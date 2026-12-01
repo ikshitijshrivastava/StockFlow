@@ -1,14 +1,18 @@
 // OCR extraction: the model prompt, the output contract, the checks and the model call.
+// Model: Cloudflare Workers AI, Gemma 4 26B A4B (free daily allowance, no card, no licence step).
+// Rule: the reader never invents a value. A missing value stays empty and is listed in "missing",
+// so the person fills it in before saving.
 import { rupeesToPaise, isValidGstin } from './validation.mjs';
 
-export const VISION_MODEL = '@cf/google/gemma-3-12b-it';
+export const VISION_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const OCR_MAX_BYTES = 3 * 1024 * 1024;
 const VISION_TIMEOUT_MS = 45000;
 
 export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'delivery_challan', 'payment_voucher', 'receipt_voucher', 'unknown'];
 
 export const EXTRACT_PROMPT = [
-  'You read one page of an Indian business invoice and return ONLY a compact JSON object matching the structure given. Do NOT write any explanation or markdown.',
+  'Direct JSON output only. Thinking disabled. Do NOT output thoughts, reasoning, or markdown.',
+  'You read one page of an Indian business invoice and return ONLY a compact JSON object matching the structure given.',
   'Supplier = the company that ISSUED the invoice: its name and GSTIN are in the header block at the top, usually beside the words "Tax Invoice". Never use "Party Details", "Bill to", "Buyer" or "Consignee" as the supplier.',
   'Buyer = the "Buyer (Bill to)" block: buyerName and buyerGstin. The "Consignee (Ship to)" block is not the buyer.',
   'Place of supply: the buyer state code and name, e.g. "22-Chhattisgarh", unless the document prints "Place of Supply" explicitly.',
@@ -17,20 +21,23 @@ export const EXTRACT_PROMPT = [
   'Each line: rate = price per unit before tax; taxableValue = quantity x rate minus discount. GST is NEVER combined into one rate: cgstRate and sgstRate are the CGST and SGST rates printed for that line, as fractions (9% -> 0.09; 2.5% -> 0.025), with their amounts in cgst and sgst. For an inter-state (IGST) invoice put the rate in igstRate, and 0 in cgstRate and sgstRate.',
   'lineTotal = taxableValue + cgst + sgst + igst. If the document shows only the taxable amount in its Amount column, do not use it as lineTotal; add the tax to it.',
   'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed round-off, "0.00" if none; grandTotal = the final amount payable.',
-  'If this page has no items, return lines as []. If it has no invoice totals, omit totals.',
-  'Omit any field that is not visible, empty ("") or 0. Never guess or make up a value that is not on the page.',
-  'Give visible fields a confidence from 0 to 1.',
+  'This picture may be one page of a multi-page invoice. If this page has no items, return lines as []. If it has no invoice totals, leave the totals fields as "".',
+  'e-Way Bill pages and delivery notes without prices: return lines as [] and leave the totals empty.',
+  'If a value is not visible, use "" or 0. Never guess or make up a value that is not on the page.',
+  'Give every field a confidence from 0 to 1.',
 ].join('\n');
 
+// The structure the model must fill in. Empty strings mean "not on the page".
 const OUTPUT_TEMPLATE = {
-  classification: 'tax_invoice',
-  header: { voucherNo: '', date: 'YYYY-MM-DD', dueDate: '', referenceNo: '', partyName: '', gstin: '', placeOfSupply: '22-State', buyerName: '', buyerGstin: '' },
-  lines: [{ description: '', hsnSac: '', qty: 1, uom: 'NOS', rate: '0.00', discount: '0.00', taxableValue: '0.00', cgstRate: 0, sgstRate: 0, igstRate: 0, cgst: '0.00', sgst: '0.00', igst: '0.00', lineTotal: '0.00', confidence: 0.9 }],
-  totals: { subtotal: '0.00', totalTax: '0.00', roundOff: '0.00', grandTotal: '0.00' },
+  classification: '',
+  header: { voucherNo: '', date: '', dueDate: '', referenceNo: '', partyName: '', gstin: '', placeOfSupply: '', buyerName: '', buyerGstin: '' },
+  lines: [{ description: '', hsnSac: '', qty: 0, uom: '', rate: '', discount: '', taxableValue: '', cgstRate: 0, sgstRate: 0, igstRate: 0, cgst: '', sgst: '', igst: '', lineTotal: '', confidence: 0 }],
+  totals: { subtotal: '', totalTax: '', roundOff: '', grandTotal: '' },
   payment: { mode: '', utr: '' },
-  fieldConfidence: { 'header.voucherNo': 0.9 },
+  fieldConfidence: {},
 };
 
+/** JSON schema describing the output. The checks below enforce the same rules. */
 export const EXTRACT_JSON_SCHEMA = {
   type: 'object',
   required: ['classification', 'header', 'lines', 'totals', 'fieldConfidence'],
@@ -70,7 +77,7 @@ export const EXTRACT_JSON_SCHEMA = {
     fieldConfidence: { type: 'object' },
   },
 };
-// --- END PART 1 ---
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STATE_CODES = {
   'jammu and kashmir': '01', 'himachal pradesh': '02', 'punjab': '03', 'chandigarh': '04', 'uttarakhand': '05',
@@ -81,9 +88,15 @@ const STATE_CODES = {
   'goa': '30', 'kerala': '32', 'tamil nadu': '33', 'puducherry': '34', 'telangana': '36', 'andhra pradesh': '37', 'ladakh': '38',
 };
 const MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+
 const clamp01 = c => Math.min(1, Math.max(0, Number(c) || 0));
 const str = v => (typeof v === 'string' ? v.trim() : (typeof v === 'number' ? String(v) : ''));
 
+/**
+ * Combines the readings of several pages of one invoice into one reading.
+ * Header: the first page that gives a value wins. Lines: all lines, with exact repeats removed.
+ * Totals: the first page that gives each total wins. Confidence: the best reading of each field.
+ */
 export function mergeRawPages(pages) {
   const list = (pages || []).filter(p => p && typeof p === 'object');
   if (!list.length) return null;
@@ -99,44 +112,73 @@ export function mergeRawPages(pages) {
     const v = firstValue(p => (p.header || {})[k]);
     if (v !== undefined) header[k] = v;
   }
-  const lines = [], seen = new Set();
+  const lines = [];
+  const seen = new Set();
   for (const p of list) {
     for (const l of (Array.isArray(p.lines) ? p.lines : [])) {
       const key = JSON.stringify(l);
       if (!seen.has(key)) { seen.add(key); lines.push(l); }
     }
   }
-  const totals = {}, payment = {}, fieldConfidence = {};
-  for (const k of ['subtotal', 'totalTax', 'roundOff', 'grandTotal']) { const v = firstValue(p => (p.totals || {})[k]); if (v !== undefined) totals[k] = v; }
-  for (const k of ['mode', 'utr']) { const v = firstValue(p => (p.payment || {})[k]); if (v !== undefined) payment[k] = v; }
+  const totals = {};
+  for (const k of ['subtotal', 'totalTax', 'roundOff', 'grandTotal']) {
+    const v = firstValue(p => (p.totals || {})[k]);
+    if (v !== undefined) totals[k] = v;
+  }
+  const payment = {};
+  for (const k of ['mode', 'utr']) {
+    const v = firstValue(p => (p.payment || {})[k]);
+    if (v !== undefined) payment[k] = v;
+  }
   const classification = firstValue(p => (p.classification !== 'unknown' ? p.classification : undefined)) || 'unknown';
+  const fieldConfidence = {};
   for (const p of list) {
     for (const [k, c] of Object.entries(p.fieldConfidence || {})) {
       if (typeof c === 'number') fieldConfidence[k] = k in fieldConfidence ? Math.max(fieldConfidence[k], c) : c;
     }
   }
-  return { classification, header, lines, totals: Object.keys(totals).length ? totals : undefined, payment, fieldConfidence: Object.keys(fieldConfidence).length ? fieldConfidence : undefined };
+  return {
+    classification,
+    header,
+    lines,
+    totals: Object.keys(totals).length ? totals : undefined,
+    payment,
+    fieldConfidence: Object.keys(fieldConfidence).length ? fieldConfidence : undefined,
+  };
 }
 
+/** Turns 13-Nov-26, 13/11/2026 or 13-11-2026 into YYYY-MM-DD. Returns the input if unknown. */
 export function normaliseDate(v) {
   const t = str(v);
   if (DATE.test(t)) return t;
   let m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[a-z]*[-/ ](\d{2,4})$/.exec(t);
-  if (m && MONTHS[m[2].toLowerCase()]) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${MONTHS[m[2].toLowerCase()]}-${m[1].padStart(2, '0')}`;
+  if (m && MONTHS[m[2].toLowerCase()]) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${MONTHS[m[2].toLowerCase()]}-${m[1].padStart(2, '0')}`;
+  }
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(t);
-  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (m) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
   return t;
 }
 
+/** Turns "Chhattisgarh (22)", "22 Chhattisgarh" or "Chhattisgarh" into "22-Chhattisgarh". */
 export function normalisePlaceOfSupply(v) {
   const t = str(v);
   if (!t) return '';
   const m = /^(\d{2})\s*[-,:]?\s*(.*)$/.exec(t) || /^(.*?)\s*\((\d{2})\)\s*$/.exec(t);
-  if (m) { const code = /^\d{2}$/.test(m[1]) ? m[1] : m[2], name = /^\d{2}$/.test(m[1]) ? m[2] : m[1]; return name ? `${code}-${name.trim()}` : code; }
+  if (m) {
+    const code = /^\d{2}$/.test(m[1]) ? m[1] : m[2];
+    const name = /^\d{2}$/.test(m[1]) ? m[2] : m[1];
+    return name ? `${code}-${name.trim()}` : code;
+  }
   const code = STATE_CODES[t.toLowerCase()];
   return code ? `${code}-${t}` : t;
 }
 
+/** Money as a plain string: removes Rs, commas and spaces. Empty stays as the fallback. */
 export function normaliseMoney(v, fallback = '') {
   if (v === undefined || v === null || v === '') return fallback;
   if (typeof v === 'number') return Number.isFinite(v) ? v.toFixed(2) : fallback;
@@ -144,6 +186,7 @@ export function normaliseMoney(v, fallback = '') {
   return cleaned === '' ? fallback : cleaned;
 }
 
+/** A GST rate as a fraction: 9 or "9%" becomes 0.09; 0.09 stays 0.09. */
 export function normaliseRate(v) {
   if (v === undefined || v === null || v === '') return 0;
   let n = typeof v === 'number' ? v : parseFloat(String(v).replace('%', '').trim());
@@ -151,19 +194,31 @@ export function normaliseRate(v) {
   if (n > 1) n = n / 100;
   return Math.round(n * 10000) / 10000;
 }
-// --- END PART 2 ---
+
+/**
+ * Cleans the common variations in a model's reply, and lists what is missing.
+ * Nothing is invented: a value that is not there stays empty and is named in "missing".
+ */
 export function normaliseModelOutput(o) {
   if (!o || typeof o !== 'object') return o;
-  const out = { ...o }, missing = [], fc = {};
-  for (const [k, c] of Object.entries(out.fieldConfidence && typeof out.fieldConfidence === 'object' ? out.fieldConfidence : {})) fc[k] = clamp01(c);
+  const out = { ...o };
+  const missing = [];
+  const fc = {};
+  for (const [k, c] of Object.entries(out.fieldConfidence && typeof out.fieldConfidence === 'object' ? out.fieldConfidence : {})) {
+    fc[k] = clamp01(c);
+  }
   const flag = (path) => { missing.push(path); fc[path] = 0; };
+
   const cls = str(out.classification).toLowerCase().replace(/[\s-]+/g, '_');
   if (CLASSES.includes(cls)) out.classification = cls;
   else if (cls.includes('invoice')) out.classification = 'tax_invoice';
   else { out.classification = 'unknown'; missing.push('classification'); }
 
   const h = { ...(out.header && typeof out.header === 'object' ? out.header : {}) };
-  h.voucherNo = str(h.voucherNo); h.partyName = str(h.partyName); h.buyerName = str(h.buyerName); h.referenceNo = str(h.referenceNo);
+  h.voucherNo = str(h.voucherNo);
+  h.partyName = str(h.partyName);
+  h.buyerName = str(h.buyerName);
+  h.referenceNo = str(h.referenceNo);
   h.dueDate = h.dueDate ? normaliseDate(str(h.dueDate)) : '';
   if (!h.voucherNo) flag('header.voucherNo');
   if (!h.partyName) flag('header.partyName');
@@ -174,25 +229,40 @@ export function normaliseModelOutput(o) {
   h.buyerGstin = str(h.buyerGstin).replace(/\s+/g, '').toUpperCase();
   if (!isValidGstin(h.buyerGstin)) h.buyerGstin = '';
   let pos = normalisePlaceOfSupply(str(h.placeOfSupply));
-  if (!/^\d{2}(-.*)?$/.test(pos)) { pos = isValidGstin(h.buyerGstin) ? h.buyerGstin.slice(0, 2) : ''; if (!pos) flag('header.placeOfSupply'); }
-  h.placeOfSupply = pos; out.header = h;
+  if (!/^\d{2}(-.*)?$/.test(pos)) {
+    // The buyer is our company, so its GSTIN gives the place of supply reliably.
+    pos = isValidGstin(h.buyerGstin) ? h.buyerGstin.slice(0, 2) : '';
+    if (!pos) flag('header.placeOfSupply');
+  }
+  h.placeOfSupply = pos;
+  out.header = h;
 
   const rawLines = Array.isArray(out.lines) ? out.lines : [];
   out.lines = rawLines.map((l, i) => {
     const x = { ...(l && typeof l === 'object' ? l : {}) };
-    x.description = str(x.description); if (!x.description) flag(`lines[${i}].description`);
-    x.hsnSac = str(x.hsnSac).replace(/\D/g, ''); if (!/^\d{4,8}$/.test(x.hsnSac)) { x.hsnSac = ''; flag(`lines[${i}].hsnSac`); }
+    x.description = str(x.description);
+    if (!x.description) flag(`lines[${i}].description`);
+    x.hsnSac = str(x.hsnSac).replace(/\D/g, '');
+    if (!/^\d{4,8}$/.test(x.hsnSac)) { x.hsnSac = ''; flag(`lines[${i}].hsnSac`); }
     x.qty = typeof x.qty === 'string' ? parseFloat(x.qty.replace(/[,\s]/g, '')) : Number(x.qty);
-    if (!Number.isFinite(x.qty) || x.qty <= 0) { x.qty = 1; flag(`lines[${i}].qty`); }
-    x.uom = str(x.uom); if (!x.uom) flag(`lines[${i}].uom`);
-    for (const k of ['rate', 'taxableValue', 'lineTotal']) { x[k] = normaliseMoney(x[k], ''); if (!x[k]) { x[k] = '0.00'; flag(`lines[${i}].${k}`); } }
+    if (!Number.isFinite(x.qty)) x.qty = 0;
+    x.uom = str(x.uom);
+    if (!x.uom) flag(`lines[${i}].uom`);
+    for (const k of ['rate', 'taxableValue', 'lineTotal']) {
+      x[k] = normaliseMoney(x[k], '');
+      if (!x[k]) flag(`lines[${i}].${k}`);
+    }
     for (const k of ['discount', 'cgst', 'sgst', 'igst']) x[k] = normaliseMoney(x[k], '0.00');
-    if (x.taxableValue !== '0.00' && x.lineTotal === '0.00') {
-      try { x.lineTotal = ((rupeesToPaise(x.taxableValue) + rupeesToPaise(x.cgst) + rupeesToPaise(x.sgst) + rupeesToPaise(x.igst)) / 100).toFixed(2); } catch {}
+    if (x.taxableValue && !x.lineTotal) {
+      try {
+        const paise = rupeesToPaise(x.taxableValue) + rupeesToPaise(x.cgst) + rupeesToPaise(x.sgst) + rupeesToPaise(x.igst);
+        x.lineTotal = (paise / 100).toFixed(2);
+      } catch { /* the checks report it */ }
     }
     if (x.gstRate !== undefined && x.cgstRate === undefined && x.igstRate === undefined) {
       const total = normaliseRate(x.gstRate);
-      if (Number(x.igst) > 0) x.igstRate = total; else { x.cgstRate = total / 2; x.sgstRate = total / 2; }
+      if (Number(x.igst) > 0) x.igstRate = total;
+      else { x.cgstRate = total / 2; x.sgstRate = total / 2; }
     }
     for (const k of ['cgstRate', 'sgstRate', 'igstRate']) x[k] = x[k] === undefined ? 0 : normaliseRate(x[k]);
     x.confidence = x.confidence === undefined ? 0.7 : clamp01(x.confidence);
@@ -205,85 +275,216 @@ export function normaliseModelOutput(o) {
     try {
       const sub = out.lines.reduce((s, l) => s + rupeesToPaise(l.taxableValue || '0'), 0);
       const tax = out.lines.reduce((s, l) => s + rupeesToPaise(l.cgst || '0') + rupeesToPaise(l.sgst || '0') + rupeesToPaise(l.igst || '0'), 0);
-      t.subtotal = str(t.subtotal) || (sub / 100).toFixed(2); t.totalTax = str(t.totalTax) || (tax / 100).toFixed(2);
-      t.grandTotal = str(t.grandTotal) || ((sub + tax) / 100).toFixed(2); flag('totals');
-    } catch {}
+      t.subtotal = str(t.subtotal) || (sub / 100).toFixed(2);
+      t.totalTax = str(t.totalTax) || (tax / 100).toFixed(2);
+      t.grandTotal = str(t.grandTotal) || ((sub + tax) / 100).toFixed(2);
+      flag('totals');
+    } catch { /* left empty: the checks report it */ }
   }
-  out.totals = { subtotal: normaliseMoney(t.subtotal, '0.00'), totalTax: normaliseMoney(t.totalTax, '0.00'), roundOff: normaliseMoney(t.roundOff, '0.00'), grandTotal: normaliseMoney(t.grandTotal, '0.00') };
-  out.fieldConfidence = fc; out.missing = [...new Set(missing)];
+  out.totals = {
+    subtotal: normaliseMoney(t.subtotal, ''),
+    totalTax: normaliseMoney(t.totalTax, ''),
+    roundOff: normaliseMoney(t.roundOff, '0.00'),
+    grandTotal: normaliseMoney(t.grandTotal, ''),
+  };
+  out.fieldConfidence = fc;
+  out.missing = [...new Set(missing)];
   return out;
 }
-// --- END PART 3 ---
+
+/**
+ * Checks the output. Only a structural problem stops the reading (no items, bad amounts).
+ * Missing details are returned in "missing" for the person to fill in.
+ * @returns {{ok:boolean, errors:string[], missing:string[], value?:object, fieldConfidence?:object}}
+ */
 export function validateExtraction(raw) {
   const o = normaliseModelOutput(raw);
   if (!o || typeof o !== 'object') return { ok: false, errors: ['output is not an object'], missing: [] };
-  const errors = [], missing = o.missing || [], h = o.header;
+  const errors = [];
+  const missing = o.missing || [];
   if (!Array.isArray(o.lines) || o.lines.length < 1) errors.push('lines (no items found on the invoice)');
   if (Array.isArray(o.lines) && o.lines.length > 200) errors.push('lines (more than 200)');
+  const h = o.header;
   if (h.voucherNo.length > 40) errors.push('header.voucherNo (too long)');
+
   const lines = [];
   (o.lines || []).forEach((l, i) => {
     const e = m => errors.push(`lines[${i}].${m}`);
     try {
       if (!(l.qty > 0)) e('qty');
-      for (const k of ['cgstRate', 'sgstRate', 'igstRate']) if (typeof l[k] !== 'number' || l[k] < 0 || l[k] > 0.5) e(k);
-      lines.push({ description: l.description, hsnSac: l.hsnSac, uom: l.uom, qtyMilli: Math.round(l.qty * 1000), ratePaise: rupeesToPaise(l.rate || '0.00'), discountPaise: rupeesToPaise(l.discount || '0.00'), taxableValuePaise: rupeesToPaise(l.taxableValue || '0.00'), cgstRate: l.cgstRate, sgstRate: l.sgstRate, igstRate: l.igstRate, cgstPaise: rupeesToPaise(l.cgst || '0.00'), sgstPaise: rupeesToPaise(l.sgst || '0.00'), igstPaise: rupeesToPaise(l.igst || '0.00'), lineTotalPaise: rupeesToPaise(l.lineTotal || '0.00'), confidence: l.confidence });
-    } catch (err) { e(`amount (${err.message})`); }
+      for (const k of ['cgstRate', 'sgstRate', 'igstRate']) {
+        if (typeof l[k] !== 'number' || l[k] < 0 || l[k] > 0.5) e(k);
+      }
+      lines.push({
+        description: l.description, hsnSac: l.hsnSac, uom: l.uom,
+        qtyMilli: Math.round(l.qty * 1000),
+        ratePaise: rupeesToPaise(l.rate || '0.00'),
+        discountPaise: rupeesToPaise(l.discount || '0'),
+        taxableValuePaise: rupeesToPaise(l.taxableValue || '0.00'),
+        cgstRate: l.cgstRate, sgstRate: l.sgstRate, igstRate: l.igstRate,
+        cgstPaise: rupeesToPaise(l.cgst || '0'),
+        sgstPaise: rupeesToPaise(l.sgst || '0'),
+        igstPaise: rupeesToPaise(l.igst || '0'),
+        lineTotalPaise: rupeesToPaise(l.lineTotal || '0.00'),
+        confidence: l.confidence,
+      });
+    } catch (err) {
+      e(`amount (${err.message})`);
+    }
   });
+
   let totals = null;
-  try { const t = o.totals; totals = { subtotalPaise: rupeesToPaise(t.subtotal || '0.00'), totalTaxPaise: rupeesToPaise(t.totalTax || '0.00'), roundOffPaise: rupeesToPaise(t.roundOff || '0.00'), grandTotalPaise: rupeesToPaise(t.grandTotal || '0.00') }; } catch (err) { errors.push(`totals (${err.message})`); }
+  try {
+    const t = o.totals;
+    totals = {
+      subtotalPaise: rupeesToPaise(t.subtotal || '0.00'),
+      totalTaxPaise: rupeesToPaise(t.totalTax || '0.00'),
+      roundOffPaise: rupeesToPaise(t.roundOff || '0.00'),
+      grandTotalPaise: rupeesToPaise(t.grandTotal || '0.00'),
+    };
+  } catch (err) {
+    errors.push(`totals (${err.message})`);
+  }
+
   if (errors.length) return { ok: false, errors, missing };
-  return { ok: true, errors: [], missing, fieldConfidence: o.fieldConfidence, value: { classification: o.classification, header: { ...h, placeOfSupplyCode: h.placeOfSupply ? h.placeOfSupply.slice(0, 2) : '' }, lines, totals, payment: o.payment || {} } };
+  return {
+    ok: true,
+    errors: [],
+    missing,
+    fieldConfidence: o.fieldConfidence,
+    value: {
+      classification: o.classification,
+      header: { ...h, placeOfSupplyCode: h.placeOfSupply ? h.placeOfSupply.slice(0, 2) : '' },
+      lines,
+      totals,
+      payment: o.payment || {},
+    },
+  };
 }
 
 function withTimeout(promise, ms) {
   let timer;
-  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The AI reader took over 45 seconds. Please try a clearer photo or 1 page at a time.')), ms); });
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The AI reader took too long (over 45 seconds). Try a smaller or clearer picture, or fewer pages.')), ms);
+  });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
-function requireText(out) { const text = replyText(out); if (!text.trim()) throw new Error('the model returned no text'); return text; }
 
+function requireText(out) {
+  const text = replyText(out);
+  if (!text.trim()) throw new Error('the model returned no text');
+  return text;
+}
+
+/**
+ * Sends one page to the vision model with a time limit:
+ * 1) On Cloudflare Workers AI, uses built-in toMarkdown() (~2s) to extract the invoice text/tables
+ *    first, then parses that text with Gemma 4 (~3-5s) so it never stalls on slow image reasoning.
+ * 2) When toMarkdown() is unavailable or finds no text (e.g. handwritten scans), calls Gemma 4
+ *    directly in the messages format with the image as a data URI, retrying without optional
+ *    parameters only if the model reports they are unsupported.
+ */
 export async function runVision(ai, bytes, mimeType) {
   if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
-  const schemaPrompt = [EXTRACT_PROMPT, `Fill in this compact structure (omit empty "" or 0 keys). Classification must be one of: ${CLASSES.join(', ')}.`, JSON.stringify(OUTPUT_TEMPLATE), 'Output ONLY the raw JSON object immediately. No reasoning, no markdown.'].join('\n');
+  const instruction = [
+    EXTRACT_PROMPT,
+    `Image type: ${mimeType}.`,
+    `Fill in this structure from the page. Use "" for anything not visible. Classification must be one of: ${CLASSES.join(', ')}.`,
+    JSON.stringify(OUTPUT_TEMPLATE),
+    'Output ONLY the raw JSON object. No reasoning, no markdown.',
+  ].join('\n');
+
   if (typeof ai.toMarkdown === 'function') {
     try {
       const ext = mimeType === 'image/png' ? 'png' : (mimeType === 'image/webp' ? 'webp' : 'jpg');
-      const mdOut = await withTimeout(ai.toMarkdown([{ name: `invoice.${ext}`, blob: new Blob([bytes], { type: mimeType }) }]), 15000);
+      const mdOut = await withTimeout(
+        ai.toMarkdown([{ name: `invoice.${ext}`, blob: new Blob([bytes], { type: mimeType }) }]),
+        15000
+      );
       const mdItem = Array.isArray(mdOut) ? mdOut[0] : mdOut;
       const ocrText = mdItem && typeof mdItem.data === 'string' ? mdItem.data.trim() : '';
-      if (ocrText.length >= 20) return requireText(await withTimeout(ai.run(VISION_MODEL, { messages: [{ role: 'user', content: `${schemaPrompt}\n\nOCR TEXT FROM INVOICE:\n${ocrText}` }] }), 25000));
-    } catch {}
+      if (ocrText.length >= 20) {
+        const textMessages = [{ role: 'user', content: `${instruction}\n\nINVOICE TEXT:\n${ocrText}` }];
+        try {
+          return requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages, temperature: 0, max_tokens: 1800 }), 25000));
+        } catch (err) {
+          const msg = String((err && err.message) || err);
+          if (/took too long/i.test(msg) || !/max_tokens|temperature|unsupported|unknown (field|parameter)|not supported/i.test(msg)) throw err;
+          return requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages }), 25000));
+        }
+      }
+    } catch {
+      // Fall through to direct vision messages call
+    }
   }
+
   const dataUri = `data:${mimeType};base64,${bytesToBase64(bytes)}`;
-  const messages = [{ role: 'user', content: [{ type: 'text', text: `${schemaPrompt}\nImage type: ${mimeType}.` }, { type: 'image_url', image_url: { url: dataUri } }] }];
-  return requireText(await withTimeout(ai.run(VISION_MODEL, { messages }), VISION_TIMEOUT_MS));
+  const messages = [{
+    role: 'user',
+    content: [
+      { type: 'text', text: instruction },
+      { type: 'image_url', image_url: { url: dataUri } },
+    ],
+  }];
+  try {
+    return requireText(await withTimeout(ai.run(VISION_MODEL, { messages, temperature: 0, max_tokens: 1800 }), VISION_TIMEOUT_MS));
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    if (/took too long/i.test(msg) || !/max_tokens|temperature|unsupported|unknown (field|parameter)|not supported/i.test(msg)) throw err;
+    return requireText(await withTimeout(ai.run(VISION_MODEL, { messages }), VISION_TIMEOUT_MS));
+  }
 }
 
+/** The text of a model reply, whichever field the model returns it in. */
 export function replyText(out) {
   if (!out) return '';
   if (typeof out === 'string') return out;
-  for (const key of ['response', 'answer', 'description', 'caption']) if (typeof out[key] === 'string') return out[key];
+  for (const key of ['response', 'answer', 'description', 'caption']) {
+    if (typeof out[key] === 'string') return out[key];
+  }
   if (out.result) return replyText(out.result);
   const content = out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
   if (typeof content === 'string') return content;
-  return Array.isArray(content) ? content.map(part => (typeof part === 'string' ? part : (part && part.text) || '')).join('') : '';
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part === 'string' ? part : (part && part.text) || '')).join('');
+  }
+  return '';
 }
-export function imageInput(bytes) { return Array.from(new Uint8Array(bytes)); }
+
+/** Image as a list of bytes, kept for compatibility with older tests. */
+export function imageInput(bytes) {
+  return Array.from(new Uint8Array(bytes));
+}
+
+/**
+ * Finds the JSON object in the model's text. Reasoning text may contain braces before the answer,
+ * so each opening brace is tried, from the first, until one gives a valid JSON object.
+ */
 export function parseModelJson(text) {
-  const str = String(text ?? ''), end = str.lastIndexOf('}');
+  const s = String(text ?? '');
+  const end = s.lastIndexOf('}');
   if (end === -1) throw new Error('no JSON object in model reply');
-  for (let start = 0; start < end; start++) { if (str[start] !== '{') continue; try { return JSON.parse(str.slice(start, end + 1)); } catch {} }
+  for (let start = 0; start < end; start++) {
+    if (s[start] !== '{') continue;
+    try {
+      return JSON.parse(s.slice(start, end + 1));
+    } catch {
+      // not valid from this brace; try the next one
+    }
+  }
   throw new Error('no JSON object in model reply');
 }
+
+/** Decodes base64 (no data: prefix) to bytes. Returns null if the text is not valid base64. */
 export function base64ToBytes(text) {
   const clean = String(text ?? '').replace(/\s/g, '');
   if (!clean || clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) return null;
   return Uint8Array.from(atob(clean), c => c.charCodeAt(0)).buffer;
 }
+
 export function bytesToBase64(bytes) {
-  const u8 = new Uint8Array(bytes); let s = '';
+  const u8 = new Uint8Array(bytes);
+  let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
 }
-// --- END PART 4 (COMPLETE) ---

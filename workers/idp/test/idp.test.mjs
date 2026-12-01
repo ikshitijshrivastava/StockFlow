@@ -811,4 +811,17 @@ await t('the reader asks for one call, and retries without settings only if the 
   await assert.rejects(runVision(other, new Uint8Array([1]).buffer, 'image/png'), /image too large/);
   assert.equal(calls.length, 1, 'other errors are not retried');
 });
+await t('when toMarkdown extracts invoice text, Gemma 4 structures that text directly without slow image reasoning', async () => {
+  const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
+  const calls = [];
+  const ai = {
+    toMarkdown: async () => [{ data: 'Tax Invoice INV-101 Date 13-Nov-26 Supplier Sunrise Solar GSTIN 27AAPFU0939F1ZV' }],
+    run: async (model, input) => { calls.push({ model, input }); return { response: '{"ok":5}' }; },
+  };
+  const out = await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/jpeg');
+  assert.equal(out, '{"ok":5}');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, VISION_MODEL);
+  assert.ok(String(calls[0].input.messages[0].content).includes('INV-101'));
+});
 console.log(`\n${pass} IDP and search checks passed`);
