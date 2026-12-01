@@ -118,8 +118,8 @@ async function route(request, env, deps) {
     let raw;
     try {
       raw = await runVision(env.AI, pageBytes[i], mimeType);
-    } catch {
-      return json({ status: 'failed', error: 'OCR service is busy, try again shortly' }, 503);
+    } catch (err) {
+      return json({ status: 'failed', error: 'The reading service could not read this page', detail: String((err && err.message) || err).slice(0, 300) }, 503);
     }
     try {
       rawPages.push(parseModelJson(raw));

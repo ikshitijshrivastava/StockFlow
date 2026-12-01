@@ -199,23 +199,54 @@ export function validateExtraction(o) {
   };
 }
 
-/**
- * Sends the image to the vision model. Input fields follow the model's published schema:
- * prompt (required text), max_tokens, temperature. The reply is text in `response`.
- */
 export const OCR_MAX_BYTES = 3 * 1024 * 1024;
 
+/**
+ * Sends the page to the vision model. Tries the current message format first (the image is part of
+ * the message, as the model's own notes recommend), then the older prompt-and-image format.
+ * The first attempt that returns text wins. If every attempt fails, the last real error is thrown
+ * so the reader can show it.
+ */
 export async function runVision(ai, bytes, mimeType) {
-  if (!ai || typeof ai.run !== 'function') throw new Error('AI binding not configured');
-  const out = await ai.run(VISION_MODEL, {
-    prompt: `${EXTRACT_PROMPT}\n\nImage type: ${mimeType}.\nReturn only the JSON object, no other text.`,
-    image: imageInput(bytes),
-    max_tokens: 4000,
-    temperature: 0,
-  });
-  const r = out && typeof out.response === 'string' ? out.response : '';
-  if (!r) throw new Error('model returned no text');
-  return r;
+  if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
+  const instruction = `${EXTRACT_PROMPT}\n\nImage type: ${mimeType}.\nReturn only the JSON object, no other text.`;
+  const dataUrl = `data:${mimeType};base64,${bytesToBase64(bytes)}`;
+  const attempts = [
+    () => ai.run(VISION_MODEL, {
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: instruction },
+        { type: 'image_url', image_url: { url: dataUrl } },
+      ] }],
+      max_tokens: 4000,
+      temperature: 0,
+    }),
+    () => ai.run(VISION_MODEL, {
+      prompt: instruction,
+      image: imageInput(bytes),
+      max_tokens: 4000,
+      temperature: 0,
+    }),
+  ];
+  let lastErr = new Error('the model returned no text');
+  for (const attempt of attempts) {
+    try {
+      const text = replyText(await attempt());
+      if (text.trim()) return text;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
+/** The text of a model reply, whichever shape the model returns it in. */
+export function replyText(out) {
+  if (!out) return '';
+  if (typeof out === 'string') return out;
+  if (typeof out.response === 'string') return out.response;
+  if (out.result && typeof out.result.response === 'string') return out.result.response;
+  const content = out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
+  return typeof content === 'string' ? content : '';
 }
 
 /**

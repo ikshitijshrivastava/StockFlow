@@ -362,18 +362,50 @@ await t('JSON is found inside a reply that has words or a code fence around it',
   assert.equal(v.a, 1);
   assert.throws(() => parseModelJson('no braces here'));
 });
-await t('the model is called with prompt, max_tokens and temperature (its published input)', async () => {
+await t('the model is asked in the current message format first, with the page as an image', async () => {
   const { runVision, VISION_MODEL } = await import('../src/extract.mjs');
-  let seen = null;
-  const ai = { run: async (model, input) => { seen = { model, input }; return { response: '{}' }; } };
-  await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
-  assert.equal(seen.model, VISION_MODEL);
-  assert.deepEqual(seen.input.image, [1, 2, 3], 'image is an array of integers');
-  assert.equal(typeof seen.input.prompt, 'string');
-  assert.ok(seen.input.prompt.length > 0 && seen.input.prompt.length <= 131072);
-  assert.equal(seen.input.temperature, 0);
-  assert.equal(seen.input.messages, undefined, 'messages is not in the published input');
-  assert.equal(seen.input.response_format, undefined, 'response_format is not in the published input');
+  const calls = [];
+  const ai = { run: async (model, input) => { calls.push({ model, input }); return { response: '{"ok":1}' }; } };
+  const out = await runVision(ai, new Uint8Array([1, 2, 3]).buffer, 'image/png');
+  assert.equal(out, '{"ok":1}');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, VISION_MODEL);
+  const msg = calls[0].input.messages[0];
+  assert.equal(msg.role, 'user');
+  assert.equal(msg.content[1].type, 'image_url');
+  assert.ok(msg.content[1].image_url.url.startsWith('data:image/png;base64,'));
+  assert.equal(calls[0].input.temperature, 0);
+});
+await t('if the current format is refused, the older prompt-and-image format is tried', async () => {
+  const { runVision } = await import('../src/extract.mjs');
+  const calls = [];
+  const ai = { run: async (model, input) => { calls.push(input); if (input.messages) throw new Error('messages not supported'); return { response: '{"ok":2}' }; } };
+  const out = await runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg');
+  assert.equal(out, '{"ok":2}');
+  assert.equal(calls.length, 2);
+  assert.ok(Array.isArray(calls[1].image));
+  assert.ok(typeof calls[1].prompt === 'string' && calls[1].prompt.length > 0);
+});
+await t('when every format fails, the real reason is what the reader reports', async () => {
+  const { runVision } = await import('../src/extract.mjs');
+  const ai = { run: async () => { throw new Error('model overloaded: queue full'); } };
+  await assert.rejects(runVision(ai, new Uint8Array([1]).buffer, 'image/jpeg'), /model overloaded: queue full/);
+});
+await t('a reply in the chat style (choices) is read too', async () => {
+  const { replyText } = await import('../src/extract.mjs');
+  assert.equal(replyText({ choices: [{ message: { content: '{"a":1}' } }] }), '{"a":1}');
+  assert.equal(replyText({ result: { response: '{"b":2}' } }), '{"b":2}');
+  assert.equal(replyText({ response: '{"c":3}' }), '{"c":3}');
+});
+await t('the reader passes the real error reason to the app', async () => {
+  const env = { PROJECT_ID: PROJECT, AI: { run: async () => { throw new Error('image too large for model'); } } };
+  const res = await handle(new Request('https://idp.example/v1/extract', { method: 'POST',
+    headers: { authorization: `Bearer ${await signToken(goodClaims())}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ oid: 'ORG1', mimeType: 'image/png', imageBase64: Buffer.from([137, 80, 78, 71]).toString('base64') }) }),
+    env, { fetchFn: fakeFirestore(MEMBERS), getJwks, now: () => NOW });
+  const out = await res.json();
+  assert.equal(res.status, 503);
+  assert.ok(out.detail.includes('image too large for model'), JSON.stringify(out));
 });
 
 await t('image input is an array of integers 0 to 255, one per byte', async () => {
