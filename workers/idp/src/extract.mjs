@@ -1,5 +1,4 @@
 // OCR extraction: the model prompt, the output contract, the checks and the model call.
-
 // Model: Cloudflare Workers AI, Gemma 4 26B A4B (free daily allowance, no card, no licence step).
 // Rule: the reader never invents a value. A missing value stays empty and is listed in "missing",
 // so the person fills it in before saving.

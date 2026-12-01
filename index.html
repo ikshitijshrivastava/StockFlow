@@ -1168,14 +1168,17 @@ window.cancelPO=async id=>{
   }catch(e){err(e)}
 };
 function poFormView(){
-  const ws=whs,pickItems=items.slice().sort((a,b)=>a.code.localeCompare(b.code));
-  return `<div class="card"><h2>New purchase order</h2><div class="g">
-  <div><label>Supplier</label><input id="psup" value="${esc(pu.supplier)}"></div>
+  const ws=whs,pickItems=items.slice().sort((a,b)=>a.code.localeCompare(b.code)),sups=savedSuppliers();
+  return `<div class="card"><h2>New purchase order</h2>
+  ${sups.length?`<div class="g" style="margin-bottom:8px"><div><label>Pick saved supplier</label><select id="psup_pick" onchange="pickSupplier('po',this.value)"><option value="">Choose saved supplier…</option>${sups.map(s=>`<option value="${esc(s.key)}">${esc(s.name+(s.gstin?" ("+s.gstin+")":""))}</option>`).join("")}</select></div></div>`:""}
+  <div class="g">
+  <div><label>Supplier</label><input id="psup" list="psup_list" value="${esc(pu.supplier)}" onchange="autoFillSupplier('po',this.value)"><datalist id="psup_list">${sups.map(s=>`<option value="${esc(s.name)}">`).join("")}</datalist></div>
   <div><label>Supplier GSTIN</label><input id="pgst" value="${esc(pu.gstin)}"></div>
   <div><label>Supplier phone</label><input id="pph" value="${esc(pu.phone)}"></div>
-  <div><label>Deliver to warehouse</label><select id="pwh"><option value="">Choose…</option>${ws.map(w=>`<option value="${esc(w.id)}" ${w.id===pu.wh?"selected":""}>${esc(w.name)}</option>`).join("")}</select></div>
+  <div><label>Deliver to warehouse</label><select id="pwh"><option value="">Choose…</option>${ws.map(w=>`<option value="${esc(w.id)}" ${w.id===pu.wh?"selected":""}>${esc(w.name)}</option>`).join("")}</select>${canEdit()?`<div style="margin-top:4px"><button type="button" class="b s" style="padding:4px 9px;font-size:12px" onclick="toggleQuickWh('po')">+ New warehouse</button></div>`:""}</div>
   <div><label>Order date</label><input id="pdate" type="date" value="${esc(pu.date)}"></div></div>
-  <div style="margin-top:8px"><label>Supplier address</label><input id="paddr" value="${esc(pu.addr)}"></div>
+  ${quickWhTarget==="po"?quickWhBox("po"):""}
+  <div class="row" style="margin-top:8px"><div style="flex:1;min-width:220px"><label>Supplier address</label><input id="paddr" value="${esc(pu.addr)}"></div><div style="align-self:end"><button type="button" class="b s" onclick="saveSupplierQuick('po')">Save supplier</button></div></div>
   <div class="tw" style="margin-top:8px"><table><tr><th>Item</th><th>Qty</th><th>Rate</th><th></th></tr>
   ${pu.lines.map((l,i)=>`<tr><td><select id="pi${i}" onchange="puPick(${i})"><option value="">Choose item…</option>${pickItems.map(it=>`<option value="${esc(it.id)}" ${it.id===l.code?"selected":""}>${esc(it.code+" – "+it.name)}</option>`).join("")}</select></td>
   <td><input id="pq${i}" type="number" min="0" step="any" value="${esc(l.qty)}" style="width:90px"></td>
@@ -1373,14 +1376,164 @@ window.discardDraft=t=>{
 
 /* ================= PURCHASE: orders, and direct entry from an invoice ================= */
 function dpNew(){return {source:"manual",fileName:"",supplier:"",gstin:"",phone:"",addr:"",invoiceNo:"",invoiceDate:"",invoiceTotal:"",wh:"",date:today(),lines:[{code:"",qty:"",rate:"",gst:"",amount:"",hsn:""}],warnings:[]}}
+let quickWhTarget=null,quickItemLine=null;
+const SUPKEY=()=>"sb:suppliers:"+(orgId||"-");
+function loadStoredSuppliers(){try{const a=JSON.parse(localStorage.getItem(SUPKEY())||"[]");return Array.isArray(a)?a:[]}catch(e){return []}}
+function storeSupplierRec(rec){
+  const name=String(rec.name||"").trim();if(!name)return;
+  const key=normKey(name),list=loadStoredSuppliers().filter(x=>normKey(x.name)!==key);
+  list.unshift({name,gstin:String(rec.gstin||"").trim().toUpperCase(),phone:String(rec.phone||"").trim(),addr:String(rec.addr||"").trim(),at:Date.now()});
+  try{localStorage.setItem(SUPKEY(),JSON.stringify(list.slice(0,300)))}catch(e){}
+}
+function savedSuppliers(){
+  const map=new Map();
+  (purchases||[]).slice().sort((a,b)=>(a.at||0)-(b.at||0)).forEach(p=>{
+    const name=String(p.supplier||"").trim(),k=normKey(name);if(!k)return;
+    const prev=map.get(k)||{};
+    map.set(k,{key:k,name,gstin:String(p.gstin||prev.gstin||"").trim(),phone:String(p.phone||prev.phone||"").trim(),addr:String(p.addr||prev.addr||"").trim()});
+  });
+  loadStoredSuppliers().slice().reverse().forEach(s=>{
+    const name=String(s.name||"").trim(),k=normKey(name);if(!k)return;
+    const prev=map.get(k)||{};
+    map.set(k,{key:k,name,gstin:String(s.gstin||prev.gstin||"").trim(),phone:String(s.phone||prev.phone||"").trim(),addr:String(s.addr||prev.addr||"").trim()});
+  });
+  return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+window.pickSupplier=(mode,key)=>{
+  if(!key)return;
+  if(mode==="dp")dpSync();else if(mode==="po")puSync();
+  const s=savedSuppliers().find(x=>x.key===key);if(!s)return;
+  if(mode==="dp"&&dp){dp.supplier=s.name;if(s.gstin)dp.gstin=s.gstin;if(s.phone)dp.phone=s.phone;if(s.addr)dp.addr=s.addr;persistDrafts()}
+  if(mode==="po"&&pu){pu.supplier=s.name;if(s.gstin)pu.gstin=s.gstin;if(s.phone)pu.phone=s.phone;if(s.addr)pu.addr=s.addr;persistDrafts()}
+  draw();
+};
+window.autoFillSupplier=(mode,typed)=>{
+  const k=normKey(typed);if(!k)return;
+  const s=savedSuppliers().find(x=>x.key===k);if(!s)return;
+  if(mode==="dp"&&dp){dpSync();if(!dp.gstin&&s.gstin)dp.gstin=s.gstin;if(!dp.phone&&s.phone)dp.phone=s.phone;if(!dp.addr&&s.addr)dp.addr=s.addr;persistDrafts();draw()}
+  if(mode==="po"&&pu){puSync();if(!pu.gstin&&s.gstin)pu.gstin=s.gstin;if(!pu.phone&&s.phone)pu.phone=s.phone;if(!pu.addr&&s.addr)pu.addr=s.addr;persistDrafts();draw()}
+};
+window.saveSupplierQuick=mode=>{
+  if(mode==="dp"&&dp){
+    dpSync();const name=(dp.supplier||"").trim();if(!name)return say("Enter the supplier name first.",true);
+    storeSupplierRec({name,gstin:dp.gstin,phone:dp.phone,addr:dp.addr});
+    say("Supplier details saved. Next time pick ""+name+"" from the list.");
+  }else if(mode==="po"&&pu){
+    puSync();const name=(pu.supplier||"").trim();if(!name)return say("Enter the supplier name first.",true);
+    storeSupplierRec({name,gstin:pu.gstin,phone:pu.phone,addr:pu.addr});
+    say("Supplier details saved. Next time pick ""+name+"" from the list.");
+  }
+};
+window.toggleQuickWh=mode=>{
+  if(mode==="dp")dpSync();else if(mode==="po")puSync();
+  quickWhTarget=quickWhTarget===mode?null:mode;
+  draw();
+};
+function quickWhBox(mode){
+  return `<div class="card" style="background:var(--bg);margin-top:8px;border:1px solid var(--pri)">
+    <b>New warehouse</b>
+    <div class="g" style="margin-top:6px">
+      <div><label>Warehouse name</label><input id="qwh_n" placeholder="e.g. Main godown"></div>
+      <div><label>Location</label><input id="qwh_l" placeholder="City / area"></div>
+      <div><label>Incharge</label><input id="qwh_i" placeholder="Person name"></div>
+    </div>
+    <div class="row"><button type="button" class="b" onclick="saveQuickWh('${mode}')">Save &amp; select warehouse</button><button type="button" class="b s" onclick="quickWhTarget=null;draw()">Cancel</button></div>
+  </div>`;
+}
+window.saveQuickWh=async mode=>{
+  if(!canEdit())return say("Only an admin or manager can add a warehouse.",true);
+  const name=gv("qwh_n").trim();if(!name)return say("Warehouse name is required.",true);
+  const location=gv("qwh_l").trim(),incharge=gv("qwh_i").trim();
+  try{
+    const ref=await O("warehouses").add({name,location,incharge});
+    await audit("Created","Warehouse",name,"from purchase screen");
+    const rec={id:ref.id,name,location,incharge};
+    allWhs=[...allWhs,rec].sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+    whs=allWhs.filter(x=>x.active!==false);
+    if(mode==="dp"&&dp){dp.wh=ref.id;persistDrafts()}
+    if(mode==="po"&&pu){pu.wh=ref.id;persistDrafts()}
+    quickWhTarget=null;
+    say("Warehouse ""+name+"" added and selected.");
+  }catch(e){err(e)}
+};
+function suggestItemCode(desc){
+  const base=String(desc||"").trim().toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,18);
+  if(base&&!allItems.some(x=>x.id===itemIdOf(base)))return base;
+  for(let n=allItems.length+1;n<allItems.length+500;n++){
+    const c="ITM"+String(n).padStart(3,"0");
+    if(!allItems.some(x=>x.id===c))return c;
+  }
+  return base||"ITM001";
+}
+window.openQuickItem=i=>{
+  dpSync();
+  const l=dp.lines[i]||{};
+  quickItemLine={i,code:suggestItemCode(l.invName),name:String(l.invName||"").trim(),hsn:String(l.hsn||"").trim(),unit:"pcs",gst:l.gst!==""&&l.gst!==undefined?l.gst:"",rate:l.rate!==""&&l.rate!==undefined?l.rate:""};
+  draw();
+};
+window.closeQuickItem=()=>{quickItemLine=null;draw()};
+function quickItemBox(){
+  if(!quickItemLine)return "";
+  const q=quickItemLine;
+  return `<div class="card" style="background:var(--bg);margin-top:8px;border:2px solid var(--pri)">
+    <b>Add new item to master list (Line ${q.i+1})</b>
+    <div class="g" style="margin-top:6px">
+      <div><label>Item code</label><input id="qi_code" value="${esc(q.code)}"></div>
+      <div><label>Item name</label><input id="qi_name" value="${esc(q.name)}"></div>
+      <div><label>HSN code</label><input id="qi_hsn" value="${esc(q.hsn)}" placeholder="e.g. 8541"></div>
+      <div><label>Unit</label><input id="qi_unit" value="${esc(q.unit)}" placeholder="pcs, kg…"></div>
+      <div><label>GST %</label><input id="qi_gst" type="number" step="0.01" value="${esc(q.gst)}"></div>
+      <div><label>Rate excl. GST (₹)</label><input id="qi_rate" type="number" step="0.01" value="${esc(q.rate)}"></div>
+    </div>
+    <div class="row"><button type="button" class="b" onclick="saveQuickItem()">Save &amp; select item</button><button type="button" class="b s" onclick="closeQuickItem()">Cancel</button></div>
+  </div>`;
+}
+window.saveQuickItem=async()=>{
+  if(!canEdit())return say("Only an admin or manager can add a new item.",true);
+  if(!quickItemLine)return;
+  const code=gv("qi_code").trim(),name=gv("qi_name").trim();
+  if(!code)return say("Item code is required.",true);
+  if(!name)return say("Item name is required.",true);
+  const id=itemIdOf(code),hsnRaw=gv("qi_hsn").trim(),unit=gv("qi_unit").trim()||"pcs";
+  const gst=Number(gv("qi_gst"))||0,rate=Number(gv("qi_rate"))||0;
+  const d={code,name1:name,name2:"-",name3:"-",name4:"-",name5:"-",name6:"-",name7:"-",name8:"-",unit,hsn:blankText(hsnRaw),gst,rate,name};
+  try{
+    await D("items/"+id).set(d,{merge:true});
+    await audit("Saved","Item",id,d.name+" · rate "+d.rate+" · GST "+d.gst+"% (from purchase)");
+    const rec={id,...d};
+    allItems=[...allItems.filter(x=>x.id!==id),rec].sort((a,b)=>a.code.localeCompare(b.code));
+    items=allItems.filter(x=>x.active!==false);
+    const idx=quickItemLine.i;
+    if(dp&&dp.lines[idx]){
+      dp.lines[idx].code=id;
+      if(hsnRaw)dp.lines[idx].hsn=hsnRaw;
+      if(dp.lines[idx].rate===""||dp.lines[idx].rate===undefined)dp.lines[idx].rate=rate;
+      if(dp.lines[idx].gst===""||dp.lines[idx].gst===undefined||dp.lines[idx].gst===null)dp.lines[idx].gst=gst;
+      persistDrafts();
+    }
+    quickItemLine=null;
+    say("Item ""+name+"" added and selected on Line "+(idx+1)+".");
+  }catch(e){err(e)}
+};
 function dpSync(){
   if(!dp||!$("#dsup"))return;
   dp.supplier=gv("dsup");dp.gstin=gv("dgst");dp.phone=gv("dph2");dp.addr=gv("dadr");dp.invoiceNo=gv("dino");dp.invoiceDate=gv("dida");dp.invoiceTotal=gv("dtot");dp.wh=gv("dwh");dp.date=gv("ddate")||today();
-  dp.lines=dp.lines.map((l,i)=>({...l,code:gv("dl_c"+i),qty:gv("dl_q"+i),rate:gv("dl_r"+i),gst:gv("dl_g"+i)}));
+  dp.lines=dp.lines.map((l,i)=>({...l,code:gv("dl_c"+i),hsn:gv("dl_h"+i),qty:gv("dl_q"+i),rate:gv("dl_r"+i),gst:gv("dl_g"+i)}));
 }
 window.dpAdd=()=>{dpSync();dp.lines.push({code:"",qty:"",rate:"",gst:"",amount:"",hsn:""});draw()};
 window.dpDel=i=>{dpSync();dp.lines.splice(i,1);if(!dp.lines.length)dp.lines.push({code:"",qty:"",rate:"",gst:"",amount:"",hsn:""});draw()};
-window.dpPick=i=>{dpSync();const l=dp.lines[i],it=itemsById()[l.code];if(it){if(l.rate===""||l.rate===undefined)l.rate=it.rate||"";if(l.gst===""||l.gst===undefined||l.gst===null)l.gst=it.gst??""}draw()};
+window.dpPick=i=>{
+  dpSync();
+  const l=dp.lines[i];
+  if(l.code==="__new__"){l.code="";return openQuickItem(i)}
+  const it=itemsById()[l.code];
+  if(it){
+    if(l.rate===""||l.rate===undefined)l.rate=it.rate||"";
+    if(l.gst===""||l.gst===undefined||l.gst===null)l.gst=it.gst??"";
+    if((!l.hsn||l.hsn==="-")&&it.hsn&&it.hsn!=="-")l.hsn=it.hsn;
+  }
+  draw();
+};
 // Template for purchase invoices typed or uploaded as Excel/CSV. Same reading rules as the parser above.
 window.tplInvoice=()=>{
   csvDownload("purchase_invoice_template.csv",["Supplier:","Sunrise Solar Traders"],[
@@ -1502,8 +1655,12 @@ function applyReaderProposal(out,fileName,isPdf){
   (out.discrepancies||[]).forEach(d=>warnings.push(d.message+" ("+d.path+")"));
   (out.lowConfidence||[]).forEach(p=>warnings.push("Please check: "+p));
   const cur=dp||dpNew(),mlines=(out.matches&&out.matches.lines)||[];
+  const supName=h.partyName||cur.supplier,supGstin=h.gstin||cur.gstin;
+  const supKey=normKey(supName);
+  const past=(purchases||[]).slice().reverse().find(p=>(supGstin&&String(p.gstin||"").toUpperCase()===String(supGstin).toUpperCase())||(supKey&&normKey(p.supplier)===supKey));
   dp={...cur,source:"invoice",fileName,
-    supplier:h.partyName||cur.supplier,gstin:h.gstin||cur.gstin,invoiceNo:h.voucherNo||cur.invoiceNo,invoiceDate:h.date||cur.invoiceDate,
+    supplier:supName,gstin:supGstin,phone:cur.phone||(past&&past.phone)||"",addr:cur.addr||(past&&past.addr)||"",
+    invoiceNo:h.voucherNo||cur.invoiceNo,invoiceDate:h.date||cur.invoiceDate,
     invoiceTotal:t.grandTotalPaise!=null?t.grandTotalPaise/100:cur.invoiceTotal,
     lines:(out.lines||[]).map((l,i)=>{
       const cands=(mlines[i]&&mlines[i].candidates)||[],best=cands[0],good=best&&best.pct>=90;
@@ -1545,13 +1702,15 @@ window.readInvoice=async file=>{
   }catch(e){err(e)}
 };
 function dpView(){
-  const its=items.slice().sort((a,b)=>a.code.localeCompare(b.code)),im=itemsById();
+  const its=items.slice().sort((a,b)=>a.code.localeCompare(b.code)),im=itemsById(),sups=savedSuppliers();
   let sum=0;
   const rows=dp.lines.map((l,i)=>{
     const q=Number(l.qty)||0,rt=Number(l.rate)||0,lv=money(q*rt);sum+=lv;
     const unmatched=!l.code;
-    return `<tr style="${unmatched?"background:#fbeaea":""}"><td style="white-space:normal"><select id="dl_c${i}" onchange="dpPick(${i})"><option value="">${unmatched?"⚠ Choose item…":"Choose item…"}</option>${its.map(x=>`<option value="${esc(x.id)}" ${x.id===l.code?"selected":""}>${esc(x.code+" – "+x.name)}</option>`).join("")}</select>
-      ${l.invName?`<div class="mut">On invoice: ${esc(l.invName)}${l.code&&l.score!==undefined&&l.score<1?` · matched ${Math.round((l.score||0)*100)}%`:""}</div>`:""}</td>
+    return `<tr style="${unmatched?"background:#fbeaea":""}"><td style="white-space:normal"><select id="dl_c${i}" onchange="dpPick(${i})"><option value="">${unmatched?"⚠ Choose item…":"Choose item…"}</option>${canEdit()?`<option value="__new__">+ Add new item…</option>`:""}${its.map(x=>`<option value="${esc(x.id)}" ${x.id===l.code?"selected":""}>${esc(x.code+" – "+x.name)}</option>`).join("")}</select>
+      ${l.invName?`<div class="mut">On invoice: ${esc(l.invName)}${l.code&&l.score!==undefined&&l.score<1?` · matched ${Math.round((l.score||0)*100)}%`:""}</div>`:""}
+      ${canEdit()&&unmatched?`<div style="margin-top:4px"><button type="button" class="b s" style="padding:3px 8px;font-size:12px" onclick="openQuickItem(${i})">+ Add new item</button></div>`:""}</td>
+      <td><input id="dl_h${i}" value="${esc(l.hsn)}" placeholder="HSN" style="width:90px"></td>
       <td><input id="dl_q${i}" type="number" min="0" step="any" value="${esc(l.qty)}" style="width:80px"></td>
       <td><input id="dl_r${i}" type="number" min="0" step="0.01" value="${esc(l.rate)}" style="width:100px"></td>
       <td><input id="dl_g${i}" type="number" min="0" step="0.01" value="${esc(l.gst)}" style="width:70px"><div class="mut" style="font-size:12px">${gstSplitText(l.gst,dp.gstin)}</div></td>
@@ -1564,15 +1723,18 @@ function dpView(){
   <span class="mut">${dp.fileName?"Read from "+esc(dp.fileName):"or type the lines in below"}</span></div>
   ${chk.blocking.length?`<div class="msg e" style="white-space:normal">${chk.blocking.map(esc).join("<br>")}</div>`:""}
   ${warns.length?`<div class="msg e" style="white-space:normal">${warns.map(esc).join("<br>")}</div>`:""}
-  <div class="g"><div><label>Supplier</label><input id="dsup" value="${esc(dp.supplier)}"></div><div><label>Supplier GSTIN</label><input id="dgst" value="${esc(dp.gstin)}"></div>
+  ${sups.length?`<div class="g" style="margin-bottom:8px"><div><label>Pick saved supplier</label><select id="dsup_pick" onchange="pickSupplier('dp',this.value)"><option value="">Choose saved supplier…</option>${sups.map(s=>`<option value="${esc(s.key)}">${esc(s.name+(s.gstin?" ("+s.gstin+")":""))}</option>`).join("")}</select></div></div>`:""}
+  <div class="g"><div><label>Supplier</label><input id="dsup" list="dsup_list" value="${esc(dp.supplier)}" onchange="autoFillSupplier('dp',this.value)"><datalist id="dsup_list">${sups.map(s=>`<option value="${esc(s.name)}">`).join("")}</datalist></div><div><label>Supplier GSTIN</label><input id="dgst" value="${esc(dp.gstin)}"></div>
   <div><label>Supplier phone</label><input id="dph2" value="${esc(dp.phone)}"></div>
-  <div><label>Receive into warehouse</label><select id="dwh"><option value="">Choose…</option>${whs.map(w=>`<option value="${esc(w.id)}" ${w.id===dp.wh?"selected":""}>${esc(w.name)}</option>`).join("")}</select></div></div>
+  <div><label>Receive into warehouse</label><select id="dwh"><option value="">Choose…</option>${whs.map(w=>`<option value="${esc(w.id)}" ${w.id===dp.wh?"selected":""}>${esc(w.name)}</option>`).join("")}</select>${canEdit()?`<div style="margin-top:4px"><button type="button" class="b s" style="padding:4px 9px;font-size:12px" onclick="toggleQuickWh('dp')">+ New warehouse</button></div>`:""}</div></div>
+  ${quickWhTarget==="dp"?quickWhBox("dp"):""}
   <div class="g" style="margin-top:8px"><div><label>Invoice no.</label><input id="dino" value="${esc(dp.invoiceNo)}"></div>
   <div><label>Invoice date</label><input id="dida" type="date" value="${esc(dp.invoiceDate)}"></div>
   <div><label>Invoice total (as printed)</label><input id="dtot" type="number" step="0.01" value="${esc(dp.invoiceTotal)}"></div>
   <div><label>Entry date</label><input id="ddate" type="date" value="${esc(dp.date)}"></div></div>
-  <div style="margin-top:8px"><label>Supplier address</label><input id="dadr" value="${esc(dp.addr)}"></div>
-  <div class="tw" style="margin-top:8px"><table><tr><th>Item</th><th>Qty</th><th>Rate</th><th>GST%</th><th>Value</th><th></th></tr>${rows}</table></div>
+  <div class="row" style="margin-top:8px"><div style="flex:1;min-width:220px"><label>Supplier address</label><input id="dadr" value="${esc(dp.addr)}"></div><div style="align-self:end"><button type="button" class="b s" onclick="saveSupplierQuick('dp')">Save supplier</button></div></div>
+  ${quickItemBox()}
+  <div class="tw" style="margin-top:8px"><table><tr><th>Item</th><th>HSN</th><th>Qty</th><th>Rate</th><th>GST%</th><th>Value</th><th></th></tr>${rows}</table></div>
   <div class="row"><button class="b s" onclick="dpAdd()">+ Add line</button><span class="mut">Total of lines ${fmt(sum)}</span></div>
   <div class="row"><button class="b" onclick="saveDirectPurchase()">Approve and save entry</button><button class="b s" onclick="discardDraft('dp')">Discard</button></div></div>`;
 }
@@ -1582,22 +1744,30 @@ window.saveDirectPurchase=async()=>{
   if(chk.blocking.length)return say(chk.blocking.join(" "),true);
   const dupe=findDuplicateInvoice(dp.supplier,dp.invoiceNo,dp.invoiceDate||dp.date);
   if(dupe)return say(`This invoice is already entered as ${dupe.no} (${dupe.supplier}, invoice ${dupe.invoiceNo}). Nothing was saved.`,true);
-  const lines=dp.lines.map(l=>{const it=im[l.code],q=rnd(Number(l.qty));return {code:l.code,name:it.name,hsn:l.hsn||it.hsn||"",unit:it.unit||"pcs",gst:Number(l.gst)||Number(it.gst)||0,ordered:q,received:q,rate:money(l.rate)}});
+  const lines=dp.lines.map(l=>{const it=im[l.code],q=rnd(Number(l.qty)),hsn=String(l.hsn||"").trim()||(it.hsn&&it.hsn!=="-"?it.hsn:"");return {code:l.code,name:it.name,hsn,unit:it.unit||"pcs",gst:Number(l.gst)||Number(it.gst)||0,ordered:q,received:q,rate:money(l.rate)}});
   const total=money(lines.reduce((a,l)=>a+l.received*l.rate,0));
   const ref=O("purchases").doc(),kref=D("counters/purchase"),at=Date.now(),src=dp.source==="invoice"?"invoice":"direct";
+  const supRec={name:dp.supplier.trim(),gstin:(dp.gstin||"").trim(),addr:(dp.addr||"").trim(),phone:(dp.phone||"").trim()};
   let no;
   try{
     await db.runTransaction(async t=>{
       const k=await t.get(kref),n=((k.exists&&k.data().purchase)||0)+1;no="PUR-"+String(n).padStart(4,"0");
       t.set(kref,{purchase:n},{merge:true});
       t.set(ref,{no,source:src,fileName:dp.fileName||"",date:dp.date||today(),invoiceNo:(dp.invoiceNo||"").trim(),invoiceDate:dp.invoiceDate||"",
-        invoiceTotal:money(dp.invoiceTotal)||null,supplier:dp.supplier.trim(),gstin:(dp.gstin||"").trim(),addr:(dp.addr||"").trim(),phone:(dp.phone||"").trim(),
+        invoiceTotal:money(dp.invoiceTotal)||null,supplier:supRec.name,gstin:supRec.gstin,addr:supRec.addr,phone:supRec.phone,
         wh:dp.wh,whName:wName(dp.wh),lines,value:total,status:"received",exception:null,createdBy:me.name,createdUid:me.uid,at,
         log:[{t:"Entered "+(src==="invoice"?"from invoice "+dp.fileName:"directly")+" and approved",by:me.name,at}]});
       lines.forEach(l=>t.set(O("stock").doc(),stockDoc(dp.wh,l.code,"in",l.received,no,ref.id,null)));
-      t.set(O("audit").doc(),auditRec("Entered","Purchase",no,dp.supplier.trim()+" · "+lines.length+" lines · "+fmt(total)+(dp.invoiceNo?" · invoice "+dp.invoiceNo:"")));
+      t.set(O("audit").doc(),auditRec("Entered","Purchase",no,supRec.name+" · "+lines.length+" lines · "+fmt(total)+(dp.invoiceNo?" · invoice "+dp.invoiceNo:"")));
     });
-    const savedNo=no;dp=null;viewingPO=ref.id;await loadAll();say(`Purchase ${savedNo} saved and stock received.`);
+    storeSupplierRec(supRec);
+    if(canEdit()){
+      for(const l of lines){
+        const it=im[l.code];
+        if(it&&l.hsn&&(!it.hsn||it.hsn==="-"))D("items/"+l.code).update({hsn:l.hsn}).catch(()=>{});
+      }
+    }
+    const savedNo=no;dp=null;quickWhTarget=null;quickItemLine=null;viewingPO=ref.id;await loadAll();say(`Purchase ${savedNo} saved and stock received.`);
   }catch(e){err(e)}
 };
 function purchasesView(){

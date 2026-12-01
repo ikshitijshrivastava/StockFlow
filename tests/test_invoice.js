@@ -95,4 +95,18 @@ t('screens that keep a whole draft object are the ones listed; the rest keep fie
   assert.strictEqual(T.fmKey('items',null),'items|new');
   assert.strictEqual(T.fmKey('items','ITEM7'),'items|ITEM7')});
 
+t('savedSuppliers deduplicates by supplier name and keeps the latest GSTIN, phone and address',()=>{
+  const grabFn=(a,b)=>{const i=js.indexOf(a),j=js.indexOf(b,i);return js.slice(i,j)};
+  const supSrc=grabFn('const SUPKEY=','window.pickSupplier=');
+  const c2={orgId:'O1',purchases:[
+    {supplier:'C G SOLAR',gstin:'22AEOPJ4470R3ZV',phone:'',addr:'Raipur',at:100},
+    {supplier:'c g solar',gstin:'22AEOPJ4470R3ZV',phone:'9876543210',addr:'Bhanpuri, Raipur',at:200}
+  ],normKey:T.normKey,localStorage:{getItem:()=>'[]',setItem(){}}};
+  vm.createContext(c2);
+  vm.runInContext(supSrc+'\nglobalThis.OUT=savedSuppliers();',c2);
+  assert.strictEqual(c2.OUT.length,1);
+  assert.strictEqual(c2.OUT[0].phone,'9876543210');
+  assert.strictEqual(c2.OUT[0].addr,'Bhanpuri, Raipur');
+});
+
 console.log(`\n${pass} invoice reading and draft tests passed`);
