@@ -5,7 +5,7 @@ const helpers=grab('const rnd=n=>','const canCreateCh=');
 const billing=grab('const money=n=>','const billBadge=');
 const pure2=grab('/*PURE2-BEGIN*/','/*PURE2-END*/');
 const ctx={};vm.createContext(ctx);
-vm.runInContext(`me={name:'Asha',uid:'u1'};${helpers}\n${billing}\n${pure2}\nglobalThis.T={parseInvoiceRows,matchItem,checkDirectPurchase,normDate,num,fmKey,STATE_TABS,detectHeader,columnMap};`,ctx);
+vm.runInContext(`me={name:'Asha',uid:'u1'};${helpers}\n${billing}\n${pure2}\nglobalThis.T={parseInvoiceRows,matchItem,checkDirectPurchase,normDate,num,normKey,fmKey,STATE_TABS,detectHeader,columnMap};`,ctx);
 const T=ctx.T;
 let pass=0;const t=(n,f)=>{f();pass++;console.log('ok  '+n)};
 const near=(a,b,m)=>assert.ok(Math.abs(a-b)<0.0001,`${m}: expected ${b}, got ${a}`);
@@ -102,6 +102,7 @@ t('savedSuppliers deduplicates by supplier name and keeps the latest GSTIN, phon
     {supplier:'C G SOLAR',gstin:'22AEOPJ4470R3ZV',phone:'',addr:'Raipur',at:100},
     {supplier:'c g solar',gstin:'22AEOPJ4470R3ZV',phone:'9876543210',addr:'Bhanpuri, Raipur',at:200}
   ],normKey:T.normKey,localStorage:{getItem:()=>'[]',setItem(){}}};
+  assert.strictEqual(typeof T.normKey,'function');
   vm.createContext(c2);
   vm.runInContext(supSrc+'\nglobalThis.OUT=savedSuppliers();',c2);
   assert.strictEqual(c2.OUT.length,1);
