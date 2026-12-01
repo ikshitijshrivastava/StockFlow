@@ -4,7 +4,7 @@ import { rupeesToPaise, isValidGstin } from './validation.mjs';
 
 export const VISION_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const OCR_MAX_BYTES = 3 * 1024 * 1024;
-const VISION_TIMEOUT_MS = 22000;
+const VISION_TIMEOUT_MS = 65000;
 
 export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'delivery_challan', 'payment_voucher', 'receipt_voucher', 'unknown'];
 
@@ -18,18 +18,18 @@ export const EXTRACT_PROMPT = [
   'Each line: rate = price per unit before tax; taxableValue = quantity x rate minus discount. GST is NEVER combined into one rate: cgstRate and sgstRate are the CGST and SGST rates printed for that line, as fractions (9% -> 0.09; 2.5% -> 0.025), with their amounts in cgst and sgst. For an inter-state (IGST) invoice put the rate in igstRate, and 0 in cgstRate and sgstRate.',
   'lineTotal = taxableValue + cgst + sgst + igst. If the document shows only the taxable amount in its Amount column, do not use it as lineTotal; add the tax to it.',
   'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed round-off, "0.00" if none; grandTotal = the final amount payable.',
-  'If this page has no items, return lines as []. If it has no invoice totals, leave totals as "".',
-  'If a value is not visible, use "" or 0. Never guess or make up a value that is not on the page.',
-  'Give every field a confidence from 0 to 1.',
+  'If this page has no items, return lines as []. If it has no invoice totals, omit totals.',
+  'Omit any field that is not visible, empty ("") or 0. Never guess or make up a value that is not on the page.',
+  'Give visible fields a confidence from 0 to 1.',
 ].join('\n');
 
 const OUTPUT_TEMPLATE = {
-  classification: '',
-  header: { voucherNo: '', date: '', dueDate: '', referenceNo: '', partyName: '', gstin: '', placeOfSupply: '', buyerName: '', buyerGstin: '' },
-  lines: [{ description: '', hsnSac: '', qty: 0, uom: '', rate: '', discount: '', taxableValue: '', cgstRate: 0, sgstRate: 0, igstRate: 0, cgst: '', sgst: '', igst: '', lineTotal: '', confidence: 0 }],
-  totals: { subtotal: '', totalTax: '', roundOff: '', grandTotal: '' },
+  classification: 'tax_invoice',
+  header: { voucherNo: '', date: 'YYYY-MM-DD', dueDate: '', referenceNo: '', partyName: '', gstin: '', placeOfSupply: '22-State', buyerName: '', buyerGstin: '' },
+  lines: [{ description: '', hsnSac: '', qty: 1, uom: 'NOS', rate: '0.00', discount: '0.00', taxableValue: '0.00', cgstRate: 0, sgstRate: 0, igstRate: 0, cgst: '0.00', sgst: '0.00', igst: '0.00', lineTotal: '0.00', confidence: 0.9 }],
+  totals: { subtotal: '0.00', totalTax: '0.00', roundOff: '0.00', grandTotal: '0.00' },
   payment: { mode: '', utr: '' },
-  fieldConfidence: {},
+  fieldConfidence: { 'header.voucherNo': 0.9 },
 };
 
 export const EXTRACT_JSON_SCHEMA = {
@@ -340,7 +340,7 @@ export function validateExtraction(raw) {
 function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The AI reader took over 22 seconds. Please try a smaller/clearer photo or 1 page at a time.')), ms);
+    timer = setTimeout(() => reject(new Error('The AI reader took over 65 seconds. Please try a smaller/clearer photo or 1 page at a time.')), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -356,7 +356,7 @@ export async function runVision(ai, bytes, mimeType) {
   const instruction = [
     EXTRACT_PROMPT,
     `Image type: ${mimeType}.`,
-    `Fill in this structure from the page. Use "" for anything not visible. Classification must be one of: ${CLASSES.join(', ')}.`,
+    `Fill in this compact structure from the page (omit empty "" or 0 keys). Classification must be one of: ${CLASSES.join(', ')}.`,
     JSON.stringify(OUTPUT_TEMPLATE),
     'Output ONLY the raw JSON object immediately. No reasoning, no markdown.',
   ].join('\n');
@@ -378,7 +378,7 @@ export async function runVision(ai, bytes, mimeType) {
     }), VISION_TIMEOUT_MS));
   } catch (err) {
     const msg = String((err && err.message) || err);
-    if (/took over 22 seconds/i.test(msg) || !/max_tokens|temperature|reasoning_effort|response_format|unsupported|unknown (field|parameter)|not supported/i.test(msg)) {
+    if (/took over 65 seconds|5016|agree|authentication|quota|neuron|10000/i.test(msg)) {
       throw err;
     }
     return requireText(await withTimeout(ai.run(VISION_MODEL, { messages }), VISION_TIMEOUT_MS));
@@ -430,5 +430,4 @@ export function bytesToBase64(bytes) {
   let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
-                                                               }
-
+  }
