@@ -644,7 +644,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '9');
+  assert.equal(b.version, '10');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {

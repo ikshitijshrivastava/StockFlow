@@ -121,9 +121,9 @@ export function findGstinsInText(text) {
 
 /** Recovers supplier GSTIN (and address if missing) from raw OCR/PDF text when the model missed it. */
 export function enrichWithSourceText(parsed, sourceText) {
-  if (!parsed || typeof parsed !== 'object' || !sourceText) return parsed;
+  if (!parsed || typeof parsed !== 'object' || !parsed.header || typeof parsed.header !== 'object' || !sourceText) return parsed;
   const txt = String(sourceText);
-  const out = { ...parsed, header: { ...(parsed.header || {}) } };
+  const out = { ...parsed, header: { ...parsed.header } };
   const h = out.header;
   const splitIdx = txt.search(/\b(consignee|buyer\s*\(|bill\s*to|ship\s*to|party\s*details)\b/i);
   const topBlock = splitIdx > 0 ? txt.slice(0, splitIdx) : txt.slice(0, 900);
@@ -498,14 +498,14 @@ export async function runVision(ai, bytes, mimeType, pageText) {
     const textMessages = [{ role: 'user', content: `${instruction}\n\nINVOICE TEXT:\n${ocrText}` }];
     try {
       const reply = requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages, temperature: 0, max_tokens: 1800 }), 25000));
-      try { return JSON.stringify(enrichWithSourceText(parseModelJson(reply), ocrText)); } catch { return reply; }
+      try { const p = parseModelJson(reply); return p && p.header && typeof p.header === 'object' ? JSON.stringify(enrichWithSourceText(p, ocrText)) : reply; } catch { return reply; }
     } catch (err) {
       const msg = String((err && err.message) || err);
       if (/took too long/i.test(msg) || !/max_tokens|temperature|unsupported|unknown (field|parameter)|not supported/i.test(msg)) {
         if (!pageText) { /* fall through to direct vision */ } else throw err;
       } else {
         const reply = requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages }), 25000));
-        try { return JSON.stringify(enrichWithSourceText(parseModelJson(reply), ocrText)); } catch { return reply; }
+        try { const p = parseModelJson(reply); return p && p.header && typeof p.header === 'object' ? JSON.stringify(enrichWithSourceText(p, ocrText)) : reply; } catch { return reply; }
       }
     }
   }
