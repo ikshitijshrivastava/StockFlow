@@ -12,15 +12,16 @@ export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'deliver
 
 export const EXTRACT_PROMPT = [
   'Direct JSON output only. Thinking disabled. Do NOT output thoughts, reasoning, or markdown.',
-  'You read one page of an Indian business invoice and return ONLY a compact JSON object matching the structure given.',
-  'Supplier = the company that ISSUED the invoice: its name, address (partyAddress), phone (partyPhone) and 15-character GSTIN/UIN (gstin) are in the header block at the top, above "Consignee" or "Buyer (Bill to)", usually beside "Tax Invoice". Never use "Party Details", "Bill to", "Buyer" or "Consignee" as the supplier.',
-  'Buyer = the "Buyer (Bill to)" block: buyerName and buyerGstin. The "Consignee (Ship to)" block is not the buyer.',
-  'Place of supply: the buyer state code and name, e.g. "22-Chhattisgarh", unless the document prints "Place of Supply" explicitly.',
-  'Dates: YYYY-MM-DD (13-Nov-26 becomes 2026-11-13). Invoice number: as printed, without the label.',
-  'Money: plain numbers as strings with two decimals, no currency symbol, no thousands separators (e.g. "189000.00").',
-  'Each line: rate = price per unit before tax; taxableValue = quantity x rate minus discount. GST is NEVER combined into one rate: cgstRate and sgstRate are the CGST and SGST rates printed for that line, as fractions (9% -> 0.09; 2.5% -> 0.025), with their amounts in cgst and sgst. For an inter-state (IGST) invoice put the rate in igstRate, and 0 in cgstRate and sgstRate.',
+  'You read one page of an Indian business invoice (TallyPrime, Busy, Marg ERP, Zoho Books, Vyapar, myBillBook, Swipe, ClearTax, SAP Business One, or custom GST format) and return ONLY a compact JSON object matching the structure given.',
+  'Supplier = the company that ISSUED the invoice: its name (partyName), address (partyAddress), phone (partyPhone) and 15-character GSTIN/UIN/GST No (gstin) are in the issuer header block (may appear below an e-Invoice QR/IRN block or beside/above "Tax Invoice" / "Bill of Supply"). Never use "Party Details", "Bill to", "Billed to", "Customer Name", "Recipient", "DETAILS OF RECEIVER", "Buyer" or "Consignee" as the supplier.',
+  'Buyer = the "Buyer (Bill to)", "Billed to", "Bill To", "Customer Details", or "DETAILS OF RECEIVER / BILLED TO" block: buyerName and buyerGstin. The "Consignee (Ship to)" block is not the buyer.',
+  'Place of supply: the buyer state code and name, e.g. "22-Chhattisgarh", unless the document prints "Place of Supply" or "POS" explicitly.',
+  'Dates: YYYY-MM-DD (13-Nov-26, 12-10-2026, or Oct 14, 2026 becomes 2026-11-13, 2026-10-12, or 2026-10-14). Invoice number: read from "Invoice No.", "Invoice #", "Bill No:", "Doc No." or "Tax Invoice No.", as printed, without the label.',
+  'Money: plain numbers as strings with two decimals, no currency symbol, no thousands separators (e.g. "189000.00" or "271440.00").',
+  'Each line: rate = billed price per unit BEFORE tax (never use MRP/PTR/PTS; if both "List Price" and tax-inclusive "Price"/"Amount" appear, use "List Price"); qty = billed quantity (for Marg ERP "10+1" free-scheme qty, use 10); discount = rupee discount amount (if only Disc% is printed, put e.g. "10%" or the rupee amount); taxableValue = quantity x rate minus discount. GST is NEVER combined into one rate: cgstRate and sgstRate are the CGST and SGST rates printed for that line or in the bottom HSN/tax summary table, as fractions (9% -> 0.09; 2.5% -> 0.025), with their amounts in cgst and sgst. For an inter-state (IGST) invoice (supplier state code != buyer state code, e.g. 24 to 22) put the full rate in igstRate (e.g. 18% -> 0.18), and 0 in cgstRate and sgstRate. For a Bill of Supply (exempt/composition), use 0 for all GST rates and amounts.',
   'lineTotal = taxableValue + cgst + sgst + igst. If the document shows only the taxable amount in its Amount column, do not use it as lineTotal; add the tax to it.',
-  'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed ROUND OFF / Round Off amount (e.g. "0.40" or "-0.25"), "0.00" if none; grandTotal = the final amount payable.',
+  'NEVER include tax ledger rows (CGST, SGST, IGST, UTGST, OUTPUT CGST, OUTPUT SGST, Cess, TCS, ROUND OFF, Freight, Packing, Shipping, Bill Sundry, Total, Sub Total, Grand Total) or serial-number/batch continuation rows as items in lines. Keep item description concise (product name only; omit lists of serial numbers or batch/expiry dumps).',
+  'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed ROUND OFF / Round Off amount (e.g. "0.40" or "-0.25"), "0.00" if none; grandTotal = the final amount payable (Net Amount / Grand Total / Balance Due).',
   'This picture may be one page of a multi-page invoice. If this page has no items, return lines as []. If it has no invoice totals, leave the totals fields as "".',
   'e-Way Bill pages and delivery notes without prices: return lines as [] and leave the totals empty.',
   'If a value is not visible, use "" or 0. Never guess or make up a value that is not on the page.',
@@ -85,7 +86,9 @@ const STATE_CODES = {
   'arunachal pradesh': '12', 'nagaland': '13', 'manipur': '14', 'mizoram': '15', 'tripura': '16', 'meghalaya': '17',
   'assam': '18', 'west bengal': '19', 'jharkhand': '20', 'odisha': '21', 'chhattisgarh': '22', 'madhya pradesh': '23',
   'gujarat': '24', 'daman and diu': '25', 'dadra and nagar haveli': '26', 'maharashtra': '27', 'karnataka': '29',
-  'goa': '30', 'kerala': '32', 'tamil nadu': '33', 'puducherry': '34', 'telangana': '36', 'andhra pradesh': '37', 'ladakh': '38',
+  'goa': '30', 'kerala': '32', 'tamil nadu': '33', 'puducherry': '34', 'pondicherry': '34', 'telangana': '36', 'andhra pradesh': '37', 'ladakh': '38',
+  'orissa': '21', 'jammu & kashmir': '01', 'cg': '22', 'mh': '27', 'ka': '29', 'gj': '24', 'dl': '07', 'up': '09', 'tn': '33', 'ts': '36', 'tg': '36',
+  'ap': '37', 'wb': '19', 'rj': '08', 'mp': '23', 'hr': '06', 'pb': '03', 'br': '10', 'kl': '32', 'ga': '30', 'od': '21', 'jh': '20', 'uk': '05', 'hp': '02', 'as': '18',
 };
 const MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
 
@@ -119,14 +122,44 @@ export function findGstinsInText(text) {
   return found;
 }
 
-/** Recovers supplier GSTIN (and address if missing) from raw OCR/PDF text when the model missed it. */
+const NON_ITEM_RE = /^(?:[a-z\s]{0,20}\b)?(?:output\s+|input\s+)?(?:cgst|sgst|igst|utgst|cess|tcs|tds|round\s*off|rounding\s*off|sub\s*total|grand\s*total|total|net\s*amount|balance\s*due|freight|packing|packaging|shipping|courier|delivery\s*charges?|loading|unloading|handling|insurance|bill\s*sundry|discount)\b/i;
+
+/** Returns true if an extracted row is actually a tax ledger, total, round-off, or serial-number continuation row. */
+export function isNonItemLine(l) {
+  if (!l || typeof l !== 'object') return true;
+  const desc = String(l.description ?? '').trim();
+  const hsn = String(l.hsnSac ?? '').replace(/\D/g, '');
+  const qty = typeof l.qty === 'string' ? parseFloat(l.qty.replace(/[,\s]/g, '')) : Number(l.qty);
+  const rate = parseFloat(String(l.rate ?? '').replace(/[^0-9.\-]/g, ''));
+  const hasHsn = /^\d{4,8}$/.test(hsn);
+  if (!hasHsn && NON_ITEM_RE.test(desc)) return true;
+  // Serial-number continuation row (no HSN, no positive qty, no positive rate)
+  if (!hasHsn && (!(qty > 0)) && (!(rate > 0)) && desc && /^[A-Z0-9,\s\/-]+$/i.test(desc)) return true;
+  return false;
+}
+
+/** Strips trailing serial-number dumps (e.g. WS08269076053078, WS08269076053080...) from product descriptions. */
+export function cleanItemDescription(desc) {
+  const s = String(desc ?? '').trim();
+  if (!s) return '';
+  const lines = s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const kept = lines.filter((ln, idx) => {
+    if (idx === 0) return true;
+    const tokens = ln.split(/[,\s]+/).filter(Boolean);
+    const serialLike = tokens.filter(t => /^[A-Z]{1,4}\d{6,}$/i.test(t) || /^\d{8,}$/.test(t));
+    return serialLike.length < Math.max(1, tokens.length * 0.6);
+  });
+  return kept.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Recovers supplier GSTIN, phone, address, voucherNo and date from raw OCR/PDF text when the model missed them. */
 export function enrichWithSourceText(parsed, sourceText) {
   if (!parsed || typeof parsed !== 'object' || !parsed.header || typeof parsed.header !== 'object' || !sourceText) return parsed;
   const txt = String(sourceText);
   const out = { ...parsed, header: { ...parsed.header } };
   const h = out.header;
-  const splitIdx = txt.search(/\b(consignee|buyer\s*\(|bill\s*to|ship\s*to|party\s*details)\b/i);
-  const topBlock = splitIdx > 0 ? txt.slice(0, splitIdx) : txt.slice(0, 900);
+  const splitIdx = txt.search(/\b(consignee|buyer\s*\(|buyer\s+details|bill\s*to|billed\s*to|customer\s*(?:name|details)|recipient|sold\s*to|details\s+of\s+receiver|del\.\s*\(details\s+of\s+consignee|ship\s*to|shipped\s*to|party\s*details|party\s*name)\b/i);
+  const topBlock = splitIdx > 0 ? txt.slice(0, splitIdx) : txt.slice(0, 1200);
   const topGstins = findGstinsInText(topBlock);
   const allGstins = findGstinsInText(txt);
   const buyerGstin = repairGstin(h.buyerGstin || '');
@@ -139,18 +172,38 @@ export function enrichWithSourceText(parsed, sourceText) {
   } else {
     h.gstin = repairGstin(h.gstin);
   }
+  if (!String(h.partyPhone || '').trim()) {
+    const pm = topBlock.match(/(?:contact|phone|ph\.?|mob\.?|mobile|tel\.?)\s*[:\-]?\s*(?:\+?91[-\s]?)?([6-9]\d{9})\b/i);
+    if (pm) h.partyPhone = pm[1];
+  }
   if (!String(h.partyAddress || '').trim()) {
     const lines = topBlock.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const addrLines = [];
     for (const ln of lines) {
-      if (/^(tax\s*invoice|gstin|uin|state\s*name|invoice\s*no|dated|e-?way|phone|ph\b|mob|email|www\.)/i.test(ln)) continue;
+      if (/^(tax\s*invoice|e-?invoice|original\s+copy|irn\b|ack\.?\s*(?:no|date)|gstin|gst\s*no|pan\s*no|uin|state\s*(?:name|code)|invoice\s*no|bill\s*no|dated|date\s*:|e-?way|contact|phone|ph\b|mob|e-?mail|www\.|bank\s*details|a\/c\s*no|ifsc|branch|place\s+of\s+supply|reverse\s+charge|gr\/rr)/i.test(ln)) continue;
+      if (/^[0-9a-f\-]{16,}$/i.test(ln) || /^[:\-\s]+$/.test(ln)) continue;
       if (h.partyName && ln.toLowerCase() === String(h.partyName).trim().toLowerCase()) continue;
-      if (ln.length >= 6 && /[a-z]/i.test(ln) && (/,|shop|road|street|market|nagar|bazar|bazaar|floor|plot|sector|lane|colony|dist|raipur|bengaluru|pune|mumbai|delhi|chennai|kolkata|hyderabad|\d{6}/i.test(ln))) {
+      if (ln.length >= 6 && /[a-z]/i.test(ln) && (/,|shop|road|street|market|campus|ring\s*road|chowk|nagar|bazar|bazaar|floor|plot|sector|lane|colony|ward|khara|khasra|estates|mowa|bhanpuri|dist|raipur|bilaspur|surat|gujarat|chhattisgarh|bengaluru|pune|mumbai|delhi|chennai|kolkata|hyderabad|\d{6}/i.test(ln))) {
         addrLines.push(ln);
       }
       if (addrLines.length >= 3) break;
     }
     if (addrLines.length) h.partyAddress = addrLines.join(', ').replace(/,\s*,/g, ', ');
+  }
+  if (!String(h.voucherNo || '').trim()) {
+    const vm = txt.match(/(?:tax\s*invoice\s*no\.?|invoice\s*no\.?|invoice\s*#|inv\.?\s*no\.?|bill\s*no\.?|doc(?:ument)?\s*no\.?|voucher\s*no\.?)\s*[:#|\s]+([A-Z0-9][A-Z0-9/\-]{1,30})/i);
+    if (vm && !/^(dated|date|delivery|reference|buyer|mode|details|number|no)$/i.test(vm[1])) h.voucherNo = vm[1].trim();
+  }
+  if (!String(h.date || '').trim()) {
+    const dm = txt.match(/(?:invoice\s*date|bill\s*date|doc(?:ument)?\s*date|date\s+of\s+issue|dated|date)\s*[:|\s]+([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}[-/. ][A-Za-z]{3,9}[-/. ]\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})/i);
+    if (dm) h.date = normaliseDate(dm[1]);
+  }
+  if (!String(h.placeOfSupply || '').trim()) {
+    const pm = txt.match(/(?:place\s+of\s+supply|\bpos\b)\s*[:|\-\s]+([A-Za-z0-9\s()\-]{2,32})/i);
+    if (pm) {
+      const candidate = normalisePlaceOfSupply(pm[1].split(/\r?\n/)[0].trim());
+      if (/^\d{2}/.test(candidate)) h.placeOfSupply = candidate;
+    }
   }
   return out;
 }
@@ -211,14 +264,21 @@ export function mergeRawPages(pages) {
   };
 }
 
-/** Turns 13-Nov-26, 13/11/2026 or 13-11-2026 into YYYY-MM-DD. Returns the input if unknown. */
+/** Turns 13-Nov-26, Oct 14, 2026, 2026/10/14, or 13-11-2026 into YYYY-MM-DD. Returns the input if unknown. */
 export function normaliseDate(v) {
-  const t = str(v);
+  const t = str(v).replace(/\s*\(?\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\)?$/i, '').trim();
   if (DATE.test(t)) return t;
-  let m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[a-z]*[-/ ](\d{2,4})$/.exec(t);
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /^(\d{1,2})[-/. ]([A-Za-z]{3})[a-z]*[-/. ,]+(\d{2,4})$/.exec(t);
   if (m && MONTHS[m[2].toLowerCase()]) {
     const y = m[3].length === 2 ? `20${m[3]}` : m[3];
     return `${y}-${MONTHS[m[2].toLowerCase()]}-${m[1].padStart(2, '0')}`;
+  }
+  m = /^([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{2,4})$/.exec(t);
+  if (m && MONTHS[m[1].toLowerCase()]) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${MONTHS[m[1].toLowerCase()]}-${m[2].padStart(2, '0')}`;
   }
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(t);
   if (m) {
@@ -228,18 +288,31 @@ export function normaliseDate(v) {
   return t;
 }
 
-/** Turns "Chhattisgarh (22)", "22 Chhattisgarh" or "Chhattisgarh" into "22-Chhattisgarh". */
+/** Turns "Chhattisgarh (22)", "22 Chhattisgarh", "State: 22-CG" or "Chhattisgarh" into "22-Chhattisgarh". */
 export function normalisePlaceOfSupply(v) {
-  const t = str(v);
+  const t = str(v).replace(/^(?:place\s+of\s+supply|pos|state\s*(?:name|code)?)\s*[:\-]\s*/i, '').trim();
   if (!t) return '';
-  const m = /^(\d{2})\s*[-,:]?\s*(.*)$/.exec(t) || /^(.*?)\s*\((\d{2})\)\s*$/.exec(t);
+  let m = /^(\d{2})\s*[-,:]?\s*(.*)$/.exec(t) || /^(.*?)\s*\((\d{2})\)\s*$/.exec(t);
   if (m) {
     const code = /^\d{2}$/.test(m[1]) ? m[1] : m[2];
     const name = /^\d{2}$/.test(m[1]) ? m[2] : m[1];
     return name ? `${code}-${name.trim()}` : code;
   }
+  m = /^(.*?),?\s*code\s*[:\-]?\s*(\d{2})$/i.exec(t);
+  if (m) return `${m[2]}-${m[1].trim()}`;
   const code = STATE_CODES[t.toLowerCase()];
   return code ? `${code}-${t}` : t;
+}
+
+/** Parses billed quantity from numbers or strings like "560 PCS", "10.00 Nos", or Marg ERP "10+1" (billed=10). */
+export function normaliseQty(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const s = String(v ?? '').trim();
+  if (!s) return 0;
+  const plus = /^([\d,]+(?:\.\d+)?)\s*\+\s*[\d.]+/.exec(s);
+  if (plus) return parseFloat(plus[1].replace(/,/g, '')) || 0;
+  const m = /([\d,]+(?:\.\d+)?)/.exec(s);
+  return m ? (parseFloat(m[1].replace(/,/g, '')) || 0) : 0;
 }
 
 /** Money as a plain string: removes Rs, commas and spaces. Empty stays as the fallback. */
@@ -250,10 +323,23 @@ export function normaliseMoney(v, fallback = '') {
   return cleaned === '' ? fallback : cleaned;
 }
 
-/** A GST rate as a fraction: 9 or "9%" becomes 0.09; 0.09 stays 0.09. */
+/** A GST rate as a fraction: 9, "9%", "9% + 9%", or "18% (₹180)" -> 0.09 or 0.18. */
 export function normaliseRate(v) {
   if (v === undefined || v === null || v === '') return 0;
-  let n = typeof v === 'number' ? v : parseFloat(String(v).replace('%', '').trim());
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return 0;
+    const n = v > 1 ? v / 100 : v;
+    return Math.round(n * 10000) / 10000;
+  }
+  const s = String(v).trim();
+  const split = /^(\d+(?:\.\d+)?)\s*%?\s*\+\s*(\d+(?:\.\d+)?)\s*%?/.exec(s);
+  if (split) {
+    const sum = parseFloat(split[1]) + parseFloat(split[2]);
+    const n = sum > 1 ? sum / 100 : sum;
+    return Math.round(n * 10000) / 10000;
+  }
+  const m = /(\d+(?:\.\d+)?)/.exec(s);
+  let n = m ? parseFloat(m[1]) : NaN;
   if (!Number.isFinite(n)) return v;
   if (n > 1) n = n / 100;
   return Math.round(n * 10000) / 10000;
@@ -303,34 +389,93 @@ export function normaliseModelOutput(o) {
   h.placeOfSupply = pos;
   out.header = h;
 
-  const rawLines = Array.isArray(out.lines) ? out.lines : [];
+  const supState = isValidGstin(h.gstin) ? h.gstin.slice(0, 2) : '';
+  const posState = /^\d{2}/.test(h.placeOfSupply) ? h.placeOfSupply.slice(0, 2) : '';
+  const interState = !!(supState && posState && supState !== posState);
+
+  const rawLinesAll = Array.isArray(out.lines) ? out.lines : [];
+  const filteredLines = rawLinesAll.filter(l => !isNonItemLine(l));
+  const rawLines = filteredLines.length ? filteredLines : rawLinesAll;
+  const rawSubtotal = normaliseMoney((out.totals && out.totals.subtotal), '');
+
   out.lines = rawLines.map((l, i) => {
     const x = { ...(l && typeof l === 'object' ? l : {}) };
-    x.description = str(x.description);
+    x.description = cleanItemDescription(str(x.description));
     if (!x.description) flag(`lines[${i}].description`);
     x.hsnSac = str(x.hsnSac).replace(/\D/g, '');
     if (!/^\d{4,8}$/.test(x.hsnSac)) { x.hsnSac = ''; flag(`lines[${i}].hsnSac`); }
-    x.qty = typeof x.qty === 'string' ? parseFloat(x.qty.replace(/[,\s]/g, '')) : Number(x.qty);
+    x.qty = normaliseQty(x.qty);
     if (!Number.isFinite(x.qty)) x.qty = 0;
     x.uom = str(x.uom);
-    if (!x.uom) flag(`lines[${i}].uom`);
+    if (!x.uom) { x.uom = 'NOS'; flag(`lines[${i}].uom`); }
+    const rawDiscStr = str(x.discount);
+    for (const k of ['rate', 'taxableValue', 'lineTotal']) x[k] = normaliseMoney(x[k], '');
+    // Convert percentage discount (e.g. Marg ERP / Zoho "10%") to rupee amount using qty x rate
+    if (/%/.test(rawDiscStr) && x.qty > 0 && x.rate) {
+      const dpct = parseFloat(rawDiscStr.replace(/[^0-9.]/g, ''));
+      const rNum = parseFloat(x.rate);
+      if (Number.isFinite(dpct) && Number.isFinite(rNum) && dpct >= 0 && dpct <= 100) {
+        x.discount = ((x.qty * rNum * dpct) / 100).toFixed(2);
+      } else {
+        x.discount = '0.00';
+      }
+    } else {
+      x.discount = normaliseMoney(x.discount, '0.00');
+    }
+    // Reconcile missing taxableValue or rate when the other is present
+    if (!x.taxableValue && x.qty > 0 && x.rate) {
+      try {
+        const tv = Math.round(x.qty * rupeesToPaise(x.rate)) - rupeesToPaise(x.discount || '0');
+        if (tv >= 0) x.taxableValue = (tv / 100).toFixed(2);
+      } catch { /* checked below */ }
+    } else if (!x.rate && x.qty > 0 && x.taxableValue) {
+      try {
+        const gross = rupeesToPaise(x.taxableValue) + rupeesToPaise(x.discount || '0');
+        x.rate = ((gross / 100) / x.qty).toFixed(2);
+      } catch { /* checked below */ }
+    }
     for (const k of ['rate', 'taxableValue', 'lineTotal']) {
-      x[k] = normaliseMoney(x[k], '');
       if (!x[k]) flag(`lines[${i}].${k}`);
     }
-    for (const k of ['discount', 'cgst', 'sgst', 'igst']) x[k] = normaliseMoney(x[k], '0.00');
-    if (x.taxableValue && !x.lineTotal) {
+    for (const k of ['cgst', 'sgst', 'igst']) x[k] = normaliseMoney(x[k], '0.00');
+    if (x.gstRate !== undefined && x.cgstRate === undefined && x.igstRate === undefined) {
+      const total = normaliseRate(x.gstRate);
+      if (interState || Number(x.igst) > 0) x.igstRate = total;
+      else { x.cgstRate = total / 2; x.sgstRate = total / 2; }
+    }
+    for (const k of ['cgstRate', 'sgstRate', 'igstRate']) x[k] = x[k] === undefined ? 0 : normaliseRate(x[k]);
+    // Compute missing per-line tax amounts when tax rates are present (e.g. Busy or summary-table invoices)
+    const totRate = x.cgstRate + x.sgstRate + x.igstRate;
+    const taxZero = Number(x.cgst) === 0 && Number(x.sgst) === 0 && Number(x.igst) === 0;
+    if (x.taxableValue && totRate > 0 && taxZero) {
+      try {
+        let taxBasePaise = rupeesToPaise(x.taxableValue);
+        // Handle tax-inclusive Busy Accounting invoices where Price/Amount already includes GST
+        if (x.lineTotal && Math.abs(taxBasePaise - rupeesToPaise(x.lineTotal)) <= 1 && rawSubtotal) {
+          const estBase = Math.round(taxBasePaise / (1 + totRate));
+          if (estBase > 0 && estBase <= rupeesToPaise(rawSubtotal) + 5) {
+            taxBasePaise = estBase;
+            x.taxableValue = (taxBasePaise / 100).toFixed(2);
+            if (x.qty > 0) x.rate = ((taxBasePaise / 100) / x.qty).toFixed(2);
+          }
+        }
+        if (x.igstRate > 0) {
+          x.igst = (Math.round(taxBasePaise * x.igstRate) / 100).toFixed(2);
+        } else {
+          x.cgst = (Math.round(taxBasePaise * x.cgstRate) / 100).toFixed(2);
+          x.sgst = (Math.round(taxBasePaise * x.sgstRate) / 100).toFixed(2);
+        }
+        const totalPaise = taxBasePaise + rupeesToPaise(x.cgst) + rupeesToPaise(x.sgst) + rupeesToPaise(x.igst);
+        if (!x.lineTotal || Math.abs(rupeesToPaise(x.lineTotal) - taxBasePaise) <= 1) {
+          x.lineTotal = (totalPaise / 100).toFixed(2);
+        }
+      } catch { /* checked below */ }
+    } else if (x.taxableValue && !x.lineTotal) {
       try {
         const paise = rupeesToPaise(x.taxableValue) + rupeesToPaise(x.cgst) + rupeesToPaise(x.sgst) + rupeesToPaise(x.igst);
         x.lineTotal = (paise / 100).toFixed(2);
       } catch { /* the checks report it */ }
     }
-    if (x.gstRate !== undefined && x.cgstRate === undefined && x.igstRate === undefined) {
-      const total = normaliseRate(x.gstRate);
-      if (Number(x.igst) > 0) x.igstRate = total;
-      else { x.cgstRate = total / 2; x.sgstRate = total / 2; }
-    }
-    for (const k of ['cgstRate', 'sgstRate', 'igstRate']) x[k] = x[k] === undefined ? 0 : normaliseRate(x[k]);
     x.confidence = x.confidence === undefined ? 0.7 : clamp01(x.confidence);
     if (!x.description || !x.hsnSac) x.confidence = 0;
     return x;

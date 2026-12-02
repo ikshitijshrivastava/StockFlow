@@ -644,7 +644,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '10');
+  assert.equal(b.version, '12');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
@@ -842,5 +842,129 @@ await t('supplier GSTIN, address and 0.40 round-off are recovered cleanly on Tal
   assert.equal(v.ok, true, JSON.stringify(v.errors));
   assert.equal(v.value.totals.roundOffPaise, 40);
   assert.equal('payment' in v.fieldConfidence, false);
+});
+await t('inter-state Gujarat Solar Energy invoice (Bill No 814) recovers GST No, Contact phone, IGST 18% and 3 lines cleanly', async () => {
+  const { enrichWithSourceText, validateExtraction } = await import('../src/extract.mjs');
+  const pdfText = 'GUJARAT SOLAR ENERGY\nA/10, SHREE CAMPUS, OUTER RING ROAD, NR.SARDAR CHOWK, KHADSAD, Surat, Gujarat, 395013\nContact: 9099989788\nGST No: 24CFGPT9069D1Z3\nBill No: 814\nDate: 14-Oct-2026\nDETAILS OF RECEIVER / BILLED TO:\nShree Solar Synergy 9039099021\nGSTIN: 22BSTPM3817R1ZY';
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: '', date: '', partyName: 'GUJARAT SOLAR ENERGY', gstin: '', placeOfSupply: '22-Chhattisgarh', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [
+      { description: 'J BOLT 40X40 PIPE SIZE(SS 304)', hsnSac: '73181500', qty: 1000, uom: '', rate: '11.00', taxableValue: '11000.00', gstRate: '18%', lineTotal: '', confidence: 0.95 },
+      { description: 'CABLE TIE UV BLACK (300X4.8 MM)', hsnSac: '3826', qty: 10, uom: '', rate: '100.00', taxableValue: '1000.00', gstRate: '18%', lineTotal: '', confidence: 0.95 },
+      { description: 'ABS Water Drain Clip 30MM', hsnSac: '3926', qty: 100, uom: '', rate: '6.00', taxableValue: '600.00', gstRate: '18%', lineTotal: '', confidence: 0.95 },
+    ],
+    totals: { subtotal: '12600.00', totalTax: '2268.00', roundOff: '0.00', grandTotal: '14868.00' },
+  };
+  const enriched = enrichWithSourceText(raw, pdfText);
+  assert.equal(enriched.header.gstin, '24CFGPT9069D1Z3');
+  assert.equal(enriched.header.partyPhone, '9099989788');
+  assert.equal(enriched.header.voucherNo, '814');
+  assert.equal(enriched.header.date, '2026-10-14');
+  const v = validateExtraction(enriched);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.lines[0].igstRate, 0.18);
+  assert.equal(v.value.lines[0].cgstRate, 0);
+  assert.equal(v.value.lines[0].igstPaise, 198000);
+  assert.equal(v.value.lines[0].lineTotalPaise, 1298000);
+});
+await t('Busy Accounting tax-inclusive invoice (TAX INV 2439) back-calculates pre-tax rate and CGST/SGST cleanly', async () => {
+  const { enrichWithSourceText, validateExtraction } = await import('../src/extract.mjs');
+  const pdfText = 'GSTIN : 22AFTFS5423H1ZS\nTAX INVOICE\nSHREE SATGURU SOLAR\nKhara No. 173/13 Central Bank of India Mana Temri Road Raipur Chhattisgarh, 492015\nBilled to :\nSHREE SOLAR SYNERGY\nGSTIN / UIN : 22BSTPM3817R1ZY';
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: 'SSS/2627-2439', date: '12-10-2026', partyName: 'SHREE SATGURU SOLAR', gstin: '', placeOfSupply: 'Chhattisgarh (22)', buyerName: 'SHREE SOLAR SYNERGY', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [
+      { description: 'Polycab Solar Box ACDB - 3PH 5kw to 10kw', hsnSac: '85369030', qty: 1, uom: 'Nos', rate: '2773.00', taxableValue: '2773.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '0.00', sgst: '0.00', lineTotal: '2773.00', confidence: 0.9 },
+      { description: 'POLYCAP SOLAR DCDB BOX 5KW TO 10KW', hsnSac: '85369030', qty: 1, uom: 'Nos', rate: '2773.00', taxableValue: '2773.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '0.00', sgst: '0.00', lineTotal: '2773.00', confidence: 0.9 },
+    ],
+    totals: { subtotal: '4700.00', totalTax: '846.00', roundOff: '0.00', grandTotal: '5546.00' },
+  };
+  const enriched = enrichWithSourceText(raw, pdfText);
+  assert.equal(enriched.header.gstin, '22AFTFS5423H1ZS');
+  const v = validateExtraction(enriched);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.lines[0].taxableValuePaise, 235000);
+  assert.equal(v.value.lines[0].ratePaise, 235000);
+  assert.equal(v.value.lines[0].cgstPaise, 21150);
+  assert.equal(v.value.lines[0].sgstPaise, 21150);
+  assert.equal(v.value.lines[0].lineTotalPaise, 277300);
+});
+await t('Tally invoice with serial-number rows and tax ledger rows (CEI202609048 & SSPLCG/2627/2043) filters bogus rows cleanly', async () => {
+  const { validateExtraction } = await import('../src/extract.mjs');
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: 'CEI202609048', date: '22-Sep-26', partyName: 'CHHATTISGARH ELECTRICAL INFRASTUCTURE [26-27]', gstin: '22AAKFC4947L2Z6', placeOfSupply: '22-Chhattisgarh', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [
+      { description: 'WA TO DCR-580WP\nWS08269076053078, WS08269076053080\nWS08269076053081, WS08269076053032', hsnSac: '85414011', qty: 18, uom: 'NOS', rate: '15,080.00', taxableValue: '2,71,440.00', cgstRate: 0.025, sgstRate: 0.025, igstRate: 0, cgst: '6,786.00', sgst: '6,786.00', lineTotal: '2,85,012.00', confidence: 0.95 },
+      { description: 'WS08269076053062, WS08269076053016', hsnSac: '', qty: 0, uom: '', rate: '', taxableValue: '', lineTotal: '' },
+      { description: 'OUTPUT CGST @ 2.5%', hsnSac: '', qty: 0, uom: '', rate: '', taxableValue: '', lineTotal: '6,786.00' },
+      { description: 'CHHATTISGARH OUTPUT SGST@2.50%', hsnSac: '', qty: 0, uom: '', rate: '', taxableValue: '', lineTotal: '6,786.00' },
+    ],
+    totals: { subtotal: '2,71,440.00', totalTax: '13,572.00', roundOff: '0.00', grandTotal: '₹2,85,012.00' },
+  };
+  const v = validateExtraction(raw);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.lines.length, 1);
+  assert.equal(v.value.lines[0].description, 'WA TO DCR-580WP');
+  assert.equal(v.value.lines[0].cgstRate, 0.025);
+  assert.equal(v.value.totals.grandTotalPaise, 28501200);
+});
+await t('Zoho Books format: Invoice #, Oct 14, 2026 date, Bill To, Place of Supply recovery', async () => {
+  const { enrichWithSourceText, validateExtraction } = await import('../src/extract.mjs');
+  const pdfText = 'SOLARWAVE TECHNOLOGIES PVT LTD\nPlot 42, MIDC Bhosari, Pune, Maharashtra 411026\nGSTIN: 27AAPFU0939F1ZV\nTAX INVOICE\nInvoice # ZB-2026-091\nInvoice Date : Oct 14, 2026\nPlace of Supply : Maharashtra (27)\nBill To\nShree Solar Synergy\nGSTIN: 22BSTPM3817R1ZY';
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: '', date: '', partyName: 'SOLARWAVE TECHNOLOGIES PVT LTD', gstin: '', placeOfSupply: '', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [{ description: 'DC Cable 4 sqmm Black', hsnSac: '8544', qty: '100 MTR', uom: 'MTR', rate: '45.00', taxableValue: '4500.00', gstRate: '18% (₹810)', lineTotal: '', confidence: 0.94 }],
+    totals: { subtotal: '4500.00', totalTax: '810.00', roundOff: '0.00', grandTotal: '5310.00' },
+  };
+  const enriched = enrichWithSourceText(raw, pdfText);
+  assert.equal(enriched.header.gstin, '27AAPFU0939F1ZV');
+  assert.equal(enriched.header.voucherNo, 'ZB-2026-091');
+  assert.equal(enriched.header.date, '2026-10-14');
+  assert.equal(enriched.header.placeOfSupply, '27-Maharashtra');
+  const v = validateExtraction(enriched);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.lines[0].qtyMilli, 100000);
+  assert.equal(v.value.lines[0].cgstRate, 0.09);
+  assert.equal(v.value.lines[0].sgstRate, 0.09);
+});
+await t('Marg ERP format: 10+1 free-scheme qty, percentage discount conversion, and MRP ignored', async () => {
+  const { validateExtraction } = await import('../src/extract.mjs');
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: 'MG-441', date: '15.10.26', partyName: 'RAIPUR SOLAR DISTRIBUTORS', gstin: '22AEOPJ4470R3ZV', placeOfSupply: '22-Chhattisgarh', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [{ description: 'MC4 Connector Pair', hsnSac: '85369090', qty: '10+1', uom: 'BOX', rate: '200.00', discount: '10%', taxableValue: '', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, lineTotal: '', confidence: 0.92 }],
+    totals: { subtotal: '1800.00', totalTax: '324.00', roundOff: '0.00', grandTotal: '2124.00' },
+  };
+  const v = validateExtraction(raw);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.header.date, '2026-10-15');
+  assert.equal(v.value.lines[0].qtyMilli, 10000);
+  assert.equal(v.value.lines[0].discountPaise, 20000);
+  assert.equal(v.value.lines[0].taxableValuePaise, 180000);
+  assert.equal(v.value.lines[0].lineTotalPaise, 212400);
+});
+await t('Vyapar / myBillBook format: combined 9%+9% GST, Shipping/TCS rows filtered out', async () => {
+  const { validateExtraction } = await import('../src/extract.mjs');
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: 'VY-2026-77', date: '2026/10/18', partyName: 'APEX HARDWARE', gstin: '22AEOPJ4470R3ZV', placeOfSupply: 'CG', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [
+      { description: 'Earthing Rod Copper Bonded', hsnSac: '8538', qty: 4, uom: 'PCS', rate: '500.00', taxableValue: '', gstRate: '9% + 9%', lineTotal: '', confidence: 0.9 },
+      { description: 'Shipping & Packing', hsnSac: '', qty: 0, uom: '', rate: '', taxableValue: '', lineTotal: '150.00' },
+      { description: 'TCS @ 0.1%', hsnSac: '', qty: 0, uom: '', rate: '', taxableValue: '', lineTotal: '2.36' },
+    ],
+    totals: { subtotal: '2000.00', totalTax: '360.00', roundOff: '0.00', grandTotal: '2360.00' },
+  };
+  const v = validateExtraction(raw);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.header.date, '2026-10-18');
+  assert.equal(v.value.header.placeOfSupplyCode, '22');
+  assert.equal(v.value.lines.length, 1);
+  assert.equal(v.value.lines[0].cgstPaise, 18000);
+  assert.equal(v.value.lines[0].sgstPaise, 18000);
+  assert.equal(v.value.lines[0].lineTotalPaise, 236000);
 });
 console.log(`\n${pass} IDP and search checks passed`);
