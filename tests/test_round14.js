@@ -9,26 +9,26 @@ const ctx={};vm.createContext(ctx);
 vm.runInContext(`me={name:'a',uid:'u'};${helpers}\n${pure11}\n${pure12}\n${backup}\nglobalThis.T={parseItemRows,itemDisplay,itemLabelsOrDefault,mergeLabels,ITEM_HEADERS,parseStockRows,parseProductRows,bkStable,bkHashes,bkDiff,bkFile,bkRestore};`,ctx);
 const T=ctx.T;
 let pass=0;const t=(n,f)=>{f();pass++;console.log('ok  '+n)};
-const H8=["code","name1","name2","name3","name4","name5","name6","name7","name8","unit","HSN","GST%","Rate excluding GST"];
+const H8=["code","name1","name2","name3","name4","name5","name6","name7","name8","unit","HSN","GST%","GST effective from"];
 const CAP=["","Brand","Product","Variant","Size","Colour","Material","Pack","Warranty",""];
 
 t('the item format has eight name columns, all accepted',()=>{
   assert.deepEqual(H8.filter(h=>/^name/.test(h)).length,8);
-  const r=T.parseItemRows([H8,CAP,["ITM1","a","b","c","d","e","f","g","h","pcs","8541",12,9500]]);
+  const r=T.parseItemRows([H8,CAP,["ITM1","a","b","c","d","e","f","g","h","pcs","8541",12,"2025-09-22"]]);
   assert.strictEqual(r.ok,true);assert.strictEqual(r.items[0].name8,'h');assert.strictEqual(r.items[0].name5,'e')});
 t('captions for all eight names are read, blank ones kept',()=>{
-  const r=T.parseItemRows([H8,CAP,["ITM1","a","b","c","d","e","f","g","h","pcs","1",5,1]]);
+  const r=T.parseItemRows([H8,CAP,["ITM1","a","b","c","d","e","f","g","h","pcs","1",5,""]]);
   assert.deepEqual(r.labels,[ 'Brand','Product','Variant','Size','Colour','Material','Pack','Warranty']);
   assert.strictEqual(T.itemLabelsOrDefault(r.labels)[7],'Warranty')});
 t('name 2 to 8 are optional: a file with only name1 works and the rest become "-"',()=>{
-  const r=T.parseItemRows([["code","name1","unit","HSN","GST%","Rate excluding GST"],["","Brand","","","","",""],["ITM1","Sunrise","pcs","8541",12,9500]]);
+  const r=T.parseItemRows([["code","name1","unit","HSN","GST%"],["","Brand","","","",""],["ITM1","Sunrise","pcs","8541",12]]);
   assert.strictEqual(r.ok,true);assert.strictEqual(r.items[0].name2,'-');assert.strictEqual(r.items[0].name8,'-');assert.strictEqual(r.items[0].name,'Sunrise')});
 t('the display name joins all filled parts and leaves out "-"',()=>{
   assert.strictEqual(T.itemDisplay({name1:'Sunrise',name2:'Panel',name3:'-',name8:'25yr'}),'Sunrise Panel 25yr');
   assert.strictEqual(T.itemDisplay({name1:'-',name2:'-',code:'ITM9'}),'ITM9')});
 t('a missing required header is named, and no items are read',()=>{
-  const r=T.parseItemRows([["code","name1","unit","HSN","GST%"],CAP,["ITM1","a","pcs","1",5]]);
-  assert.strictEqual(r.ok,false);assert.match(r.errors[0],/Rate excluding GST/)});
+  const r=T.parseItemRows([["code","name1","unit","HSN"],CAP,["ITM1","a","pcs","1"]]);
+  assert.strictEqual(r.ok,false);assert.match(r.errors[0],/GST%/)});
 
 const WHS=[{id:'w1',name:'Main godown'},{id:'w2',name:'Solar shed'}];
 const ITEMS=[{id:'ITM001',code:'ITM001',name:'Sunrise panel'},{id:'ITM002',code:'ITM002',name:'Inverter 5kW'}];

@@ -193,6 +193,26 @@ service cloud.firestore {
       allow write: if staff(oid, ['admin', 'manager']);
     }
 
+    // Compliance master (GST rate applicability dates by HSN). Admins and managers can change them.
+    match /orgs/{oid}/settings/compliance {
+      allow read: if readable(oid);
+      allow write: if staff(oid, ['admin', 'manager']);
+    }
+
+    // Party master (customers & suppliers). Never hard-deleted (hidden with active:false).
+    match /orgs/{oid}/parties/{id} {
+      allow read: if readable(oid);
+      allow create, update: if staff(oid, ['admin', 'manager', 'keeper', 'billdesk']);
+      allow delete: if false;
+    }
+
+    // Credit and Debit notes linked to GST bills. Never deleted.
+    match /orgs/{oid}/notes/{id} {
+      allow read: if readable(oid) && modOn(oid, 'billing');
+      allow create, update: if staff(oid, ['admin', 'manager', 'billdesk']) && modOn(oid, 'billing');
+      allow delete: if false;
+    }
+
     // Company details: any active member reads, admin writes
     match /orgs/{oid}/settings/{id} {
       allow read: if readable(oid);
@@ -237,7 +257,7 @@ service cloud.firestore {
     // Audit log: append-only. Any active member can add an entry, but only as themselves.
     // Admins read it. The app never updates or deletes entries.
     match /orgs/{oid}/audit/{id} {
-      allow read: if staffRead(oid, ['admin']);
+      allow read: if staffRead(oid, ['admin', 'ca']);
       allow create: if live(oid)
         && request.resource.data.uid == uid()
         && request.resource.data.keys().hasOnly(['action', 'entity', 'ref', 'detail', 'by', 'uid', 'at']);

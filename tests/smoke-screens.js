@@ -25,8 +25,8 @@ bills=[{id:'b1',no:'INV-0001',party:'Acme',date:'2026-11-03',total:1180,taxable:
 purchases=[{id:'p1',no:'PUR-0001',supplier:'Gopal',date:'2026-11-01',status:'received',whName:'Main godown',lines:[{code:'ITM001',name:'Sunrise panel',ordered:5,received:5,rate:100,gst:18}],payments:[],log:[]}];
 offers=[];itemLabels=null;backupStatus={lastAt:Date.now()-86400000*10,lastOk:false,lastError:'test'};
 `);
-const screens=[['admin','admin',false],['keeper','keeper',false],['platform owner','admin',true]];
-const tabsToTry=['items','whs','stock','products','challans','bills','offers','purchases','reports','setup','backup','users','audit','company','access'];
+const screens=[['admin','admin',false],['keeper','keeper',false],['ca','ca',false],['platform owner','admin',true]];
+const tabsToTry=['items','compliance','parties','whs','stock','products','challans','bills','offers','purchases','reports','setup','backup','users','audit','company','access'];
 let errors=0;
 for(const [label,role,sup] of screens){
   run(`me={name:'Tester',uid:'u1',role:'${role}',super:${sup}};`);
