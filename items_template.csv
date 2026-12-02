@@ -1,4 +1,4 @@
-code,name1,name2,name3,name4,unit,HSN,GST%,Rate excluding GST
+code,name1,name2,name3,name4,unit,HSN,GST%,GST effective from
 ,Brand,Product,Variant,Size,,,,
-ITM001,Sunrise,Solar panel,540W,-,pcs,8541,12,9500
-ITM002,-,Inverter,5kW,-,pcs,8504,12,42000
+ITM001,Sunrise,Solar panel,540W,-,pcs,8541,5,2025-09-22
+ITM002,-,Inverter,5kW,-,pcs,8504,5,2025-09-22

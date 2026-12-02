@@ -58,6 +58,9 @@ t('Item Master has no rate input, CA role exists, and Firestore rules cover comp
   assert.ok(js.includes('ca:"CA (read-only)"'));
   assert.ok(js.includes('window.shareBillWhatsApp='));
   assert.ok(js.includes('window.setMaxOcr='));
+  assert.ok(js.includes('"parties"'));
+  assert.ok(js.includes('maxDevices,maxOcrPages,multiSession'));
+  assert.ok(!fs.readFileSync('items_template.csv','utf8').includes('Rate excluding GST'));
   assert.ok(rules.includes('match /orgs/{oid}/settings/compliance'));
   assert.ok(rules.includes('match /orgs/{oid}/parties/{id}'));
   assert.ok(rules.includes('match /orgs/{oid}/notes/{id}'));

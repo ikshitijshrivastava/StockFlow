@@ -2404,7 +2404,7 @@ const PALETTES={
 /*PURE9-END*/
 
 /* ---------- EXCEPTION: inline tick box (no popup). The action goes ahead only if the box is ticked and a reason is given. ---------- */
-const EX_TABS=["stock","items","whs","products","challans","bills","purchases","offers"];
+const EX_TABS=["stock","items","whs","products","challans","bills","purchases","offers","parties"];
 function exBox(){
   return `<div class="exbox card" style="border:2px dashed var(--pay)">
     <b>Exception (self-approval)</b> <span class="mut" style="white-space:normal">Tick and give a reason only if this is a duplicate entry or goes beyond stock, the pending quantity or the rules. It is recorded on the document, in the audit log and in Reports.</span>
@@ -3676,7 +3676,8 @@ function orgsView(){
   <div><label>Admin email</label><input id="oae" type="email"></div>
   <div><label>User limit (0 = unlimited)</label><input id="omu" type="number" min="0" value="0"></div>
   <div><label>Session limit per device (0 = unlimited)</label><input id="oms_lim" type="number" min="0" value="0"></div>
-  <div><label>Active devices per user (0 = unlimited)</label><input id="omd" type="number" min="0" value="0"></div></div>
+  <div><label>Active devices per user (0 = unlimited)</label><input id="omd" type="number" min="0" value="0"></div>
+  <div><label>Monthly OCR pages (0 = unlimited)</label><input id="omo" type="number" min="0" value="0"></div></div>
   <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="oms"> Allow multiple sessions on one device</label></div>
   <h3>Modules purchased</h3><div class="mods">${mk.map(([k,m])=>`<label class="chk"><input type="checkbox" id="nm_${k}" ${m.dflt?"checked":""}> ${m.label}${m.soon?" <span class='mut'>(soon)</span>":""}</label>`).join("")}</div>
   <p class="mut">Modules that need others switch those on automatically (e.g. Sales needs Inventory and Warehouse).</p>
@@ -3739,6 +3740,7 @@ window.createOrg=async()=>{
   const maxUsers=Math.max(0,Math.floor(Number(gv("omu"))||0));
   const maxSessions=Math.max(0,Math.floor(Number(gv("oms_lim"))||0));
   const maxDevices=Math.max(0,Math.floor(Number(gv("omd"))||0));
+  const maxOcrPages=Math.max(0,Math.floor(Number(gv("omo"))||0));
   const multiSession=!!($("#oms")&&$("#oms").checked);
   const slug=slugify(gv("osl")||gv("oweb")||name);
   if(slug&&!SLUG_RE.test(slug))return say("A web address needs 3 to 40 lowercase letters, digits or hyphens.",true);
@@ -3747,7 +3749,7 @@ window.createOrg=async()=>{
     sec=firebase.initializeApp(CFG,"sec"+Date.now());
     const c=await sec.auth().createUserWithEmailAndPassword(ae,ap);await sec.auth().sendPasswordResetEmail(ae);await sec.auth().signOut();
     const ref=db.collection("orgs").doc(),b=db.batch();
-    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,multiSession,validUntil:0,createdAt:Date.now()});
+    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,maxOcrPages,multiSession,validUntil:0,createdAt:Date.now()});
     b.set(db.doc("orgs/"+ref.id+"/users/"+c.user.uid),{name:an,email:ae,role:"admin"});
     b.set(db.doc("userOrg/"+c.user.uid),{orgId:ref.id});
     await b.commit();await auditTo(ref.id,"Created","Organisation",name,"admin "+ae+" · modules: "+Object.keys(modules).filter(k=>modules[k]).join(", "));await loadOrgs();say(`${name} created. An invitation email was sent to ${ae}.`);
