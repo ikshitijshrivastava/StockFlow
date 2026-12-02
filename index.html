@@ -1802,10 +1802,8 @@ async function pdfPagesToJpegs(file,maxPages){
       (tc.items||[]).forEach(it=>{
         const s=String(it.str||"").trim();if(!s)return;
         const y=it.transform?Math.round(it.transform[5]):lastY;
-        if(lastY!==null&&Math.abs(y-lastY)>3)txt+="
-";
-        else if(txt&&!txt.endsWith("
-"))txt+=" ";
+        if(lastY!==null&&Math.abs(y-lastY)>3)txt+="\n";
+        else if(txt&&!txt.endsWith("\n"))txt+=" ";
         txt+=s;lastY=y;
       });
     }catch(e){}
