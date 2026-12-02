@@ -152,7 +152,49 @@ export function cleanItemDescription(desc) {
   return kept.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-/** Recovers supplier GSTIN, phone, address, voucherNo and date from raw OCR/PDF text when the model missed them. */
+/** Returns true when a page's text is a standalone Indian GST e-Way Bill (not a Tax Invoice page). */
+export function isEwayBillText(text) {
+  const t = String(text || '');
+  if (t.length < 40) return false;
+  const hasEwbHeader = /\be-?way\s*bill\b/i.test(t);
+  const ewbSignals = [
+    /1\.\s*e-?way\s*bill\s*details/i,
+    /2\.\s*address\s*details/i,
+    /3\.\s*goods\s*details/i,
+    /4\.\s*transportation\s*details/i,
+    /5\.\s*vehicle\s*details/i,
+    /\bvalid\s+upto\b/i,
+    /\bcewb\s*no\b/i,
+    /\bgenerated\s+by\b/i,
+    /\bapprox\s+distance\b/i,
+  ].filter(re => re.test(t)).length;
+  const hasTaxInvoiceBody = /\bamount\s+chargeable\s*\(in\s*words\)/i.test(t) || /\bdescription\s+of\s+goods\b/i.test(t);
+  return hasEwbHeader && ewbSignals >= 2 && !hasTaxInvoiceBody;
+}
+
+/** Extracts HSN -> { cgstRate, sgstRate, igstRate } from bottom HSN/SAC tax summary tables in OCR/PDF text. */
+export function extractHsnTaxRates(text) {
+  const map = {};
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length; i++) {
+    const chunk = [lines[i], lines[i + 1] || '', lines[i + 2] || ''].join(' ');
+    const hm = /^(\d{4,8})\b/.exec(lines[i]);
+    if (!hm) continue;
+    const hsn = hm[1];
+    // Look for two equal % rates (CGST + SGST) like "2.50% ... 2.50%" or "9% ... 9%"
+    const pcts = [...chunk.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map(m => parseFloat(m[1])).filter(n => n > 0 && n <= 28);
+    if (pcts.length >= 2 && Math.abs(pcts[0] - pcts[1]) < 0.01) {
+      const r = Math.round((pcts[0] / 100) * 10000) / 10000;
+      map[hsn] = { cgstRate: r, sgstRate: r, igstRate: 0 };
+    } else if (pcts.length === 1 && pcts[0] > 0) {
+      const r = Math.round((pcts[0] / 100) * 10000) / 10000;
+      map[hsn] = { cgstRate: 0, sgstRate: 0, igstRate: r };
+    }
+  }
+  return map;
+}
+
+/** Recovers supplier GSTIN, phone, address, voucherNo, date, POS and HSN tax rates from raw OCR/PDF text. */
 export function enrichWithSourceText(parsed, sourceText) {
   if (!parsed || typeof parsed !== 'object' || !parsed.header || typeof parsed.header !== 'object' || !sourceText) return parsed;
   const txt = String(sourceText);
@@ -173,8 +215,8 @@ export function enrichWithSourceText(parsed, sourceText) {
     h.gstin = repairGstin(h.gstin);
   }
   if (!String(h.partyPhone || '').trim()) {
-    const pm = topBlock.match(/(?:contact|phone|ph\.?|mob\.?|mobile|tel\.?)\s*[:\-]?\s*(?:\+?91[-\s]?)?([6-9]\d{9})\b/i);
-    if (pm) h.partyPhone = pm[1];
+    const pm = topBlock.match(/(?:contact|phone|ph\.?|mob\.?|mobile|tel\.?)\s*[:\-]?\s*(?:\+?91[-\s]?)?([6-9]\d{9}|0\d{2,4}[-\s]?\d{6,8})\b/i);
+    if (pm) h.partyPhone = pm[1].trim();
   }
   if (!String(h.partyAddress || '').trim()) {
     const lines = topBlock.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -205,6 +247,25 @@ export function enrichWithSourceText(parsed, sourceText) {
       if (/^\d{2}/.test(candidate)) h.placeOfSupply = candidate;
     }
   }
+  // Attach HSN summary tax rates to any line whose tax rates were missed (common in 2-page Tally e-Invoices)
+  if (Array.isArray(out.lines) && out.lines.length) {
+    const hsnRates = extractHsnTaxRates(txt);
+    const supState = isValidGstin(h.gstin || '') ? h.gstin.slice(0, 2) : '';
+    const buyState = isValidGstin(buyerGstin) ? buyerGstin.slice(0, 2) : '';
+    const inter = !!(supState && buyState && supState !== buyState);
+    out.lines = out.lines.map(l => {
+      if (!l || typeof l !== 'object') return l;
+      const hasRate = (Number(l.cgstRate) || 0) > 0 || (Number(l.sgstRate) || 0) > 0 || (Number(l.igstRate) || 0) > 0 || (l.gstRate !== undefined && l.gstRate !== '' && Number(l.gstRate) !== 0);
+      if (hasRate) return l;
+      const hsn = String(l.hsnSac || '').replace(/\D/g, '');
+      const hit = hsn && hsnRates[hsn];
+      if (!hit) return l;
+      if (inter && hit.igstRate === 0 && hit.cgstRate > 0) {
+        return { ...l, cgstRate: 0, sgstRate: 0, igstRate: Math.round((hit.cgstRate + hit.sgstRate) * 10000) / 10000 };
+      }
+      return { ...l, cgstRate: hit.cgstRate, sgstRate: hit.sgstRate, igstRate: hit.igstRate };
+    });
+  }
   return out;
 }
 const str = v => (typeof v === 'string' ? v.trim() : (typeof v === 'number' ? String(v) : ''));
@@ -230,11 +291,34 @@ export function mergeRawPages(pages) {
     if (v !== undefined) header[k] = v;
   }
   const lines = [];
-  const seen = new Set();
+  const seenExact = new Set();
+  const seenByHsnQty = new Map();
   for (const p of list) {
     for (const l of (Array.isArray(p.lines) ? p.lines : [])) {
+      if (!l || typeof l !== 'object') continue;
       const key = JSON.stringify(l);
-      if (!seen.has(key)) { seen.add(key); lines.push(l); }
+      if (seenExact.has(key)) continue;
+      seenExact.add(key);
+      const hsn = String(l.hsnSac || '').replace(/\D/g, '');
+      const qty = normaliseQty(l.qty);
+      const hqKey = hsn && qty > 0 ? `${hsn}|${qty}` : '';
+      if (hqKey && seenByHsnQty.has(hqKey)) {
+        const idx = seenByHsnQty.get(hqKey);
+        const prev = lines[idx];
+        // Prefer the line that has a unit rate (Tax Invoice page over e-Way Bill page)
+        const prevHasRate = parseFloat(normaliseMoney(prev.rate, '0')) > 0;
+        const curHasRate = parseFloat(normaliseMoney(l.rate, '0')) > 0;
+        if (!prevHasRate && curHasRate) lines[idx] = { ...prev, ...l };
+        else if (prevHasRate && !curHasRate) {
+          // Carry over tax rates from the second occurrence if the first lacked them
+          if (!Number(prev.cgstRate) && !Number(prev.sgstRate) && !Number(prev.igstRate)) {
+            lines[idx] = { ...prev, cgstRate: l.cgstRate ?? prev.cgstRate, sgstRate: l.sgstRate ?? prev.sgstRate, igstRate: l.igstRate ?? prev.igstRate };
+          }
+        }
+        continue;
+      }
+      if (hqKey) seenByHsnQty.set(hqKey, lines.length);
+      lines.push(l);
     }
   }
   const totals = {};
@@ -315,11 +399,23 @@ export function normaliseQty(v) {
   return m ? (parseFloat(m[1].replace(/,/g, '')) || 0) : 0;
 }
 
-/** Money as a plain string: removes Rs, commas and spaces. Empty stays as the fallback. */
+/** Money as a plain string: removes Rs, commas, spaces, (-) signs, and OCR thousands-dots like 3.250.00. */
 export function normaliseMoney(v, fallback = '') {
   if (v === undefined || v === null || v === '') return fallback;
   if (typeof v === 'number') return Number.isFinite(v) ? v.toFixed(2) : fallback;
-  const cleaned = String(v).replace(/₹|rs\.?|inr/gi, '').replace(/[,\s]/g, '');
+  let cleaned = String(v)
+    .replace(/₹|rs\.?|inr/gi, '')
+    .replace(/\b(?:dr|cr)\.?$/i, '')
+    .replace(/\/-$/g, '')
+    .replace(/[,\s]/g, '');
+  // Convert Tally negative notation: "(-)0.02", "(-0.02)", "(0.02)" -> "-0.02"
+  cleaned = cleaned.replace(/^\(-\)/, '-').replace(/^\(([^()]+)\)$/, '-$1').replace(/^--/, '-');
+  // Fix OCR-misread thousands separator dots when multiple dots appear (e.g. "3.250.00" -> "3250.00")
+  if ((cleaned.match(/\./g) || []).length > 1) {
+    const parts = cleaned.split('.');
+    const last = parts.pop();
+    cleaned = parts.join('') + '.' + last;
+  }
   return cleaned === '' ? fallback : cleaned;
 }
 
@@ -613,6 +709,37 @@ function requireText(out) {
  *    directly in the messages format with the image as a data URI, retrying without optional
  *    parameters only if the model reports they are unsupported.
  */
+/**
+ * Extracts a full multi-page digital PDF in ONE fast LLM call from its combined text layer,
+ * so Page 1 items and Page 2 HSN/tax summary + totals are read together in ~3-5 seconds.
+ */
+export async function runTextExtraction(ai, combinedText) {
+  if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
+  const ocrText = String(combinedText || '').trim();
+  if (ocrText.length < 20) throw new Error('no text to extract');
+  const instruction = [
+    EXTRACT_PROMPT,
+    `Fill in this structure from the invoice pages below. Combine items from Page 1 with GST rates, HSN summary, round-off and totals from Page 2. Use "" for anything not visible. Classification must be one of: ${CLASSES.join(', ')}.`,
+    JSON.stringify(OUTPUT_TEMPLATE),
+    'Output ONLY the raw JSON object. No reasoning, no markdown.',
+  ].join('\n');
+  const textMessages = [{ role: 'user', content: `${instruction}\n\nINVOICE TEXT:\n${ocrText}` }];
+  let reply;
+  try {
+    reply = requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages, temperature: 0, max_tokens: 2200 }), 35000));
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    if (/took too long/i.test(msg) || !/max_tokens|temperature|unsupported|unknown (field|parameter)|not supported/i.test(msg)) throw err;
+    reply = requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages }), 35000));
+  }
+  try {
+    const p = parseModelJson(reply);
+    return p && p.header && typeof p.header === 'object' ? JSON.stringify(enrichWithSourceText(p, ocrText)) : reply;
+  } catch {
+    return reply;
+  }
+}
+
 export async function runVision(ai, bytes, mimeType, pageText) {
   if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
   const instruction = [

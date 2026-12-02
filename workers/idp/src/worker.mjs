@@ -3,7 +3,7 @@
 // Security: every request needs a valid Firebase ID token (no cookies), then membership and role.
 // Browsers may call the reader from any address, because a page without the user's token can do nothing.
 import { verifyFirebaseIdToken, fetchGoogleJwks, membershipFor } from './auth.mjs';
-import { validateExtraction, runVision, parseModelJson, OCR_MAX_BYTES, base64ToBytes, mergeRawPages, VISION_MODEL, replyText } from './extract.mjs';
+import { validateExtraction, runVision, runTextExtraction, isEwayBillText, parseModelJson, OCR_MAX_BYTES, base64ToBytes, mergeRawPages, VISION_MODEL, replyText } from './extract.mjs';
 import { checkLines, checkTotals, lowConfidencePaths, sha256Hex } from './validation.mjs';
 import { matchParty, rankSkus } from './fuzzy.mjs';
 
@@ -43,7 +43,7 @@ export async function handle(request, env, deps) {
   const cors = corsHeaders();
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/v1/health') {
-    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '12', originAllowed: true }), {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '13', originAllowed: true }), {
       status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
@@ -115,28 +115,56 @@ async function route(request, env, deps) {
     pageBytes.push(b);
   }
 
-  // Read pages in parallel so multi-page PDFs finish in the time of a single page.
-  const pageResults = await Promise.all(pageBytes.map(async (bytes, i) => {
-    let raw;
+  // Filter out standalone e-Way Bill pages when Tax Invoice pages are present, and combine
+  // multi-page digital PDF text into ONE fast LLM call so Page 1 items & Page 2 HSN/totals stay unified.
+  let rawPages = [];
+  const cleanTexts = pageBytes.map((_, i) => (typeof pageTexts[i] === 'string' ? pageTexts[i].trim() : ''));
+  const nonEwbIdx = cleanTexts
+    .map((t, i) => ({ t, i }))
+    .filter(x => !isEwayBillText(x.t));
+  const activeIdx = nonEwbIdx.length ? nonEwbIdx.map(x => x.i) : pageBytes.map((_, i) => i);
+  const allActiveDigital = activeIdx.length > 0 && activeIdx.every(i => cleanTexts[i].length >= 60);
+
+  if (allActiveDigital && activeIdx.length > 1) {
+    const combinedText = activeIdx.map((idx, n) => `--- PAGE ${n + 1} ---\n${cleanTexts[idx]}`).join('\n\n');
     try {
-      raw = await runVision(env.AI, bytes, mimeType, typeof pageTexts[i] === 'string' ? pageTexts[i] : undefined);
+      const raw = await runTextExtraction(env.AI, combinedText);
+      rawPages = [parseModelJson(raw)];
     } catch (err) {
       const detail = String((err && err.message) || err).slice(0, 300);
       const hint = /5016|agree/i.test(detail)
         ? 'The model licence has not been accepted yet. The account holder accepts it once in Cloudflare Workers AI Playground.'
         : undefined;
-      return { errorResponse: json({ status: 'failed', error: 'The reading service could not read this page', detail, hint }, 503) };
+      return json({ status: 'failed', error: 'The reading service could not read this page', detail, hint }, 503);
     }
-    try {
-      return { parsed: parseModelJson(raw) };
-    } catch {
-      return { errorResponse: json({ status: 'failed', error: `OCR output could not be read (page ${i + 1})` }, 422) };
-    }
-  }));
+  } else {
+    // Read active pages in parallel so multi-page scanned PDFs finish in the time of a single page.
+    const pageResults = await Promise.all(activeIdx.map(async (origIdx) => {
+      let raw;
+      try {
+        raw = await runVision(env.AI, pageBytes[origIdx], mimeType, cleanTexts[origIdx] || undefined);
+      } catch (err) {
+        const detail = String((err && err.message) || err).slice(0, 300);
+        const hint = /5016|agree/i.test(detail)
+          ? 'The model licence has not been accepted yet. The account holder accepts it once in Cloudflare Workers AI Playground.'
+          : undefined;
+        return { errorResponse: json({ status: 'failed', error: 'The reading service could not read this page', detail, hint }, 503) };
+      }
+      try {
+        return { parsed: parseModelJson(raw) };
+      } catch {
+        return { errorResponse: json({ status: 'failed', error: `OCR output could not be read (page ${origIdx + 1})` }, 422) };
+      }
+    }));
 
-  const failed = pageResults.find(r => r.errorResponse);
-  if (failed) return failed.errorResponse;
-  const rawPages = pageResults.map(r => r.parsed);
+    const goodPages = pageResults.filter(r => r.parsed).map(r => r.parsed);
+    const failed = pageResults.find(r => r.errorResponse);
+    // If all pages failed or none extracted items, return the real error; otherwise keep valid pages
+    if (failed && !goodPages.some(p => Array.isArray(p.lines) && p.lines.length > 0)) {
+      return failed.errorResponse;
+    }
+    rawPages = goodPages;
+  }
 
   // Combine the pages, then run the full checks on the whole invoice.
   const merged = mergeRawPages(rawPages);
