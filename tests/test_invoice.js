@@ -110,4 +110,11 @@ t('savedSuppliers deduplicates by supplier name and keeps the latest GSTIN, phon
   assert.strictEqual(c2.OUT[0].addr,'Bhanpuri, Raipur');
 });
 
+t('GST-inclusive invoice line amount matches qty x rate x (1 + gst%) without false mismatch',()=>{
+  const dp={supplier:'C G SOLAR 26X27',wh:'W',invoiceTotal:7930,lines:[{code:'OIL1',qty:560,rate:12,gst:18,amount:7929.60}]};
+  const c=T.checkDirectPurchase(dp,IMAP);
+  assert.deepEqual(c.blocking,[]);
+  assert.deepEqual(c.soft,[]);
+});
+
 console.log(`\n${pass} invoice reading and draft tests passed`);

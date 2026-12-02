@@ -824,4 +824,23 @@ await t('when toMarkdown extracts invoice text, Gemma 4 structures that text dir
   assert.equal(calls[0].model, VISION_MODEL);
   assert.ok(String(calls[0].input.messages[0].content).includes('INV-101'));
 });
+await t('supplier GSTIN, address and 0.40 round-off are recovered cleanly on Tally PDFs like Sales_4610', async () => {
+  const { enrichWithSourceText, validateExtraction } = await import('../src/extract.mjs');
+  const pdfText = 'C G SOLAR 26X27\nShop No.04,05,06, Golden Market, beside Mahesh Cold Storage, Bhanpuri Raipur\nGSTIN/UIN: 22AEOPJ4470R3ZV\nConsignee (Ship to)\nShree Solar Synergy\nGSTIN/UIN : 22BSTPM3817R1ZY';
+  const raw = {
+    classification: 'tax_invoice',
+    header: { voucherNo: '4610', date: '19-Oct-26', partyName: 'C G SOLAR 26X27', gstin: '', placeOfSupply: '22-Chhattisgarh', buyerName: 'Shree Solar Synergy', buyerGstin: '22BSTPM3817R1ZY' },
+    lines: [{ description: 'WEDGES ANCHOR 12*100', hsnSac: '73181900', qty: 560, uom: 'PCS', rate: '12.00', taxableValue: '6720.00', cgstRate: 0.09, sgstRate: 0.09, igstRate: 0, cgst: '604.80', sgst: '604.80', igst: '0.00', lineTotal: '7929.60', confidence: 0.95 }],
+    totals: { subtotal: '6720.00', totalTax: '1209.60', roundOff: '0.00', grandTotal: '7930.00' },
+    payment: { mode: '', utr: '' },
+    fieldConfidence: { 'header.gstin': 0, payment: 0 },
+  };
+  const enriched = enrichWithSourceText(raw, pdfText);
+  assert.equal(enriched.header.gstin, '22AEOPJ4470R3ZV');
+  assert.ok(enriched.header.partyAddress.includes('Golden Market'));
+  const v = validateExtraction(enriched);
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.value.totals.roundOffPaise, 40);
+  assert.equal('payment' in v.fieldConfidence, false);
+});
 console.log(`\n${pass} IDP and search checks passed`);

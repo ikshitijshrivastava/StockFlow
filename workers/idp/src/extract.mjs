@@ -13,14 +13,14 @@ export const CLASSES = ['purchase_order', 'sales_order', 'tax_invoice', 'deliver
 export const EXTRACT_PROMPT = [
   'Direct JSON output only. Thinking disabled. Do NOT output thoughts, reasoning, or markdown.',
   'You read one page of an Indian business invoice and return ONLY a compact JSON object matching the structure given.',
-  'Supplier = the company that ISSUED the invoice: its name and GSTIN are in the header block at the top, usually beside the words "Tax Invoice". Never use "Party Details", "Bill to", "Buyer" or "Consignee" as the supplier.',
+  'Supplier = the company that ISSUED the invoice: its name, address (partyAddress), phone (partyPhone) and 15-character GSTIN/UIN (gstin) are in the header block at the top, above "Consignee" or "Buyer (Bill to)", usually beside "Tax Invoice". Never use "Party Details", "Bill to", "Buyer" or "Consignee" as the supplier.',
   'Buyer = the "Buyer (Bill to)" block: buyerName and buyerGstin. The "Consignee (Ship to)" block is not the buyer.',
   'Place of supply: the buyer state code and name, e.g. "22-Chhattisgarh", unless the document prints "Place of Supply" explicitly.',
   'Dates: YYYY-MM-DD (13-Nov-26 becomes 2026-11-13). Invoice number: as printed, without the label.',
   'Money: plain numbers as strings with two decimals, no currency symbol, no thousands separators (e.g. "189000.00").',
   'Each line: rate = price per unit before tax; taxableValue = quantity x rate minus discount. GST is NEVER combined into one rate: cgstRate and sgstRate are the CGST and SGST rates printed for that line, as fractions (9% -> 0.09; 2.5% -> 0.025), with their amounts in cgst and sgst. For an inter-state (IGST) invoice put the rate in igstRate, and 0 in cgstRate and sgstRate.',
   'lineTotal = taxableValue + cgst + sgst + igst. If the document shows only the taxable amount in its Amount column, do not use it as lineTotal; add the tax to it.',
-  'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed round-off, "0.00" if none; grandTotal = the final amount payable.',
+  'Totals: subtotal = total taxable value; totalTax = total CGST + SGST (+ IGST); roundOff = signed ROUND OFF / Round Off amount (e.g. "0.40" or "-0.25"), "0.00" if none; grandTotal = the final amount payable.',
   'This picture may be one page of a multi-page invoice. If this page has no items, return lines as []. If it has no invoice totals, leave the totals fields as "".',
   'e-Way Bill pages and delivery notes without prices: return lines as [] and leave the totals empty.',
   'If a value is not visible, use "" or 0. Never guess or make up a value that is not on the page.',
@@ -30,7 +30,7 @@ export const EXTRACT_PROMPT = [
 // The structure the model must fill in. Empty strings mean "not on the page".
 const OUTPUT_TEMPLATE = {
   classification: '',
-  header: { voucherNo: '', date: '', dueDate: '', referenceNo: '', partyName: '', gstin: '', placeOfSupply: '', buyerName: '', buyerGstin: '' },
+  header: { voucherNo: '', date: '', dueDate: '', referenceNo: '', partyName: '', gstin: '', partyAddress: '', partyPhone: '', placeOfSupply: '', buyerName: '', buyerGstin: '' },
   lines: [{ description: '', hsnSac: '', qty: 0, uom: '', rate: '', discount: '', taxableValue: '', cgstRate: 0, sgstRate: 0, igstRate: 0, cgst: '', sgst: '', igst: '', lineTotal: '', confidence: 0 }],
   totals: { subtotal: '', totalTax: '', roundOff: '', grandTotal: '' },
   payment: { mode: '', utr: '' },
@@ -90,6 +90,70 @@ const STATE_CODES = {
 const MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
 
 const clamp01 = c => Math.min(1, Math.max(0, Number(c) || 0));
+
+/** Fixes common OCR character confusions (O/0, I/1, S/5, B/8, Z/2) in strict digit/letter GSTIN positions. */
+export function repairGstin(raw) {
+  const s = String(raw ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (s.length !== 15) return s;
+  if (isValidGstin(s)) return s;
+  const toDig = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', B: '8', G: '6' };
+  const toLet = { '0': 'O', '1': 'I', '2': 'Z', '5': 'S', '8': 'B' };
+  const chars = s.split('');
+  // Positions 0-1 (state), 7-10 (PAN digits) must be digits; 2-6, 11 must be letters; 13 must be 'Z'
+  for (const idx of [0, 1, 7, 8, 9, 10]) if (toDig[chars[idx]]) chars[idx] = toDig[chars[idx]];
+  for (const idx of [2, 3, 4, 5, 6, 11]) if (toLet[chars[idx]]) chars[idx] = toLet[chars[idx]];
+  chars[13] = 'Z';
+  const fixed = chars.join('');
+  return isValidGstin(fixed) ? fixed : s;
+}
+
+/** Finds all valid 15-char Indian GSTINs in text, in order of appearance. */
+export function findGstinsInText(text) {
+  const found = [];
+  const seen = new Set();
+  const re = /\b[0-9OQDI]{2}[A-Z01258]{5}[0-9OQDI]{4}[A-Z01258][1-9A-Z][Z2][0-9A-Z]\b/gi;
+  for (const m of String(text || '').matchAll(re)) {
+    const g = repairGstin(m[0]);
+    if (isValidGstin(g) && !seen.has(g)) { seen.add(g); found.push(g); }
+  }
+  return found;
+}
+
+/** Recovers supplier GSTIN (and address if missing) from raw OCR/PDF text when the model missed it. */
+export function enrichWithSourceText(parsed, sourceText) {
+  if (!parsed || typeof parsed !== 'object' || !sourceText) return parsed;
+  const txt = String(sourceText);
+  const out = { ...parsed, header: { ...(parsed.header || {}) } };
+  const h = out.header;
+  const splitIdx = txt.search(/\b(consignee|buyer\s*\(|bill\s*to|ship\s*to|party\s*details)\b/i);
+  const topBlock = splitIdx > 0 ? txt.slice(0, splitIdx) : txt.slice(0, 900);
+  const topGstins = findGstinsInText(topBlock);
+  const allGstins = findGstinsInText(txt);
+  const buyerGstin = repairGstin(h.buyerGstin || '');
+  if (!isValidGstin(repairGstin(h.gstin || ''))) {
+    const picked = topGstins.find(g => g !== buyerGstin) || allGstins.find(g => g !== buyerGstin);
+    if (picked) {
+      h.gstin = picked;
+      out.fieldConfidence = { ...(out.fieldConfidence || {}), 'header.gstin': 0.95 };
+    }
+  } else {
+    h.gstin = repairGstin(h.gstin);
+  }
+  if (!String(h.partyAddress || '').trim()) {
+    const lines = topBlock.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const addrLines = [];
+    for (const ln of lines) {
+      if (/^(tax\s*invoice|gstin|uin|state\s*name|invoice\s*no|dated|e-?way|phone|ph\b|mob|email|www\.)/i.test(ln)) continue;
+      if (h.partyName && ln.toLowerCase() === String(h.partyName).trim().toLowerCase()) continue;
+      if (ln.length >= 6 && /[a-z]/i.test(ln) && (/,|shop|road|street|market|nagar|bazar|bazaar|floor|plot|sector|lane|colony|dist|raipur|bengaluru|pune|mumbai|delhi|chennai|kolkata|hyderabad|\d{6}/i.test(ln))) {
+        addrLines.push(ln);
+      }
+      if (addrLines.length >= 3) break;
+    }
+    if (addrLines.length) h.partyAddress = addrLines.join(', ').replace(/,\s*,/g, ', ');
+  }
+  return out;
+}
 const str = v => (typeof v === 'string' ? v.trim() : (typeof v === 'number' ? String(v) : ''));
 
 /**
@@ -108,7 +172,7 @@ export function mergeRawPages(pages) {
     return undefined;
   };
   const header = {};
-  for (const k of ['voucherNo', 'date', 'dueDate', 'referenceNo', 'partyName', 'gstin', 'placeOfSupply', 'buyerName', 'buyerGstin']) {
+  for (const k of ['voucherNo', 'date', 'dueDate', 'referenceNo', 'partyName', 'gstin', 'partyAddress', 'partyPhone', 'placeOfSupply', 'buyerName', 'buyerGstin']) {
     const v = firstValue(p => (p.header || {})[k]);
     if (v !== undefined) header[k] = v;
   }
@@ -217,6 +281,8 @@ export function normaliseModelOutput(o) {
   const h = { ...(out.header && typeof out.header === 'object' ? out.header : {}) };
   h.voucherNo = str(h.voucherNo);
   h.partyName = str(h.partyName);
+  h.partyAddress = str(h.partyAddress);
+  h.partyPhone = str(h.partyPhone);
   h.buyerName = str(h.buyerName);
   h.referenceNo = str(h.referenceNo);
   h.dueDate = h.dueDate ? normaliseDate(str(h.dueDate)) : '';
@@ -224,9 +290,9 @@ export function normaliseModelOutput(o) {
   if (!h.partyName) flag('header.partyName');
   h.date = h.date ? normaliseDate(str(h.date)) : '';
   if (!DATE.test(h.date)) { h.date = ''; flag('header.date'); }
-  h.gstin = str(h.gstin).replace(/\s+/g, '').toUpperCase();
+  h.gstin = repairGstin(str(h.gstin));
   if (!isValidGstin(h.gstin)) { h.gstin = ''; flag('header.gstin'); }
-  h.buyerGstin = str(h.buyerGstin).replace(/\s+/g, '').toUpperCase();
+  h.buyerGstin = repairGstin(str(h.buyerGstin));
   if (!isValidGstin(h.buyerGstin)) h.buyerGstin = '';
   let pos = normalisePlaceOfSupply(str(h.placeOfSupply));
   if (!/^\d{2}(-.*)?$/.test(pos)) {
@@ -281,12 +347,30 @@ export function normaliseModelOutput(o) {
       flag('totals');
     } catch { /* left empty: the checks report it */ }
   }
+  const normSub = normaliseMoney(t.subtotal, '');
+  const normTax = normaliseMoney(t.totalTax, '');
+  let normRound = normaliseMoney(t.roundOff, '0.00');
+  const normGrand = normaliseMoney(t.grandTotal, '');
+  // Auto-reconcile GST round-off (within +/- Rs 0.50) when the model omitted the ROUND OFF row
+  if (normSub && normTax && normGrand && (normRound === '0.00' || normRound === '0' || normRound === '')) {
+    try {
+      const diff = rupeesToPaise(normGrand) - (rupeesToPaise(normSub) + rupeesToPaise(normTax));
+      if (diff !== 0 && Math.abs(diff) <= 50) normRound = (diff / 100).toFixed(2);
+    } catch { /* checked below */ }
+  }
   out.totals = {
-    subtotal: normaliseMoney(t.subtotal, ''),
-    totalTax: normaliseMoney(t.totalTax, ''),
-    roundOff: normaliseMoney(t.roundOff, '0.00'),
-    grandTotal: normaliseMoney(t.grandTotal, ''),
+    subtotal: normSub,
+    totalTax: normTax,
+    roundOff: normRound,
+    grandTotal: normGrand,
   };
+  // Suppress noisy low-confidence warnings on optional empty payment fields
+  const pay = out.payment && typeof out.payment === 'object' ? out.payment : {};
+  if (!str(pay.mode) && !str(pay.utr)) {
+    for (const k of Object.keys(fc)) {
+      if (k === 'payment' || k.startsWith('payment.')) delete fc[k];
+    }
+  }
   out.fieldConfidence = fc;
   out.missing = [...new Set(missing)];
   return out;
@@ -384,7 +468,7 @@ function requireText(out) {
  *    directly in the messages format with the image as a data URI, retrying without optional
  *    parameters only if the model reports they are unsupported.
  */
-export async function runVision(ai, bytes, mimeType) {
+export async function runVision(ai, bytes, mimeType, pageText) {
   if (!ai || typeof ai.run !== 'function') throw new Error('AI binding "AI" is not connected in wrangler.toml');
   const instruction = [
     EXTRACT_PROMPT,
@@ -394,7 +478,8 @@ export async function runVision(ai, bytes, mimeType) {
     'Output ONLY the raw JSON object. No reasoning, no markdown.',
   ].join('\n');
 
-  if (typeof ai.toMarkdown === 'function') {
+  let ocrText = typeof pageText === 'string' ? pageText.trim() : '';
+  if (ocrText.length < 40 && typeof ai.toMarkdown === 'function') {
     try {
       const ext = mimeType === 'image/png' ? 'png' : (mimeType === 'image/webp' ? 'webp' : 'jpg');
       const mdOut = await withTimeout(
@@ -402,19 +487,26 @@ export async function runVision(ai, bytes, mimeType) {
         15000
       );
       const mdItem = Array.isArray(mdOut) ? mdOut[0] : mdOut;
-      const ocrText = mdItem && typeof mdItem.data === 'string' ? mdItem.data.trim() : '';
-      if (ocrText.length >= 20) {
-        const textMessages = [{ role: 'user', content: `${instruction}\n\nINVOICE TEXT:\n${ocrText}` }];
-        try {
-          return requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages, temperature: 0, max_tokens: 1800 }), 25000));
-        } catch (err) {
-          const msg = String((err && err.message) || err);
-          if (/took too long/i.test(msg) || !/max_tokens|temperature|unsupported|unknown (field|parameter)|not supported/i.test(msg)) throw err;
-          return requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages }), 25000));
-        }
-      }
+      const mdText = mdItem && typeof mdItem.data === 'string' ? mdItem.data.trim() : '';
+      if (mdText.length >= 20) ocrText = mdText;
     } catch {
       // Fall through to direct vision messages call
+    }
+  }
+
+  if (ocrText.length >= 20) {
+    const textMessages = [{ role: 'user', content: `${instruction}\n\nINVOICE TEXT:\n${ocrText}` }];
+    try {
+      const reply = requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages, temperature: 0, max_tokens: 1800 }), 25000));
+      try { return JSON.stringify(enrichWithSourceText(parseModelJson(reply), ocrText)); } catch { return reply; }
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      if (/took too long/i.test(msg) || !/max_tokens|temperature|unsupported|unknown (field|parameter)|not supported/i.test(msg)) {
+        if (!pageText) { /* fall through to direct vision */ } else throw err;
+      } else {
+        const reply = requireText(await withTimeout(ai.run(VISION_MODEL, { messages: textMessages }), 25000));
+        try { return JSON.stringify(enrichWithSourceText(parseModelJson(reply), ocrText)); } catch { return reply; }
+      }
     }
   }
 

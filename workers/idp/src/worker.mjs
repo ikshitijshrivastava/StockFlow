@@ -43,7 +43,7 @@ export async function handle(request, env, deps) {
   const cors = corsHeaders();
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/v1/health') {
-    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '9', originAllowed: true }), {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '10', originAllowed: true }), {
       status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
@@ -77,6 +77,7 @@ async function route(request, env, deps) {
 
   // Pages: a list of pictures, one per page (a PDF). A single picture is still accepted.
   const pagesIn = Array.isArray(body?.pages) ? body.pages : (typeof body?.imageBase64 === 'string' ? [body.imageBase64] : null);
+  const pageTexts = Array.isArray(body?.pageTexts) ? body.pageTexts : [];
   const direct = pagesIn !== null;
 
   if (typeof oid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(oid)) return json({ error: 'bad organisation' }, 400);
@@ -118,7 +119,7 @@ async function route(request, env, deps) {
   const pageResults = await Promise.all(pageBytes.map(async (bytes, i) => {
     let raw;
     try {
-      raw = await runVision(env.AI, bytes, mimeType);
+      raw = await runVision(env.AI, bytes, mimeType, typeof pageTexts[i] === 'string' ? pageTexts[i] : undefined);
     } catch (err) {
       const detail = String((err && err.message) || err).slice(0, 300);
       const hint = /5016|agree/i.test(detail)
