@@ -9,7 +9,7 @@ const pure11=grab('/*PURE11-BEGIN*/','/*PURE11-END*/');
 const pure13=grab('/*PURE13-BEGIN*/','/*PURE13-END*/');
 const pure18=grab('/*PURE18-BEGIN*/','/*PURE18-END*/');
 const ctx={};vm.createContext(ctx);
-vm.runInContext(`me={name:'Asha',uid:'u1'};${helpers}\n${billing}\n${pure2}\n${pure11}\n${pure13}\n${pure18}\nglobalThis.T={findDupWarehouse,findDupItem,findDupStockMove,findDupChallan,findDupBill,findDupPO,findDupOffer,HELP_DOCS,searchHelpDocs};`,ctx);
+vm.runInContext(`me={name:'Asha',uid:'u1'};${helpers}\n${billing}\n${pure2}\n${pure11}\n${pure13}\n${pure18}\nglobalThis.T={findDupWarehouse,findDupItem,findDupStockMove,findDupChallan,findDupBill,findDupPO,findDupOffer,HELP_DOCS,searchHelpDocs,pruneActiveMap,checkLimitStatus};`,ctx);
 const T=ctx.T;
 let pass=0;const t=(n,f)=>{f();pass++;console.log('ok  '+n)};
 
@@ -70,4 +70,24 @@ t('user management, user limit, org cards, multi-session, permissions and frozen
   assert.ok(html.includes('.tw table th{position:sticky;top:0;'));
   assert.ok(html.includes('.tw table th:first-child,.tw table td:first-child{position:sticky;left:0;'));
 });
-console.log(`\n${pass} round 18 checks passed (user management, owner cards, multi-session, permissions, help, frozen headers, duplicates)`);
+t('separate cards exist for Initial setup, Backup, Purchase orders and Intelligent upload',()=>{
+  assert.ok(js.includes('["setup","Initial setup"]'));
+  assert.ok(js.includes('["backup","Backup"]'));
+  assert.ok(js.includes('["purchases","Purchase orders"]'));
+  assert.ok(js.includes('["intelligentUpload","Intelligent upload"]'));
+  assert.ok(js.includes('window.setMaxSessions='));
+  assert.ok(js.includes('window.setMaxDevices='));
+});
+t('session and device limits prune stale entries and enforce active counts',()=>{
+  const now=1000000;
+  const active={d1:now-1000,d2:now-2000,stale:now-50000};
+  const r1=T.checkLimitStatus(active,'d3',2,now,10000);
+  assert.strictEqual(r1.ok,false);assert.strictEqual(r1.used,2);
+  const r2=T.checkLimitStatus(active,'d1',2,now,10000);
+  assert.strictEqual(r2.ok,true);
+  const r3=T.checkLimitStatus(active,'d3',3,now,10000);
+  assert.strictEqual(r3.ok,true);
+  const r4=T.checkLimitStatus(active,'d3',0,now,10000);
+  assert.strictEqual(r4.ok,true);
+});
+console.log(`\n${pass} round 18 checks passed (cards, intelligent upload, session & device limits, permissions, help, frozen headers, duplicates)`);

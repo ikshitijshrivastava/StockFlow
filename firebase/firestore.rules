@@ -136,7 +136,7 @@ service cloud.firestore {
       allow write: if staff(oid, ['admin']);
       // Every member may record their own last sign-in, and nothing else on their record.
       allow update: if memberOf(oid) && uid() == id
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen', 'activeDevices']);
     }
 
     // Inventory module

@@ -100,7 +100,15 @@ const auth=firebase.auth(),db=firebase.firestore();
 const SESSION_URL_PARAMS=(typeof location!=="undefined"&&location.search)?new URLSearchParams(location.search):null;
 const SESSION_ISOLATED=!!(SESSION_URL_PARAMS&&SESSION_URL_PARAMS.get("multi")==="1");
 const SESSION_TAB_ID=(SESSION_URL_PARAMS&&SESSION_URL_PARAMS.get("s"))||("t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
-let multiSessionBlocked=false;
+let multiSessionBlocked=false,sessionLimitBlocked=false,sessionHeartbeatTimer=null;
+const TAB_TTL_MS=20000,DEVICE_TTL_MS=30*60*1000;
+function getDeviceId(){
+  try{
+    let id=localStorage.getItem("sb:deviceId");
+    if(!id){id="dev-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);localStorage.setItem("sb:deviceId",id)}
+    return id;
+  }catch(e){return "dev-mem-"+SESSION_TAB_ID}
+}
 if(SESSION_ISOLATED&&auth&&typeof auth.setPersistence==="function"&&firebase.auth&&firebase.auth.Auth&&firebase.auth.Auth.Persistence){
   auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(()=>{});
 }
@@ -130,15 +138,15 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const O=n=>db.collection("orgs/"+orgId+"/"+n);      // this organisation's collection
 const D=p=>db.doc("orgs/"+orgId+"/"+p);             // this organisation's document
 const ORG_CARDS=[
-  ["items","Items & Excel upload"],["setup","Setup & backup"],["whs","Warehouses"],["stock","Stock ledger"],
+  ["items","Items & Excel upload"],["setup","Initial setup"],["backup","Backup"],["whs","Warehouses"],["stock","Stock ledger"],
   ["products","Products (kits)"],["challans","Delivery challans"],["bills","GST bills & e-way"],["offers","Offers & discounts"],
-  ["purchases","Purchase orders & OCR"],["reports","Reports & dashboards"],["users","User management"],
+  ["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],["reports","Reports & dashboards"],["users","User management"],
   ["audit","Audit log"],["company","Company & plan"],["help","Help & guide"],["searchBar","Search & Go to bar"]
 ];
 const USER_PERM_SCREENS=[
-  ["items","Items"],["setup","Setup"],["whs","Warehouses"],["stock","Stock"],["products","Products"],
-  ["challans","Challans"],["bills","Bills"],["offers","Offers"],["purchases","Purchase"],["reports","Reports"],
-  ["users","Users"],["audit","Audit log"],["company","Company & plan"],["help","Help"]
+  ["items","Items"],["setup","Initial setup"],["backup","Backup"],["whs","Warehouses"],["stock","Stock"],["products","Products"],
+  ["challans","Challans"],["bills","Bills"],["offers","Offers"],["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],
+  ["reports","Reports"],["users","Users"],["audit","Audit log"],["company","Company & plan"],["help","Help"]
 ];
 const has=m=>m==="users"?!!(org&&(!org.modules||org.modules.users!==false)):!!(org&&org.modules&&org.modules[m]);
 const cardOn=k=>!(org&&org.cards&&org.cards[k]===false);
@@ -191,9 +199,29 @@ async function boot(u){
     me=null;
     return loginView("Multiple sessions on one device are turned off for this organisation. Ask your vendor to enable it.",true);
   }
-  multiSessionBlocked=false;
-  claimSingleSessionLock();
-  D("users/"+u.uid).update({lastSeen:Date.now()}).catch(()=>{});
+  const devId=getDeviceId(),nowMs=Date.now(),maxDev=Number(org.maxDevices)||0;
+  const devCheck=checkLimitStatus(me.activeDevices,devId,maxDev,nowMs,DEVICE_TTL_MS);
+  if(!devCheck.ok){
+    me=null;
+    return loginView(`Device limit (${maxDev}) reached for your account (${devCheck.used} active). Sign out from another device first, or ask your vendor to increase the device limit.`,true);
+  }
+  const nextDevices={...devCheck.active,[devId]:nowMs};
+  me.activeDevices=nextDevices;
+  multiSessionBlocked=false;sessionLimitBlocked=false;
+  if(org.multiSession){
+    const sCheck=registerDeviceTab(orgId,u.uid,Number(org.maxSessions)||0,nowMs);
+    if(!sCheck.ok){
+      sessionLimitBlocked=true;
+      me=null;
+      return loginView(`Session limit (${sCheck.max}) reached on this device. Close another StockBill tab first, or ask your vendor to increase the session limit.`,true);
+    }
+    startSessionHeartbeat();
+  }else{
+    claimSingleSessionLock();
+  }
+  D("users/"+u.uid).update({lastSeen:nowMs,activeDevices:nextDevices}).catch(()=>{
+    D("users/"+u.uid).update({lastSeen:nowMs}).catch(()=>{});
+  });
   tab="";await loadAll();draw();
 }
 
@@ -244,7 +272,7 @@ window.setup=async()=>{
 const AUTO_BACKUP_HOURS=24, AUTO_FULL_EVERY_DAYS=7;
 let autoBackupBusy=false, autoBackupCheckedFor=null;
 function autoBackupDue(){
-  if(!isAdmin()||!orgId||autoBackupBusy||navigator.onLine===false)return false;
+  if(!isAdmin()||!orgId||!cardOn("backup")||autoBackupBusy||navigator.onLine===false)return false;
   const last=backupStatus&&backupStatus.lastAt;
   return !last || Date.now()-last>AUTO_BACKUP_HOURS*3600000;
 }
@@ -293,11 +321,16 @@ function tabsFor(){
     const p=hasUserPerm(me,k);
     return p!==null?p:defAllow;
   };
-  const t=[["items","Items","inventory"],["setup","Setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["challans","Challans","sales"],["bills","Bills","billing"],["offers","Offers","billing"],["purchases","Purchase","purchase"],["reports","Reports","reports"]]
-    .map(([k,l,m])=>({k,l,on:allow(k,m,(k!=="reports"&&k!=="setup")||canEdit())}));
+  const purOn=has("purchase")&&(allow("purchases",null,true)||allow("intelligentUpload",null,true));
+  const t=[["items","Items","inventory"],["setup","Initial setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["challans","Challans","sales"],["bills","Bills","billing"],["offers","Offers","billing"]]
+    .map(([k,l,m])=>({k,l,on:allow(k,m,k!=="setup"||canEdit())}));
+  t.push({k:"purchases",l:"Purchase",on:purOn});
+  t.push({k:"reports",l:"Reports",on:allow("reports","reports",canEdit())});
+  const bOn=allow("backup",null,isAdmin());
   const uOn=allow("users","users",isAdmin());
   const aOn=allow("audit",null,isAdmin());
   const cOn=allow("company",null,isAdmin());
+  if(isAdmin()||bOn)t.push({k:"backup",l:"Backup",on:bOn});
   if(isAdmin()||uOn)t.push({k:"users",l:"Users",on:uOn});
   if(isAdmin()||aOn)t.push({k:"audit",l:"Audit log",on:aOn});
   if(isAdmin()||cOn)t.push({k:"company",l:"Company & plan",on:cOn});
@@ -310,11 +343,11 @@ function draw(){
   syncDrafts();applyLook();
   const ts=tabsFor();
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   $("#app").innerHTML=`<header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small>
   ${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ New session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
-  <button class="b s" onclick="auth.signOut()">Log out</button></header>
+  <button class="b s" onclick="logOut()">Log out</button></header>
   <nav>${ts.map(t=>t.on?`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`
     :`<button style="opacity:.55" onclick="say('${t.l} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${t.l}</button>`).join("")}</nav>
   <main>${note}${multiSessionBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
@@ -1844,7 +1877,9 @@ function findDuplicateInvoice(supplier,invoiceNo,dateIso){
   return (purchases||[]).find(p=>p.invoiceNo&&invKey(p.invoiceNo)===no&&normKey(p.supplier)===sup&&fyOf(p.invoiceDate||p.date)===fy)||null;
 }
 
+const canIntelligentUpload=()=>cardOn("intelligentUpload")&&(hasUserPerm(me,"intelligentUpload")!==false);
 window.readInvoice=async file=>{
+  if(!canIntelligentUpload())return say("Intelligent upload is not enabled for this organisation. Contact your vendor.",true);
   if(!file)return;
   const ext=(file.name.split(".").pop()||"").toLowerCase();
   if(["jpg","jpeg","png","webp","pdf"].includes(ext))return readWithReader(file);
@@ -1882,8 +1917,8 @@ function dpView(){
   }).join("");
   const chk=checkDirectPurchase(dp,im),warns=[...(dp.warnings||[]),...chk.soft];
   return `<div class="card"><h2>Purchase entry (no purchase order)</h2>
-  <div class="row"><button class="b s" onclick="tplInvoice()">Download invoice template</button><button class="b s" onclick="document.getElementById('invfile').click()">Upload invoice (Excel, CSV, photo or PDF)</button><input type="file" id="invfile" accept=".csv,.xlsx,.xls,.pdf,image/*" style="display:none" onchange="readInvoice(this.files[0]);this.value=''">
-  <span class="mut">${dp.fileName?"Read from "+esc(dp.fileName):"or type the lines in below"}</span></div>
+  ${canIntelligentUpload()?`<div class="row"><button class="b s" onclick="tplInvoice()">Download invoice template</button><button class="b s" onclick="document.getElementById('invfile').click()">Intelligent upload (Excel, CSV, photo or PDF)</button><input type="file" id="invfile" accept=".csv,.xlsx,.xls,.pdf,image/*" style="display:none" onchange="readInvoice(this.files[0]);this.value=''">
+  <span class="mut">${dp.fileName?"Read from "+esc(dp.fileName):"or type the lines in below"}</span></div>`:`<p class="mut">Intelligent upload is turned off for this organisation. Enter the purchase lines manually below.</p>`}
   ${chk.blocking.length?`<div class="msg e" style="white-space:normal">${chk.blocking.map(esc).join("<br>")}</div>`:""}
   ${warns.length?`<div class="msg e" style="white-space:normal">${warns.map(esc).join("<br>")}</div>`:""}
   ${sups.length?`<div class="g" style="margin-bottom:8px"><div><label>Pick saved supplier</label><select id="dsup_pick" onchange="pickSupplier('dp',this.value)"><option value="">Choose saved supplier…</option>${sups.map(s=>`<option value="${esc(s.key)}">${esc(s.name+(s.gstin?" ("+s.gstin+")":""))}</option>`).join("")}</select></div></div>`:""}
@@ -1941,9 +1976,11 @@ function purchasesView(){
   if(viewingPO){const p=purchases.find(x=>x.id===viewingPO);if(p)return poDetail(p);viewingPO=null}
   let form="";
   if(canCreateCh()){
-    form=`<div class="card"><div class="row" style="margin:0"><button class="b" onclick="pu=pu||puNew();draw()">+ New purchase order</button><button class="b s" onclick="dp=dp||dpNew();draw()">+ Enter purchase invoice (no PO)</button></div></div>`;
-    if(pu)form+=poFormView();
-    if(dp)form+=dpView();
+    const poOn=cardOn("purchases")&&(hasUserPerm(me,"purchases")!==false);
+    const iuOn=canIntelligentUpload();
+    form=`<div class="card"><div class="row" style="margin:0">${poOn?`<button class="b" onclick="pu=pu||puNew();draw()">+ New purchase order</button>`:""}${poOn||iuOn?`<button class="b s" onclick="dp=dp||dpNew();draw()">${iuOn?"+ Enter purchase invoice (Intelligent upload)":"+ Enter purchase invoice (no PO)"}</button>`:""}</div></div>`;
+    if(pu&&poOn)form+=poFormView();
+    if(dp&&(poOn||iuOn))form+=dpView();
   }
   return form+`<div class="card"><h2>Purchases (${purchases.length})</h2><div class="tw"><table><tr><th>No.</th><th>Date</th><th>Supplier</th><th>Warehouse</th><th>Ordered</th><th>Received</th><th>Status</th></tr>
   ${purchases.map(p=>{const o=p.lines.reduce((a,l)=>a+(l.ordered||0),0),r=p.lines.reduce((a,l)=>a+(l.received||0),0);return `<tr style="cursor:pointer" onclick="viewingPO='${esc(p.id)}';draw()"><td><b>${esc(p.no)}</b>${p.source==="invoice"||p.source==="direct"?" <span class='mut'>direct</span>":""}</td><td>${dfmt(p.date)}</td><td>${esc(p.supplier)}</td><td>${esc(p.whName)}</td><td>${rnd(o)}</td><td>${rnd(r)}</td><td>${poBadge(p)}</td></tr>`}).join("")||`<tr><td colspan="7">No purchases yet.</td></tr>`}</table></div></div>`;
@@ -2694,19 +2731,22 @@ window.upl=async()=>{
 /* ---------- SETUP: opening stock and products for a new organisation ---------- */
 function setupView(){
   const counts=[["Items",items.length],["Warehouses",whs.length],["Stock lines",stock.length],["Products",products.length]];
-  const bs=backupStatus;
-  return `<div class="card"><h2>Setup status</h2><div class="row" style="gap:24px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
+  return `<div class="card"><h2>Initial setup status</h2><div class="row" style="gap:24px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
   <div class="card"><h2>Opening stock</h2><p class="mut">Stock already on hand when you start. One line per warehouse and item: <b>warehouse, item code, quantity</b>. The warehouse can be typed by name or code. Lines are added as opening stock, and the file is recorded in the audit log.</p>
   <div class="row"><button class="b s" onclick="csvDownload('opening_stock_template.csv',['warehouse','item code','quantity'],[['Main godown','ITM001',25]])">Download template</button><input type="file" id="sfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upStock()">Upload opening stock</button></div></div>
   <div class="card"><h2>Products (kits)</h2><p class="mut">A product is a bundle of items. One row per item: <b>product code, product name, item code, quantity per product</b>. Rows with the same product code form one product.</p>
-  <div class="row"><button class="b s" onclick="csvDownload('products_template.csv',['product code','product name','item code','quantity per product'],[['KIT01','Breakfast kit','ITM001',1],['KIT01','Breakfast kit','ITM002',2]])">Download template</button><input type="file" id="pfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upProd()">Upload products</button></div></div>
-  ${isAdmin()?`<div class="card"><h2>Backup</h2>
+  <div class="row"><button class="b s" onclick="csvDownload('products_template.csv',['product code','product name','item code','quantity per product'],[['KIT01','Breakfast kit','ITM001',1],['KIT01','Breakfast kit','ITM002',2]])">Download template</button><input type="file" id="pfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upProd()">Upload products</button></div></div>`;
+}
+function backupView(){
+  const bs=backupStatus;
+  if(!isAdmin())return `<div class="card"><p>Only the organisation admin can take or download backups.</p></div>`;
+  return `<div class="card"><h2>Backup</h2>
     ${bs?`<p class="mut">Last backup: ${bs.lastAt?new Date(bs.lastAt).toLocaleString():"never"}${bs.lastKind?" ("+bs.lastKind+")":""}${bs.lastOk===false?" – <span class='badge x'>FAILED</span>":""}${bs.skipped&&bs.skipped.length?"<br>Not included: "+esc(bs.skipped.join(", ")):""}</p>`:`<p class="mut">No backup taken yet.</p>`}
     <div class="row"><button class="b" onclick="backupRun('full')">Download full backup now</button><button class="b s" onclick="backupRun('incremental')">Download changes since last backup</button></div>
     <div class="row"><button class="b s" onclick="backupRun('full','drive')">Save full backup to a drive</button><button class="b s" onclick="backupRun('incremental','drive')">Save changes to a drive</button></div>
     <p class="mut">"Save to a drive" lets you choose a USB or external drive (desktop Chrome or Edge). On a tablet, use Download and move the file to your drive with the Files app.</p>
     <p class="mut">Automatic: when an admin opens StockBill, a backup is downloaded if the last one is more than 24 hours old (a full backup every 7 days, incremental in between). No passwords or secrets are stored.</p>
-    <p class="mut">Keep the files somewhere safe (for example a Google Drive folder you control). A full backup contains everything; an incremental one holds only what changed since the last backup taken on this device. Scheduled backups run automatically; see HANDOVER.md.</p></div>`:""}`;
+    <p class="mut">Keep the files somewhere safe (for example a Google Drive folder you control). A full backup contains everything; an incremental one holds only what changed since the last backup taken on this device. Scheduled backups run automatically; see HANDOVER.md.</p></div>`;
 }
 window.upStock=async()=>{
   const f=$("#sfile").files[0];if(!f)return say("Choose a file first.",true);
@@ -2781,7 +2821,7 @@ async function saveBackupFile(name,obj,dest){
 }
 // Shown to the admin when the last backup failed or none has been taken for 7 days
 function backupBanner(){
-  if(!isAdmin()||!orgId||!backupStatus)return "";
+  if(!isAdmin()||!orgId||!cardOn("backup")||!backupStatus)return "";
   const days=backupStatus.lastAt?(Date.now()-backupStatus.lastAt)/86400000:Infinity;
   if(backupStatus.lastOk===false)return `<div class="msg e" style="white-space:normal">The last backup FAILED: ${esc(backupStatus.lastError||"unknown error")}. <button class="b s" onclick="backupRun('full')">Back up now</button></div>`;
   if(days>7)return `<div class="msg" style="background:var(--warnbg);color:var(--warnink);white-space:normal">No backup in the last 7 days. <button class="b s" onclick="backupRun('full')">Back up now</button></div>`;
@@ -3015,9 +3055,50 @@ function searchHelpDocs(query,cat){
     return {...h,score:Math.round(s*100)};
   }).filter(h=>h.score>=35).sort((a,b)=>b.score-a.score);
 }
+/* ---------- SESSION & DEVICE COUNT LIMIT HELPERS (pure) ---------- */
+function pruneActiveMap(map,nowMs,ttlMs){
+  const out={},now=nowMs||Date.now(),ttl=ttlMs||60000;
+  Object.entries(map&&typeof map==="object"?map:{}).forEach(([k,ts])=>{
+    const t=Number(ts)||0;
+    if(t>0&&now-t<=ttl)out[k]=t;
+  });
+  return out;
+}
+function checkLimitStatus(activeMap,selfId,maxCount,nowMs,ttlMs){
+  const active=pruneActiveMap(activeMap,nowMs,ttlMs);
+  const max=Math.max(0,Math.floor(Number(maxCount)||0));
+  const used=Object.keys(active).length;
+  if(!(max>0))return {ok:true,used,max:0,active};
+  if(selfId&&selfId in active)return {ok:true,used,max,active};
+  return {ok:used<max,used,max,active};
+}
 /*PURE18-END*/
 
-/* ---------- MULTI-SESSION CONTROL (one device) ---------- */
+/* ---------- MULTI-SESSION & DEVICE LIMIT CONTROL ---------- */
+const TAB_REG_KEY=(oid,uid)=>"sb:tabs:"+oid+":"+uid;
+function readTabReg(oid,uid){try{return JSON.parse(localStorage.getItem(TAB_REG_KEY(oid,uid))||"{}")||{}}catch(e){return {}}}
+function writeTabReg(oid,uid,map){try{localStorage.setItem(TAB_REG_KEY(oid,uid),JSON.stringify(map))}catch(e){}}
+function registerDeviceTab(oid,uid,maxSessions,nowMs){
+  const cur=readTabReg(oid,uid),res=checkLimitStatus(cur,SESSION_TAB_ID,maxSessions,nowMs,TAB_TTL_MS);
+  if(!res.ok)return res;
+  const next={...res.active,[SESSION_TAB_ID]:nowMs||Date.now()};
+  writeTabReg(oid,uid,next);
+  return {ok:true,used:Object.keys(next).length,max:res.max,active:next};
+}
+function unregisterDeviceTab(){
+  if(!orgId||!me||!me.uid)return;
+  const cur=readTabReg(orgId,me.uid);
+  if(SESSION_TAB_ID in cur){delete cur[SESSION_TAB_ID];writeTabReg(orgId,me.uid,cur)}
+}
+function startSessionHeartbeat(){
+  if(sessionHeartbeatTimer)clearInterval(sessionHeartbeatTimer);
+  if(typeof setInterval!=="function")return;
+  sessionHeartbeatTimer=setInterval(()=>{
+    if(!orgId||!me||!me.uid||!org||!org.multiSession)return;
+    const res=registerDeviceTab(orgId,me.uid,Number(org.maxSessions)||0,Date.now());
+    if(!res.ok&&!sessionLimitBlocked){sessionLimitBlocked=true;draw()}
+  },5000);
+}
 function claimSingleSessionLock(){
   if(!orgId||!me||!me.uid||!org||org.multiSession)return;
   try{localStorage.setItem("sb:sesslock:"+orgId+":"+me.uid,SESSION_TAB_ID)}catch(e){}
@@ -3029,15 +3110,38 @@ if(typeof window!=="undefined"&&typeof window.addEventListener==="function"){
       multiSessionBlocked=true;draw();
     }
   });
+  window.addEventListener("beforeunload",()=>{unregisterDeviceTab()});
 }
 function multiSessionBanner(){
+  if(sessionLimitBlocked&&org&&org.multiSession){
+    return `<div class="msg e" style="white-space:normal">Session limit (${Number(org.maxSessions)||0}) reached on this device. Close another StockBill tab or ask your vendor to increase the session limit.</div>`;
+  }
   if(!multiSessionBlocked||!org||org.multiSession)return "";
   return `<div class="msg e" style="white-space:normal">Another StockBill tab was opened on this device. Multiple sessions on one device are turned off for this organisation. <button class="b s" onclick="multiSessionBlocked=false;claimSingleSessionLock();draw()">Use this tab</button></div>`;
 }
 window.openNewSession=()=>{
   if(!org||!org.multiSession)return say("Multiple sessions on one device are turned off for this organisation.",true);
+  const maxS=Number(org.maxSessions)||0;
+  if(maxS>0&&orgId&&me&&me.uid){
+    const active=pruneActiveMap(readTabReg(orgId,me.uid),Date.now(),TAB_TTL_MS);
+    const used=Object.keys(active).length;
+    if(used>=maxS)return say(`Session limit (${maxS}) reached on this device (${used} open). Close another tab or ask your vendor to increase the limit.`,true);
+  }
   const url=(location.pathname||"/")+"?multi=1&s="+Date.now().toString(36);
   window.open(url,"_blank");
+};
+window.logOut=async()=>{
+  if(sessionHeartbeatTimer){clearInterval(sessionHeartbeatTimer);sessionHeartbeatTimer=null}
+  unregisterDeviceTab();
+  if(orgId&&me&&me.uid&&!me.super){
+    try{
+      const devId=getDeviceId();
+      const active=pruneActiveMap(me.activeDevices,Date.now(),DEVICE_TTL_MS);
+      delete active[devId];
+      await D("users/"+me.uid).update({activeDevices:active,lastSeen:Date.now()});
+    }catch(e){}
+  }
+  auth.signOut();
 };
 
 /* ---------- INDEXED HELP SCREEN (fuzzy search + category index) ---------- */
@@ -3085,8 +3189,8 @@ function gotoTargets(){
   if(orgId){
     if(ts.some(t=>t.k==="challans")&&canCreateCh())list.push({id:"act:new_ch",kind:"screen",title:"+ New delivery challan",sub:"Quick action",tab:"challans",act:"new_ch",text:"new challan dispatch create"});
     if(ts.some(t=>t.k==="bills")&&canBill())list.push({id:"act:new_bill",kind:"screen",title:"+ New GST bill",sub:"Quick action",tab:"bills",act:"new_bill",text:"new bill invoice create gst"});
-    if(ts.some(t=>t.k==="purchases")&&canCreateCh())list.push({id:"act:new_po",kind:"screen",title:"+ New purchase order",sub:"Quick action",tab:"purchases",act:"new_po",text:"new purchase order po"});
-    if(ts.some(t=>t.k==="purchases")&&canCreateCh())list.push({id:"act:new_dp",kind:"screen",title:"+ Enter purchase invoice (OCR / PDF)",sub:"Quick action",tab:"purchases",act:"new_dp",text:"enter purchase invoice ocr pdf photo scan"});
+    if(ts.some(t=>t.k==="purchases")&&canCreateCh()&&cardOn("purchases"))list.push({id:"act:new_po",kind:"screen",title:"+ New purchase order",sub:"Quick action",tab:"purchases",act:"new_po",text:"new purchase order po"});
+    if(ts.some(t=>t.k==="purchases")&&canCreateCh()&&canIntelligentUpload())list.push({id:"act:new_dp",kind:"screen",title:"+ Enter purchase invoice (Intelligent upload)",sub:"Quick action",tab:"purchases",act:"new_dp",text:"enter purchase invoice intelligent upload ocr pdf photo scan"});
   }
   return list;
 }
@@ -3336,7 +3440,9 @@ function orgsView(){
   return `<div class="card"><h2>New organisation (customer)</h2><div class="g">
   <div><label>Organisation name</label><input id="on"></div><div><label>Web page name (browser tab and installed app)</label><input id="oweb" placeholder="e.g. Sri Traders Stock"></div><div><label>Web address (letters, digits, hyphens; becomes sri-solar.pages.dev)</label><input id="osl" placeholder="sri-solar"></div><div><label>Admin name</label><input id="oan"></div>
   <div><label>Admin email</label><input id="oae" type="email"></div>
-  <div><label>User limit (0 = unlimited)</label><input id="omu" type="number" min="0" value="0"></div></div>
+  <div><label>User limit (0 = unlimited)</label><input id="omu" type="number" min="0" value="0"></div>
+  <div><label>Session limit per device (0 = unlimited)</label><input id="oms_lim" type="number" min="0" value="0"></div>
+  <div><label>Active devices per user (0 = unlimited)</label><input id="omd" type="number" min="0" value="0"></div></div>
   <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="oms"> Allow multiple sessions on one device</label></div>
   <h3>Modules purchased</h3><div class="mods">${mk.map(([k,m])=>`<label class="chk"><input type="checkbox" id="nm_${k}" ${m.dflt?"checked":""}> ${m.label}${m.soon?" <span class='mut'>(soon)</span>":""}</label>`).join("")}</div>
   <p class="mut">Modules that need others switch those on automatically (e.g. Sales needs Inventory and Warehouse).</p>
@@ -3350,6 +3456,10 @@ function orgsView(){
   <div class="g" style="margin-top:8px">
     <div><label>User limit (0 = unlimited)</label><input id="mu_${o.id}" type="number" min="0" value="${Number(o.maxUsers)||0}"></div>
     <div style="align-self:end"><button class="b s" onclick="setMaxUsers('${o.id}')">Save user limit</button></div>
+    <div><label>Session limit (0 = unlimited)</label><input id="ms_${o.id}" type="number" min="0" value="${Number(o.maxSessions)||0}"></div>
+    <div style="align-self:end"><button class="b s" onclick="setMaxSessions('${o.id}')">Save session limit</button></div>
+    <div><label>Active devices per user (0 = unlimited)</label><input id="md_${o.id}" type="number" min="0" value="${Number(o.maxDevices)||0}"></div>
+    <div style="align-self:end"><button class="b s" onclick="setMaxDevices('${o.id}')">Save device limit</button></div>
     <div><label>Valid until (blank = no expiry)</label><input type="date" value="${ymd(o.validUntil)}" onchange="setValid('${o.id}',this.value)"></div>
   </div>
   <div class="g" style="margin-top:8px"><div><label>Web page name</label><input id="wn_${o.id}" value="${esc(o.appName||o.name)}"></div></div>
@@ -3374,11 +3484,21 @@ window.setMaxUsers=id=>{
 window.setMultiSession=(id,on)=>{
   orgUpd(id,{multiSession:!!on},on?"Multiple sessions on one device enabled.":"Multiple sessions on one device disabled.");
 };
+window.setMaxSessions=id=>{
+  const n=Math.max(0,Math.floor(Number(gv("ms_"+id))||0));
+  orgUpd(id,{maxSessions:n},n?`Session limit set to ${n} per device.`:"Session limit cleared (unlimited).");
+};
+window.setMaxDevices=id=>{
+  const n=Math.max(0,Math.floor(Number(gv("md_"+id))||0));
+  orgUpd(id,{maxDevices:n},n?`Active device limit set to ${n} per user.`:"Active device limit cleared (unlimited).");
+};
 window.createOrg=async()=>{
   const name=gv("on").trim(),an=gv("oan").trim(),ae=gv("oae").trim(),ap=randomPassword();
   if(!name||!an||!ae)return say("Enter organisation name, admin name and admin email.",true);
   const modules=fullMods(Object.keys(MODS).filter(k=>$("#nm_"+k)&&$("#nm_"+k).checked));
   const maxUsers=Math.max(0,Math.floor(Number(gv("omu"))||0));
+  const maxSessions=Math.max(0,Math.floor(Number(gv("oms_lim"))||0));
+  const maxDevices=Math.max(0,Math.floor(Number(gv("omd"))||0));
   const multiSession=!!($("#oms")&&$("#oms").checked);
   const slug=slugify(gv("osl")||gv("oweb")||name);
   if(slug&&!SLUG_RE.test(slug))return say("A web address needs 3 to 40 lowercase letters, digits or hyphens.",true);
@@ -3387,7 +3507,7 @@ window.createOrg=async()=>{
     sec=firebase.initializeApp(CFG,"sec"+Date.now());
     const c=await sec.auth().createUserWithEmailAndPassword(ae,ap);await sec.auth().sendPasswordResetEmail(ae);await sec.auth().signOut();
     const ref=db.collection("orgs").doc(),b=db.batch();
-    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,multiSession,validUntil:0,createdAt:Date.now()});
+    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,multiSession,validUntil:0,createdAt:Date.now()});
     b.set(db.doc("orgs/"+ref.id+"/users/"+c.user.uid),{name:an,email:ae,role:"admin"});
     b.set(db.doc("userOrg/"+c.user.uid),{orgId:ref.id});
     await b.commit();await auditTo(ref.id,"Created","Organisation",name,"admin "+ae+" · modules: "+Object.keys(modules).filter(k=>modules[k]).join(", "));await loadOrgs();say(`${name} created. An invitation email was sent to ${ae}.`);
