@@ -262,8 +262,10 @@ const canEdit=()=>{
 };
 /* ---------- AUDIT LOG: who changed what (append-only, see rules) ---------- */
 const auditRec=(action,entity,ref,detail,extra)=>{
-  const rec={action,entity,ref:String(ref??""),detail:String(detail??"").slice(0,300),by:me?me.name:"",uid:me?me.uid:"",role:me?me.role:"",orgId:orgId||"",at:Date.now()};
+  const rec={action,entity,ref:String(ref??""),detail:String(detail??"").slice(0,300),by:me?me.name:"",uid:me?me.uid:"",at:Date.now()};
   if(extra&&typeof extra==="object"){
+    if(me&&me.role)rec.role=me.role;
+    if(typeof orgId!=="undefined"&&orgId)rec.orgId=orgId;
     ["prev","next","reason","txRef"].forEach(k=>{if(extra[k]!==undefined&&extra[k]!=="")rec[k]=String(extra[k]).slice(0,200)});
   }
   return rec;
