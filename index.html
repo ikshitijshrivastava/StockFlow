@@ -21,7 +21,15 @@ nav{display:flex;gap:4px;padding:8px 10px;overflow-x:auto;background:var(--head,
 .dp-tbl td.dp-val{min-width:120px;text-align:right}
 nav button{border:0;background:none;padding:8px 14px;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer;white-space:nowrap}
 nav button.on{background:var(--pri);color:#fff}
-main{max-width:980px;margin:0 auto;padding:12px}
+.layout{display:flex;align-items:flex-start;max-width:1280px;margin:0 auto;min-height:calc(100vh - 104px)}
+.sidebar{width:224px;flex-shrink:0;background:var(--card);border-right:1px solid var(--line);padding:10px 8px;position:sticky;top:102px;max-height:calc(100vh - 106px);overflow-y:auto}
+.sidebar .sb-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:4px 10px 8px}
+.sidebar button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;margin-bottom:3px}
+.sidebar button:hover{background:var(--bg)}
+.sidebar button.on{background:var(--pri);color:#fff;font-weight:600}
+.sb-mob{display:none}
+main{flex:1;min-width:0;max-width:1040px;margin:0 auto;padding:12px}
+@media (max-width:760px){.layout{display:block}.sidebar{width:100%;position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);display:none}.sidebar.open{display:block}.sb-mob{display:inline-block}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
 h2{margin:0 0 10px;font-size:18px}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
@@ -45,7 +53,7 @@ table.pr th,table.pr td{border:1px solid var(--ink)}
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:56px;text-align:center;font-size:13px}
 .sign div{border-top:1px solid var(--ink);padding-top:4px}
 .copy-break{page-break-after:always;break-after:page}.copy-break:last-child{page-break-after:auto;break-after:auto}.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.subtabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
-@media print{.topbar,header,nav,.noprint,.msg,.subtabs{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;margin:0}}
+@media print{.topbar,header,nav,.sidebar,.sb-mob,.noprint,.msg,.subtabs{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;margin:0}}
 .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
 label.chk{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--ink);margin:0}
 input[type=checkbox]{width:auto}
@@ -138,7 +146,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},viewingParty=null,viewingNote=null,noteDraft=null,fyFilter="",ewSub="projects",editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -146,13 +154,13 @@ const O=n=>db.collection("orgs/"+orgId+"/"+n);      // this organisation's colle
 const D=p=>db.doc("orgs/"+orgId+"/"+p);             // this organisation's document
 const ORG_CARDS=[
   ["items","Items & Excel upload"],["compliance","Compliance master"],["parties","Party master"],["setup","Initial setup"],["backup","Backup"],["whs","Warehouses"],["stock","Stock ledger"],
-  ["products","Products (kits)"],["challans","Delivery challans"],["ewayHub","E-Way & Projects (Rule 55)"],["bills","GST bills & e-way"],["offers","Offers & discounts"],
+  ["products","Products (kits)"],["quotes","Sales quotations"],["challans","Delivery challans"],["ewayHub","E-Way & Projects (Rule 55)"],["bills","GST bills & e-way"],["offers","Offers & discounts"],
   ["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],["reports","Reports & dashboards"],["users","User management"],
   ["audit","Audit log"],["company","Company & plan"],["help","Help & guide"],["searchBar","Search & Go to bar"]
 ];
 const USER_PERM_SCREENS=[
   ["items","Items"],["compliance","Compliance master"],["parties","Parties"],["setup","Initial setup"],["backup","Backup"],["whs","Warehouses"],["stock","Stock"],["products","Products"],
-  ["challans","Challans"],["ewayHub","E-Way & Projects"],["bills","Bills"],["offers","Offers"],["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],
+  ["quotes","Quotations"],["challans","Challans"],["ewayHub","E-Way & Projects"],["bills","Bills"],["offers","Offers"],["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],
   ["reports","Reports"],["users","Users"],["audit","Audit log"],["company","Company & plan"],["help","Help"]
 ];
 const has=m=>m==="users"?!!(org&&(!org.modules||org.modules.users!==false)):!!(org&&org.modules&&org.modules[m]);
@@ -176,7 +184,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};viewingParty=null;viewingNote=null;noteDraft=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -321,6 +329,7 @@ async function loadAll(){
   P.push((async()=>{try{const prj=await O("projects").orderBy("createdAt","desc").get();projects=prj.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.active!==false)}catch(e){projects=[]}})());
   P.push((async()=>{try{const ewb=await O("eway_bills").orderBy("generatedAt","desc").limit(500).get();ewayBills=ewb.docs.map(d=>({id:d.id,...d.data()}))}catch(e){ewayBills=[]}})());
   P.push((async()=>{try{const ec=await D("settings/ewayConfig").get();ewayConfig=ec.exists?ec.data():{}}catch(e){ewayConfig={}}})());
+  P.push((async()=>{try{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))}catch(e){quotes=[]}})());
   if(isAdmin())P.push((async()=>{const u=await O("users").get();users=u.docs.map(d=>({id:d.id,...d.data()}))})());
   await Promise.all(P);
   scheduleAutoBackupCheck();
@@ -336,10 +345,12 @@ function tabsFor(){
   };
   const isCA=me&&me.role==="ca";
   const purOn=has("purchase")&&(allow("purchases",null,true)||allow("intelligentUpload",null,true));
-  const t=[["items","Items","inventory"],["compliance","Compliance",null],["parties","Parties",null],["setup","Initial setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["challans","Challans","sales"],["ewayHub","E-Way & Projects",null],["bills","Bills","billing"],["offers","Offers","billing"]]
+  const t=[["items","Items","inventory"],["compliance","Compliance",null],["parties","Parties",null],["setup","Initial setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["quotes","Quotations","sales"],["challans","Challans","sales"],["ewayHub","E-Way & Projects",null],["bills","Bills","billing"],["offers","Offers","billing"]]
     .map(([k,l,m])=>({k,l,on:allow(k,m,(k!=="setup"&&k!=="compliance")||canEdit()||(k==="compliance"&&isCA))}));
   t.push({k:"purchases",l:"Purchase",on:purOn});
-  t.push({k:"reports",l:"Reports",on:allow("reports","reports",canEdit()||isCA)});
+  const repOn=allow("reports","reports",canEdit()||isCA);
+  t.push({k:"reports",l:"Reports",on:repOn});
+  t.push({k:"payRecv",l:"Payments & Receivables",on:repOn||allow("bills","billing",canBill())||purOn});
   const bOn=allow("backup",null,isAdmin());
   const uOn=allow("users","users",isAdmin());
   const aOn=allow("audit",null,isAdmin()||isCA);
@@ -351,20 +362,59 @@ function tabsFor(){
   if(cardOn("help"))t.push({k:"help",l:"Help",on:allow("help",null,true)});
   return t;
 }
-window.goTab=k=>{tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;noteDraft=null;viewingProject=null;editingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;permEditingUid=null;restorePending=true;if(k==="access"){loadAccessReport().then(draw);return}if(k==="audit"){loadAudit().then(draw);return}draw()};
+window.goTab=(k,sub)=>{
+  tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;viewingProject=null;editingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;permEditingUid=null;sideOpen=false;restorePending=true;
+  if(k==="ewayHub"&&sub)ewSub=sub;
+  if(k==="purchases"&&sub){
+    purMode=sub;
+    if(sub==="po"){dp=null;pu=pu||puNew()}
+    else if(sub==="manual"||sub==="intelligent"){pu=null;dp=dp||dpNew()}
+  }
+  if(orgId){const g=groupForTab(k,k==="ewayHub"?ewSub:"");if(g)navGroup=g}
+  if(k==="access"){loadAccessReport().then(draw);return}
+  if(k==="audit"){loadAudit().then(draw);return}
+  draw();
+};
+window.goGroup=gk=>{
+  navGroup=gk;sideOpen=true;
+  const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
+  const grp=MENU_GROUPS.find(g=>g.k===gk);
+  if(grp){
+    const first=grp.items.find(it=>tMap[it.tab]&&tMap[it.tab].on&&(!it.needIU||canIntelligentUpload()));
+    if(first){goTab(first.tab,first.sub);return}
+  }
+  draw();
+};
 function draw(){
   if(!me)return;                       // signed out: the sign-in screen is drawn by loginView
   syncDrafts();applyLook();
-  const ts=tabsFor();
+  const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,payRecv:payRecvView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  let navHtml="",sideHtml="";
+  if(!orgId){
+    navHtml=`<nav>${ts.map(t=>`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`).join("")}</nav>`;
+  }else{
+    const curG=groupForTab(tab,tab==="ewayHub"?ewSub:"")||navGroup||"masters";
+    navGroup=curG;
+    navHtml=`<nav><button class="sb-mob" onclick="sideOpen=!sideOpen;draw()" title="Toggle submenu">☰</button>${MENU_GROUPS.map(g=>`<button class="${curG===g.k?"on":""}" onclick="goGroup('${g.k}')">${g.l}</button>`).join("")}</nav>`;
+    const grp=MENU_GROUPS.find(g=>g.k===curG)||MENU_GROUPS[0];
+    const sbItems=grp.items.map(it=>{
+      const info=tMap[it.tab];
+      if(!info)return "";
+      const active=tab===it.tab&&(!it.sub||(it.tab==="ewayHub"&&ewSub===it.sub)||(it.tab==="purchases"&&purMode===it.sub));
+      const allowed=info.on&&(!it.needIU||canIntelligentUpload());
+      if(!allowed)return `<button style="opacity:.5" onclick="say('${esc(it.l)} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${esc(it.l)}</button>`;
+      return `<button class="${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
+    }).join("");
+    sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
+  }
+  const mainBody=`<main>${note}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   $("#app").innerHTML=`<div class="topbar"><header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small>
   ${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ New session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
-  <button class="b s" onclick="logOut()">Log out</button></header>
-  <nav>${ts.map(t=>t.on?`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`
-    :`<button style="opacity:.55" onclick="say('${t.l} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${t.l}</button>`).join("")}</nav></div>
-  <main>${note}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+  <button class="b s" onclick="logOut()">Log out</button></header>${navHtml}</div>
+  ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>`:mainBody}`;
   syncScrollers();
   persistDrafts();
   if(restorePending){restorePending=false;restoreFm()}
@@ -628,8 +678,8 @@ function calcOut(){
 let cd=null,cf={q:"",st:""},viewing=null;
 const ST={dispatched:["Awaiting verification","w"],verified:["Verified","ok"],cancelled:["Cancelled","x"]};
 const badge=s=>`<span class="badge ${ST[s][1]}">${ST[s][0]}</span>`;
-const cdNew=()=>({wh:(whs[0]||{}).id||"",date:today(),party:"",addr:"",gstin:"",phone:"",vehicle:"",note:"",kind:"item",lines:[]});
-function cdSync(){if(!cd)return;cd.wh=gv("cw");cd.date=gv("cdt");cd.party=gv("cp");cd.addr=gv("ca");cd.gstin=gv("cg");cd.phone=gv("cph");cd.vehicle=gv("cv");cd.note=gv("cn");cd.kind=gv("ck")||cd.kind}
+const cdNew=()=>({wh:(whs[0]||{}).id||"",date:today(),party:"",addr:"",gstin:"",phone:"",vehicle:"",note:"",returnable:false,kind:"item",lines:[]});
+function cdSync(){if(!cd)return;cd.wh=gv("cw");cd.date=gv("cdt");cd.party=gv("cp");cd.addr=gv("ca");cd.gstin=gv("cg");cd.phone=gv("cph");cd.vehicle=gv("cv");cd.note=gv("cn");cd.returnable=gv("cret")==="returnable";cd.kind=gv("ck")||cd.kind}
 function challansView(){
   if(viewing)return challanDetail();
   let form="";
@@ -644,7 +694,8 @@ function challansView(){
       <div><label>Party / customer</label><input id="cp" list="pl" value="${esc(cd.party)}"><datalist id="pl">${[...new Set(challans.map(c=>c.party))].map(p=>`<option value="${esc(p)}">`).join("")}</datalist></div>
       <div><label>Party GSTIN</label><input id="cg" value="${esc(cd.gstin)}"></div>
       <div><label>Phone</label><input id="cph" value="${esc(cd.phone)}"></div>
-      <div><label>Vehicle / transporter</label><input id="cv" value="${esc(cd.vehicle)}"></div></div>
+      <div><label>Vehicle / transporter</label><input id="cv" value="${esc(cd.vehicle)}"></div>
+      <div><label>Challan type (Returnable / Non-Returnable)</label><select id="cret"><option value="non_returnable" ${cd.returnable?"":"selected"}>Non-Returnable (Sales / Consumption)</option><option value="returnable" ${cd.returnable?"selected":""}>Returnable (Tools / Demo / Return back)</option></select></div></div>
       <div style="margin-top:8px"><label>Delivery address</label><input id="ca" value="${esc(cd.addr)}"></div>
       <div style="margin-top:8px"><label>Note</label><input id="cn" value="${esc(cd.note)}"></div>
       <h3>Lines</h3><div class="g">
@@ -707,7 +758,7 @@ window.createChallan=async()=>{
       const cs=await t.get(cref),n=(cs.exists&&cs.data().challan||0)+1;
       no="CH-"+String(n).padStart(4,"0");
       t.set(cref,{challan:n},{merge:true});
-      t.set(ref,{no,wh:cd.wh,whName:wName(cd.wh),date:cd.date||today(),party:cd.party.trim(),addr:cd.addr.trim(),gstin:cd.gstin.trim(),phone:cd.phone.trim(),vehicle:cd.vehicle.trim(),note:cd.note.trim(),
+      t.set(ref,{no,returnable:!!cd.returnable,challanKind:cd.returnable?"returnable_tools":"standard",wh:cd.wh,whName:wName(cd.wh),date:cd.date||today(),party:cd.party.trim(),addr:cd.addr.trim(),gstin:cd.gstin.trim(),phone:cd.phone.trim(),vehicle:cd.vehicle.trim(),note:cd.note.trim(),
         lines:cd.lines,exception:ex,status:"dispatched",createdBy:me.name,createdUid:me.uid,at,log:[{t:"Created and dispatched",by:me.name,at}]});
       Object.entries(nd).forEach(([i,n2])=>t.set(O("stock").doc(),stockDoc(cd.wh,i,"out",n2,no,ref.id,shortSet.has(i)?ex:null)));
       t.set(O("audit").doc(),auditRec(ex?"Exception dispatch":"Created","Challan",no,cd.party.trim()+" · "+cd.lines.length+" lines"+(ex?" · "+ex.reason:"")));
@@ -723,7 +774,8 @@ function challanDetail(){
   const showRet=live&&canCreateCh()&&anyPend,showBill=live&&canBill()&&anyPend&&!has("billing");
   const untouched=c.lines.every(l=>!l.billed&&!l.returned);
   const copies=print3Copies?["Copy 1: Original for Consignee","Copy 2: Duplicate for Transporter","Copy 3: Triplicate for Consignor"]:[""];
-  const chTitle=c.challanKind==="returnable_tools"?"RETURNABLE DELIVERY CHALLAN (RULE 55)":(c.challanKind==="return_tools"?"RETURN DELIVERY CHALLAN (TOOLS)":"DELIVERY CHALLAN (CGST RULE 55)");
+  const isRetCh=!!c.returnable||c.challanKind==="returnable_tools";
+  const chTitle=isRetCh?"RETURNABLE DELIVERY CHALLAN (RULE 55)":(c.challanKind==="return_tools"?"RETURN DELIVERY CHALLAN (TOOLS)":"NON-RETURNABLE DELIVERY CHALLAN (RULE 55)");
   const renderSheet=copyLabel=>`<div class="card sheet ${print3Copies?"copy-break":""}">
   <div class="top"><div>${logoTag()}<h2 style="margin:0">${esc(k.name||"Your company")}</h2><div class="mut">${esc(k.addr)}${k.phone?" · "+esc(k.phone):""}${k.gstin?"<br>GSTIN: "+esc(k.gstin):""}</div></div>
   <div style="text-align:right">${copyLabel?`<div style="font-size:12px;font-weight:700;color:var(--pri);margin-bottom:4px">${esc(copyLabel)}</div>`:""}<h2 style="margin:0">${chTitle}</h2><b>${esc(c.no)}</b><br>Date: ${dfmt(c.date)}<br>${badge(c.status)}${c.projectName?`<div class="mut">Project: ${esc(c.projectName)}</div>`:""}${c.ewayNo?`<div class="mut">E-Way Bill: <b>${esc(c.ewayNo)}</b></div>`:""}</div></div>
@@ -736,7 +788,7 @@ function challanDetail(){
   <button class="b" onclick="print3Copies=false;draw();window.print()">Print single copy</button>
   <button class="b s" onclick="print3CopyChallan()">Print 3-Copy Rule 55</button>
   ${live&&!c.ewayNo?`<button class="b s" onclick="openEwayForChallan('${esc(c.id)}')">+ Generate E-Way Bill</button>`:""}
-  ${live&&c.challanKind==="returnable_tools"&&anyPend&&canCreateCh()?`<button class="b s" onclick="createReturnToolChallan('${esc(c.id)}')">Create Return Challan</button>`:""}
+  ${live&&isRetCh&&anyPend&&canCreateCh()?`<button class="b s" onclick="createReturnToolChallan('${esc(c.id)}')">Create Return Challan</button>`:""}
   ${canVerify?`<button class="b" onclick="verifyCh()">Verify (manager)</button>`:""}
   ${canEdit()&&live&&untouched?`<button class="b d" onclick="cancelCh()">Cancel challan</button>`:""}</div>
   ${copies.map(renderSheet).join("</div>")}</div>
@@ -2130,7 +2182,11 @@ function purchasesView(){
   if(canCreateCh()){
     const poOn=cardOn("purchases")&&(hasUserPerm(me,"purchases")!==false);
     const iuOn=canIntelligentUpload();
-    form=`<div class="card"><div class="row" style="margin:0">${poOn?`<button class="b" onclick="pu=pu||puNew();draw()">+ New purchase order</button>`:""}${poOn||iuOn?`<button class="b s" onclick="dp=dp||dpNew();draw()">${iuOn?"+ Enter purchase invoice (Intelligent upload)":"+ Enter purchase invoice (no PO)"}</button>`:""}</div></div>`;
+    form=`<div class="card"><div class="row" style="margin:0">
+      ${poOn?`<button class="b ${purMode==="po"?"":"s"}" onclick="purMode='po';dp=null;pu=pu||puNew();draw()">+ Purchase order</button>`:""}
+      ${poOn?`<button class="b ${purMode==="manual"?"":"s"}" onclick="purMode='manual';pu=null;dp=dp||dpNew();draw()">+ Purchase manual</button>`:""}
+      ${iuOn?`<button class="b ${purMode==="intelligent"?"":"s"}" onclick="purMode='intelligent';pu=null;dp=dp||dpNew();draw()">+ Purchase (Intelligent upload)</button>`:""}
+    </div></div>`;
     if(pu&&poOn)form+=poFormView();
     if(dp&&(poOn||iuOn))form+=dpView();
   }
@@ -2988,13 +3044,44 @@ window.upl=async()=>{
   }catch(e){err(e)}
 };
 /* ---------- SETUP: opening stock and products for a new organisation ---------- */
+function setupUpdateBox(){
+  const rm=rulesMeta||{},owner=!!(me&&me.super);
+  const hasNew=!!(rm.build&&rm.build!==APP_BUILD);
+  const canTap=owner||!!rm.allowUserUpdate||!hasNew;
+  return `<div class="card" style="border-left:5px solid ${hasNew?"var(--pay)":"var(--pri)"}"><h2>App Version &amp; Update</h2>
+    <p class="mut">Installed copy: <b>v${esc(APP_BUILD)}</b>${rm.build?` · Latest published: <b>v${esc(rm.build)}</b>`:""}${rm.notes?`<br>${esc(rm.notes)}`:""}</p>
+    <div class="row">${hasNew?(canTap?`<button class="b" onclick="applyUpdate()">Update now to v${esc(rm.build)}</button>`:`<span class="mut">Update ready — vendor will enable one-tap update.</span>`):`<button class="b s" onclick="checkAndRefreshApp()">Check for updates &amp; refresh</button>`}</div>
+  </div>`;
+}
+window.checkAndRefreshApp=async()=>{
+  try{
+    const rm=await db.doc("meta/rules").get();
+    rulesMeta=rm.exists?rm.data():null;
+    if(rulesMeta&&rulesMeta.build&&rulesMeta.build!==APP_BUILD){
+      draw();return say("New version v"+rulesMeta.build+" found. Tap Update now.");
+    }
+    if(navigator.serviceWorker){const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}
+    say("You are on the latest version (v"+APP_BUILD+").");
+  }catch(e){err(e)}
+};
 function setupView(){
-  const counts=[["Items",items.length],["Warehouses",whs.length],["Stock lines",stock.length],["Products",products.length]];
-  return `<div class="card"><h2>Initial setup status</h2><div class="row" style="gap:24px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
-  <div class="card"><h2>Opening stock</h2><p class="mut">Stock already on hand when you start. One line per warehouse and item: <b>warehouse, item code, quantity</b>. The warehouse can be typed by name or code. Lines are added as opening stock, and the file is recorded in the audit log.</p>
+  const counts=[["Warehouses",whs.length],["Items",items.length],["Parties",parties.length],["Compliance",complianceRules.length],["Stock lines",stock.length],["Products",products.length],["Purchases",purchases.length]];
+  return `${setupUpdateBox()}
+  <div class="card"><h2>Initial setup status</h2><div class="row" style="gap:20px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
+  <div class="card"><h2>1. Bulk Upload Warehouses</h2><p class="mut">Columns: <b>warehouse name, location</b>. Existing warehouse names are skipped.</p>
+  <div class="row"><button class="b s" onclick="csvDownload('warehouses_template.csv',['warehouse name','location'],[['Main godown','Raipur'],['Solar shed','Bhanpuri']])">Download template</button><input type="file" id="wfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upWarehouses()">Upload warehouses</button></div></div>
+  <div class="card"><h2>2. Bulk Upload Items</h2><p class="mut">Upload your Item Master CSV/Excel (<b>code, name1…name8, unit, HSN, GST%, GST effective from</b>).</p>
+  <div class="row"><button class="b s" onclick="tplItems()">Download template</button><button class="b" onclick="goTab('items')">Open Items &amp; Excel upload</button></div></div>
+  <div class="card"><h2>3. Bulk Upload Parties (Customers &amp; Suppliers)</h2><p class="mut">Columns: <b>name, type (customer/supplier/both), gstin, phone, place, pincode, credit days, address</b>.</p>
+  <div class="row"><button class="b s" onclick="csvDownload('parties_template.csv',['name','type','gstin','phone','place','pincode','credit days','address'],[['C G SOLAR 26X27','supplier','22AEOPJ4470R3ZV','9039099021','Raipur','492001',15,'Golden Market Bhanpuri']])">Download template</button><input type="file" id="ptfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upParties()">Upload parties</button></div></div>
+  <div class="card"><h2>4. Bulk Upload Compliance Master (GST Applicability Dates)</h2><p class="mut">Columns: <b>HSN, GST%, applicable from (YYYY-MM-DD), note</b>.</p>
+  <div class="row"><button class="b s" onclick="csvDownload('compliance_template.csv',['HSN','GST%','applicable from','note'],[['85414300',5,'2025-09-22','Solar PV modules 5%'],['85369030',18,'2025-09-22','ACDB/DCDB 18%']])">Download template</button><input type="file" id="cmfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upCompliance()">Upload compliance rules</button></div></div>
+  <div class="card"><h2>5. Opening stock</h2><p class="mut">One line per warehouse and item: <b>warehouse, item code, quantity</b>. Lines are added as opening stock and recorded in the audit log.</p>
   <div class="row"><button class="b s" onclick="csvDownload('opening_stock_template.csv',['warehouse','item code','quantity'],[['Main godown','ITM001',25]])">Download template</button><input type="file" id="sfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upStock()">Upload opening stock</button></div></div>
-  <div class="card"><h2>Products (kits)</h2><p class="mut">A product is a bundle of items. One row per item: <b>product code, product name, item code, quantity per product</b>. Rows with the same product code form one product.</p>
-  <div class="row"><button class="b s" onclick="csvDownload('products_template.csv',['product code','product name','item code','quantity per product'],[['KIT01','Breakfast kit','ITM001',1],['KIT01','Breakfast kit','ITM002',2]])">Download template</button><input type="file" id="pfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upProd()">Upload products</button></div></div>`;
+  <div class="card"><h2>6. Products (kits)</h2><p class="mut">One row per item: <b>product code, product name, item code, quantity per product</b>.</p>
+  <div class="row"><button class="b s" onclick="csvDownload('products_template.csv',['product code','product name','item code','quantity per product'],[['KIT01','Breakfast kit','ITM001',1],['KIT01','Breakfast kit','ITM002',2]])">Download template</button><input type="file" id="pfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upProd()">Upload products</button></div></div>
+  <div class="card"><h2>7. Bulk Upload Purchases</h2><p class="mut">Columns: <b>invoice no, invoice date, supplier, supplier GSTIN, warehouse, item code, qty, rate, GST%</b>. Rows sharing the same invoice no + supplier are grouped into one purchase voucher and stock is posted inward.</p>
+  <div class="row"><button class="b s" onclick="csvDownload('purchases_bulk_template.csv',['invoice no','invoice date','supplier','supplier GSTIN','warehouse','item code','qty','rate','GST%'],[['INV-4610','2026-10-19','C G SOLAR 26X27','22AEOPJ4470R3ZV','Main godown','ITM001',10,1200,18]])">Download template</button><input type="file" id="pufile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upBulkPurchases()">Upload purchases</button></div></div>`;
 }
 function backupView(){
   const bs=backupStatus;
@@ -4252,7 +4339,7 @@ function expiringEwayAlerts(ewayList,nowMs,windowHours){
     }).sort((a,b)=>a.remMs-b.remMs);
 }
 function openReturnableTools(challanList){
-  return (challanList||[]).filter(c=>c&&c.status!=="cancelled"&&c.challanKind==="returnable_tools"&&(c.lines||[]).some(l=>pend(l)>0))
+  return (challanList||[]).filter(c=>c&&c.status!=="cancelled"&&(c.returnable===true||c.challanKind==="returnable_tools")&&(c.lines||[]).some(l=>pend(l)>0))
     .map(c=>({...c,openQty:rnd((c.lines||[]).reduce((a,l)=>a+pend(l),0))}));
 }
 /*PURE20-END*/
@@ -4762,5 +4849,382 @@ window.saveStateThreshold=async()=>{
     await loadAll();say(`Intra-state E-Way Bill threshold for State ${st} saved as ₹${th}.`);
   }catch(e){err(e)}
 };
+
+
+/*PURE21-BEGIN*/
+/* ---------- MENU GROUPING, BULK SETUP PARSERS & QUOTATION MATH (pure, tested in tests/test_round21.js) ---------- */
+const MENU_GROUPS=[
+  {k:"masters",l:"Masters",items:[
+    {tab:"items",l:"Items"},{tab:"products",l:"Products (Kits)"},{tab:"parties",l:"Parties"},
+    {tab:"whs",l:"Warehouses"},{tab:"compliance",l:"Compliance (GST)"},{tab:"offers",l:"Offers & Discounts"}
+  ]},
+  {k:"sales",l:"Sales & Dispatch",items:[
+    {tab:"quotes",l:"Quotations"},{tab:"challans",l:"Delivery Challans"},{tab:"bills",l:"GST Bills & Notes"},
+    {tab:"ewayHub",sub:"projects",l:"Projects & Batches (Rule 55)"},
+    {tab:"ewayHub",sub:"tools",l:"Returnable Tools at Site"},
+    {tab:"ewayHub",sub:"eways",l:"E-Way Bills & Lifecycle"}
+  ]},
+  {k:"purchase",l:"Purchase & Stock",items:[
+    {tab:"purchases",sub:"po",l:"Purchase Order"},
+    {tab:"purchases",sub:"manual",l:"Purchase Manual"},
+    {tab:"purchases",sub:"intelligent",l:"Purchase (Intelligent Upload)",needIU:true},
+    {tab:"stock",l:"Stock Ledger"}
+  ]},
+  {k:"reports",l:"Reports & Audit",items:[
+    {tab:"reports",l:"Business & GST Reports"},
+    {tab:"payRecv",l:"Payments & Receivables"},
+    {tab:"ewayHub",sub:"dashboard",l:"Compliance Dashboard"},
+    {tab:"audit",l:"Audit Log"}
+  ]},
+  {k:"setup",l:"Setup & Admin",items:[
+    {tab:"setup",l:"Initial Setup & Updates"},
+    {tab:"backup",l:"Backup"},
+    {tab:"users",l:"User Management"},
+    {tab:"company",l:"Company & Plan"},
+    {tab:"help",l:"Help & Guide"}
+  ]}
+];
+function groupForTab(t,sub){
+  for(const g of MENU_GROUPS){
+    if(g.items.some(it=>it.tab===t&&(!sub||!it.sub||it.sub===sub)))return g.k;
+  }
+  return "masters";
+}
+
+function parseWarehouseRows(rows,existingWhs){
+  const out={ok:false,rows:[],warnings:[],errors:[]};
+  if(!rows||rows.length<2){out.errors.push("The file needs a header row and at least one warehouse.");return out}
+  const hdr=(rows[0]||[]).map(h=>String(h??"").toLowerCase().replace(/[^a-z0-9]/g,""));
+  const ni=hdr.findIndex(h=>["warehousename","warehouse","name","godown"].includes(h));
+  const li=hdr.findIndex(h=>["location","city","address","place"].includes(h));
+  if(ni<0){out.errors.push("Missing column: warehouse name.");return out}
+  const seen=new Set((existingWhs||[]).map(w=>String(w.name||"").trim().toLowerCase()));
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r]||[],name=String(row[ni]??"").trim(),loc=li>=0?String(row[li]??"").trim():"";
+    if(!name)continue;
+    const key=name.toLowerCase();
+    if(seen.has(key)){out.warnings.push(`Row ${r+1}: "${name}" already exists, skipped.`);continue}
+    seen.add(key);out.rows.push({name,location:loc});
+  }
+  out.ok=out.rows.length>0;
+  if(!out.ok&&!out.errors.length)out.errors.push("No new warehouses found to upload.");
+  return out;
+}
+
+function parsePartyRows(rows){
+  const out={ok:false,rows:[],warnings:[],errors:[]};
+  if(!rows||rows.length<2){out.errors.push("The file needs a header row and at least one party.");return out}
+  const hdr=(rows[0]||[]).map(h=>String(h??"").toLowerCase().replace(/[^a-z0-9]/g,""));
+  const find=alts=>hdr.findIndex(h=>alts.includes(h));
+  const pos={name:find(["name","partyname","party","company"]),type:find(["type","partytype","role"]),gstin:find(["gstin","gst","gstno"]),
+    phone:find(["phone","mobile","whatsapp","contact"]),place:find(["place","city","town"]),pincode:find(["pincode","pin","zip"]),
+    creditDays:find(["creditdays","credit","days"]),addr:find(["address","addr"])};
+  if(pos.name<0){out.errors.push("Missing column: name.");return out}
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r]||[],g=k=>pos[k]>=0?String(row[pos[k]]??"").trim():"";
+    const name=g("name");if(!name)continue;
+    const rawT=g("type").toLowerCase();
+    const type=["customer","supplier","both"].includes(rawT)?rawT:(rawT.includes("sup")?"supplier":(rawT.includes("both")?"both":"customer"));
+    out.rows.push({name,type,gstin:g("gstin").toUpperCase(),phone:g("phone"),place:g("place"),pincode:g("pincode"),creditDays:Number(g("creditDays"))||0,addr:g("addr")});
+  }
+  out.ok=out.rows.length>0;
+  if(!out.ok)out.errors.push("No valid parties found in the file.");
+  return out;
+}
+
+function parseComplianceRows(rows){
+  const out={ok:false,rows:[],warnings:[],errors:[]};
+  if(!rows||rows.length<2){out.errors.push("The file needs a header row and at least one compliance rule.");return out}
+  const hdr=(rows[0]||[]).map(h=>String(h??"").toLowerCase().replace(/[^a-z0-9%]/g,""));
+  const find=alts=>hdr.findIndex(h=>alts.includes(h));
+  const hi=find(["hsn","hsnsac","hsncode"]),gi=find(["gst%","gst","gstrate","rate"]),di=find(["applicablefrom","effectivefrom","fromdate","date"]),ni=find(["note","remarks","notification"]);
+  if(hi<0||gi<0||di<0){out.errors.push("Missing required column(s): HSN, GST%, applicable from.");return out}
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r]||[],hsn=String(row[hi]??"").replace(/\D/g,""),gst=Number(String(row[gi]??"").replace(/[^0-9.]/g,"")),dt=String(row[di]??"").trim();
+    if(!hsn&&!dt)continue;
+    if(hsn.length<2){out.warnings.push(`Row ${r+1}: invalid HSN, skipped.`);continue}
+    if(!isFinite(gst)||gst<0||gst>100){out.warnings.push(`Row ${r+1} (${hsn}): invalid GST%, skipped.`);continue}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)){out.warnings.push(`Row ${r+1} (${hsn}): date must be YYYY-MM-DD, skipped.`);continue}
+    out.rows.push({hsn,gst,effectiveFrom:dt,note:ni>=0?String(row[ni]??"").trim():""});
+  }
+  out.ok=out.rows.length>0;
+  if(!out.ok)out.errors.push("No valid compliance rules found.");
+  return out;
+}
+
+function parseBulkPurchaseRows(rows,itemList,whList){
+  const out={ok:false,vouchers:[],warnings:[],errors:[]};
+  if(!rows||rows.length<2){out.errors.push("The file needs a header row and at least one purchase line.");return out}
+  const hdr=(rows[0]||[]).map(h=>String(h??"").toLowerCase().replace(/[^a-z0-9%]/g,""));
+  const find=alts=>hdr.findIndex(h=>alts.includes(h));
+  const pos={invNo:find(["invoiceno","invno","billno","no"]),invDate:find(["invoicedate","date","billdate"]),supplier:find(["supplier","vendor","party"]),
+    gstin:find(["suppliergstin","gstin","gstno"]),wh:find(["warehouse","godown","wh"]),item:find(["itemcode","code","item","sku"]),
+    qty:find(["qty","quantity"]),rate:find(["rate","price"]),gst:find(["gst%","gst","gstrate"])};
+  if(pos.supplier<0||pos.wh<0||pos.item<0||pos.qty<0){out.errors.push("Missing required column(s): supplier, warehouse, item code, qty.");return out}
+  const im=Object.fromEntries((itemList||[]).map(i=>[String(i.code||"").trim().toUpperCase(),i]));
+  const wm=Object.fromEntries((whList||[]).map(w=>[String(w.name||"").trim().toLowerCase(),w]));
+  const groups=new Map();
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r]||[],g=k=>pos[k]>=0?String(row[pos[k]]??"").trim():"";
+    const sup=g("supplier"),whName=g("wh"),ic=g("item").toUpperCase();
+    if(!sup&&!ic)continue;
+    const it=im[ic];if(!it){out.warnings.push(`Row ${r+1}: unknown item "${ic}", skipped.`);continue}
+    const w=wm[whName.toLowerCase()];if(!w){out.warnings.push(`Row ${r+1}: unknown warehouse "${whName}", skipped.`);continue}
+    const qty=Number(g("qty"))||0,rate=money(g("rate")),gst=g("gst")!==""?Number(g("gst"))||0:(Number(it.gst)||0);
+    if(!(qty>0)){out.warnings.push(`Row ${r+1} (${ic}): qty must be above zero, skipped.`);continue}
+    const invNo=g("invNo")||("BULK-"+r),invDate=g("invDate")||"";
+    const gk=sup.toLowerCase()+"|"+invNo.toLowerCase();
+    if(!groups.has(gk))groups.set(gk,{invoiceNo:invNo,invoiceDate:invDate,supplier:sup,gstin:g("gstin").toUpperCase(),wh:w.id,whName:w.name,lines:[]});
+    groups.get(gk).lines.push({code:it.id,name:it.name,hsn:it.hsn&&it.hsn!=="-"?it.hsn:"",unit:it.unit||"pcs",gst,ordered:qty,received:qty,rate});
+  }
+  out.vouchers=[...groups.values()];
+  out.ok=out.vouchers.length>0;
+  if(!out.ok)out.errors.push("No valid purchase lines found.");
+  return out;
+}
+
+function buildQuoteLines(rawLines,itemMap,prodList,inter,date,compRules){
+  const pmap=Object.fromEntries((prodList||[]).map(p=>[p.code,p]));
+  const descs=[];
+  (rawLines||[]).forEach(r=>{
+    const q=Number(r.qty)||0;if(!(q>0))return;
+    const dpct=Math.max(0,Math.min(100,Number(r.dpct)||0));
+    if(r.kind==="product"){
+      const p=pmap[r.code];if(!p)return;
+      const comps=p.lines||[],amt=money(r.rate)*q;
+      const weights=comps.map(c=>c.qty*q);
+      const amounts=splitByRatio(amt,weights);
+      const discTotal=money(amt*dpct/100),dsplit=splitByRatio(discTotal,amounts);
+      comps.forEach((c,j)=>{
+        const it=itemMap[c.item]||{},cq=rnd(c.qty*q);
+        descs.push({it,code:c.item,qty:cq,gross:amounts[j],disc:dsplit[j]||0,offer:dpct?dpct+"% off":"",from:p.code+" "+p.name,rate:cq?money(amounts[j]/cq):0});
+      });
+    }else{
+      const it=itemMap[r.code];if(!it)return;
+      const rt=money(r.rate),gross=money(q*rt),disc=money(gross*dpct/100);
+      descs.push({it,code:it.code,qty:q,gross,disc,offer:dpct?dpct+"% off":"",from:null,rate:rt});
+    }
+  });
+  return finishRows(descs,inter,null,date,compRules);
+}
+/*PURE21-END*/
+
+/* ---------- BULK SETUP UPLOAD HANDLERS ---------- */
+window.upWarehouses=async()=>{
+  const f=$("#wfile")&&$("#wfile").files[0];if(!f)return say("Choose a CSV or Excel file first.",true);
+  try{
+    const r=parseWarehouseRows(await readRows(f),allWhs);
+    if(!r.ok)return say(r.errors.concat(r.warnings).join(" "),true);
+    const b=db.batch();
+    r.rows.forEach(w=>b.set(O("warehouses").doc(),{name:w.name,location:w.location,active:true,createdAt:Date.now(),createdBy:me.name}));
+    await b.commit();
+    await audit("Bulk uploaded","Warehouse",f.name,r.rows.length+" warehouses");
+    await loadAll();say(`${r.rows.length} warehouse(s) added.`+(r.warnings.length?" "+r.warnings.join(" "):""));
+  }catch(e){err(e)}
+};
+window.upParties=async()=>{
+  const f=$("#ptfile")&&$("#ptfile").files[0];if(!f)return say("Choose a CSV or Excel file first.",true);
+  try{
+    const r=parsePartyRows(await readRows(f));
+    if(!r.ok)return say(r.errors.concat(r.warnings).join(" "),true);
+    for(let i=0;i<r.rows.length;i+=400){
+      const b=db.batch();
+      r.rows.slice(i,i+400).forEach(p=>b.set(O("parties").doc(),{...p,active:true,createdAt:Date.now(),createdBy:me.name,updatedAt:Date.now(),updatedBy:me.name}));
+      await b.commit();
+    }
+    await audit("Bulk uploaded","Party",f.name,r.rows.length+" parties");
+    await loadAll();say(`${r.rows.length} party record(s) uploaded.`);
+  }catch(e){err(e)}
+};
+window.upCompliance=async()=>{
+  const f=$("#cmfile")&&$("#cmfile").files[0];if(!f)return say("Choose a CSV or Excel file first.",true);
+  try{
+    const r=parseComplianceRows(await readRows(f));
+    if(!r.ok)return say(r.errors.concat(r.warnings).join(" "),true);
+    let next=[...(complianceRules||[])];
+    r.rows.forEach((row,idx)=>{
+      next=next.filter(x=>!(normHsn(x.hsn)===row.hsn&&x.effectiveFrom===row.effectiveFrom));
+      next.push({id:"r_"+Date.now().toString(36)+"_"+idx,...row,by:me.name,at:Date.now()});
+    });
+    await D("settings/compliance").set({rules:next,updatedBy:me.name,updatedAt:Date.now()},{merge:true});
+    await audit("Bulk uploaded","Compliance",f.name,r.rows.length+" rules");
+    await loadAll();say(`${r.rows.length} compliance GST rule(s) uploaded.`+(r.warnings.length?" "+r.warnings.join(" "):""));
+  }catch(e){err(e)}
+};
+window.upBulkPurchases=async()=>{
+  const f=$("#pufile")&&$("#pufile").files[0];if(!f)return say("Choose a CSV or Excel file first.",true);
+  try{
+    const r=parseBulkPurchaseRows(await readRows(f),items,whs);
+    if(!r.ok)return say(r.errors.concat(r.warnings).join(" "),true);
+    const at=Date.now(),kref=D("counters/purchase");
+    await db.runTransaction(async t=>{
+      const ks=await t.get(kref);let n=(ks.exists&&ks.data().po)||0;
+      r.vouchers.forEach(v=>{
+        n++;const no="PUR-"+String(n).padStart(4,"0"),ref=O("purchases").doc();
+        const dt=v.invoiceDate||today();
+        t.set(ref,{no,source:"bulk",date:dt,invoiceNo:v.invoiceNo,invoiceDate:dt,supplier:v.supplier,gstin:v.gstin,phone:"",addr:"",
+          wh:v.wh,whName:v.whName,lines:v.lines,payments:[],status:"received",createdBy:me.name,createdUid:me.uid,at,log:[{t:"Bulk uploaded purchase",by:me.name,at}]});
+        v.lines.forEach(l=>t.set(O("stock").doc(),stockDoc(v.wh,l.code,"in",l.received,no,ref.id,null)));
+      });
+      t.set(kref,{po:n},{merge:true});
+      t.set(O("audit").doc(),auditRec("Bulk uploaded","Purchase",f.name,r.vouchers.length+" purchase vouchers"));
+    });
+    await loadAll();say(`${r.vouchers.length} purchase voucher(s) uploaded and stock posted inward.`+(r.warnings.length?" "+r.warnings.join(" "):""));
+  }catch(e){err(e)}
+};
+
+/* ---------- PAYMENTS & RECEIVABLES REPORT ---------- */
+function payRecvView(){
+  const d=repData();
+  const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0));
+  const payTotal=money(d.pay.reduce((a,r)=>a+r.balance,0));
+  const recents=[];
+  (bills||[]).forEach(b=>{if(b.cancelled)return;(b.payments||[]).forEach(p=>recents.push({date:p.date||b.date,kind:"Receipt (In)",ref:b.no,party:b.party,mode:p.mode||"-",txRef:p.ref||"-",amount:money(p.amount)}))});
+  (purchases||[]).forEach(po=>{if(po.status==="cancelled")return;(po.payments||[]).forEach(p=>recents.push({date:p.date||po.date,kind:"Payment (Out)",ref:po.no,party:po.supplier,mode:p.mode||"-",txRef:p.ref||"-",amount:money(p.amount)}))});
+  recents.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  return `<div class="card"><h2>Payments &amp; Receivables Overview</h2>
+    <div class="row" style="gap:24px">
+      <div><div class="mut">Total Receivable (Customers)</div><div class="recv" style="font-size:24px;font-weight:700">₹${fmt(recvTotal)}</div></div>
+      <div><div class="mut">Total Payable (Suppliers)</div><div class="pay" style="font-size:24px;font-weight:700">₹${fmt(payTotal)}</div></div>
+      <div><div class="mut">Net Cash Position</div><div style="font-size:24px;font-weight:700">₹${fmt(money(recvTotal-payTotal))}</div></div>
+    </div></div>
+  <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 class="recv" style="margin:0">Customer Receivables (${d.recv.length})</h2><button class="b s" onclick="exportRep('recv')">Download CSV</button></div>
+    <div class="tw"><table><tr><th>Customer</th><th>Billed (₹)</th><th>Received (₹)</th><th>Balance Due (₹)</th></tr>
+    ${d.recv.map(r=>`<tr><td><b>${esc(r.party)}</b></td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`).join("")||`<tr><td colspan="4">No outstanding customer receivables.</td></tr>`}</table></div></div>
+  <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 class="pay" style="margin:0">Supplier Payables (${d.pay.length})</h2><button class="b s" onclick="exportRep('pay')">Download CSV</button></div>
+    <div class="tw"><table><tr><th>Supplier</th><th>Billed incl. GST (₹)</th><th>Paid (₹)</th><th>Balance Due (₹)</th></tr>
+    ${d.pay.map(r=>`<tr><td><b>${esc(r.supplier)}</b></td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="pay"><b>${fmt(r.balance)}</b></td></tr>`).join("")||`<tr><td colspan="4">No outstanding supplier payables.</td></tr>`}</table></div></div>
+  <div class="card"><h2>Recent Receipts &amp; Payments (${recents.length})</h2>
+    <div class="tw"><table><tr><th>Date</th><th>Type</th><th>Voucher</th><th>Party</th><th>Mode</th><th>Reference</th><th>Amount (₹)</th></tr>
+    ${recents.slice(0,100).map(x=>`<tr><td>${dfmt(x.date)}</td><td><span class="badge ${x.kind.startsWith("Receipt")?"ok":"w"}">${esc(x.kind)}</span></td><td><b>${esc(x.ref)}</b></td><td>${esc(x.party)}</td><td>${esc(x.mode)}</td><td>${esc(x.txRef)}</td><td><b>${fmt(x.amount)}</b></td></tr>`).join("")||`<tr><td colspan="7">No payments or receipts recorded yet.</td></tr>`}</table></div></div>`;
+}
+
+/* ---------- SALES QUOTATIONS MODULE ---------- */
+const qdNew=()=>({date:today(),validUntil:"",party:"",gstin:"",phone:"",addr:"",place:"",pincode:"",inter:false,terms:"Prices exclusive of transport unless stated. Validity 15 days.",lines:[{kind:"item",code:items[0]?items[0].id:"",qty:1,rate:"",dpct:""}]});
+window.qdPickParty=pid=>{
+  if(!qd)return;
+  const p=parties.find(x=>x.id===pid);if(!p)return;
+  qdSync();qd.party=p.name;qd.gstin=p.gstin||"";qd.phone=p.phone||"";qd.addr=p.addr||"";qd.place=p.place||"";qd.pincode=p.pincode||"";
+  qd.inter=isInterState((company||{}).gstin,p.gstin);draw();
+};
+function qdSync(){
+  if(!qd)return;
+  if($("#qt_dt"))qd.date=gv("qt_dt")||today();
+  if($("#qt_vu"))qd.validUntil=gv("qt_vu");
+  if($("#qt_p"))qd.party=gv("qt_p").trim();
+  if($("#qt_g"))qd.gstin=gv("qt_g").trim().toUpperCase();
+  if($("#qt_ph"))qd.phone=gv("qt_ph").trim();
+  if($("#qt_ad"))qd.addr=gv("qt_ad").trim();
+  if($("#qt_pl"))qd.place=gv("qt_pl").trim();
+  if($("#qt_pin"))qd.pincode=gv("qt_pin").trim();
+  if($("#qt_int"))qd.inter=!!$("#qt_int").checked;
+  if($("#qt_tm"))qd.terms=gv("qt_tm").trim();
+  qd.lines=qd.lines.map((l,i)=>{
+    const kEl=$("#ql_k"+i);
+    if(!kEl)return l;
+    const parts=kEl.value.split("|");
+    return {kind:parts[0]==="p"?"product":"item",code:parts[1]||"",qty:gv("ql_q"+i),rate:gv("ql_r"+i),dpct:gv("ql_d"+i)};
+  });
+}
+window.qdAddLine=()=>{if(!qd)return;qdSync();qd.lines.push({kind:"item",code:items[0]?items[0].id:"",qty:1,rate:"",dpct:""});draw()};
+window.qdDelLine=i=>{if(!qd)return;qdSync();qd.lines.splice(i,1);draw()};
+window.saveQuotation=async()=>{
+  if(!qd)return;
+  qdSync();
+  if(!qd.party)return say("Enter customer / party name.",true);
+  const im=itemsById(),dt=qd.date||today();
+  const lines=buildQuoteLines(qd.lines,im,products,qd.inter,dt,complianceRules);
+  if(!lines.length)return say("Add at least one item or product with quantity above zero.",true);
+  const tot=billTotals(lines),kref=D("counters/bill"),qref=O("quotes").doc(),at=Date.now();
+  let no;
+  try{
+    await db.runTransaction(async t=>{
+      const ckey="qt_"+(fyOf(dt)||"26-27");
+      const ks=await t.get(kref),n=((ks.exists&&ks.data()[ckey])||0)+1;
+      no=fyDocNo("QT",dt,n);
+      t.set(kref,{[ckey]:n},{merge:true});
+      t.set(qref,{no,date:dt,validUntil:qd.validUntil,party:qd.party,gstin:qd.gstin,phone:qd.phone,addr:qd.addr,place:qd.place,pincode:qd.pincode,
+        inter:!!qd.inter,terms:qd.terms,rawLines:qd.lines,lines,hsnSummary:hsnSummary(lines),...tot,status:"sent",createdBy:me.name,createdUid:me.uid,at});
+      t.set(O("audit").doc(),auditRec("Created","Quotation",no,`${qd.party} · ₹${fmt(tot.total)}`));
+    });
+    qd=null;viewingQuote=qref.id;await loadAll();say(`Quotation ${no} saved.`);
+  }catch(e){err(e)}
+};
+window.quoteToChallan=id=>{
+  const q=quotes.find(x=>x.id===id);if(!q)return;
+  const im=itemsById();
+  cd={...cdNew(),party:q.party||"",gstin:q.gstin||"",phone:q.phone||"",addr:q.addr||"",note:`Ref Quotation ${q.no}`,
+    lines:(q.lines||[]).map(l=>{const it=im[l.code]||{};return {kind:"item",ref:it.id||l.code,code:l.code,name:l.name,hsn:l.hsn,unit:l.unit||"pcs",out:l.qty,billed:0,returned:0}})};
+  tab="challans";viewing=null;draw();say(`Loaded Quotation ${q.no} into a new Delivery Challan.`);
+};
+window.quoteToBill=id=>{
+  const q=quotes.find(x=>x.id===id);if(!q)return;
+  bd={...bdNew(),mode:"direct",party:q.party||"",gstin:q.gstin||"",phone:q.phone||"",addr:q.addr||"",toPlace:q.place||"",toPincode:q.pincode||"",inter:!!q.inter,
+    direct:(q.lines||[]).map(l=>({kind:"item",code:l.code,qty:l.qty,rate:l.rate,dpct:""}))};
+  tab="bills";viewingBill=null;draw();say(`Loaded Quotation ${q.no} into a new Bill.`);
+};
+window.shareQuoteWhatsApp=id=>{
+  const q=quotes.find(x=>x.id===id);if(!q)return;
+  const k=company||{},ph=String(q.phone||"").replace(/\D/g,""),fullPh=ph.length===10?"91"+ph:ph;
+  const msg=[`Quotation *${q.no}* dated ${dfmt(q.date)}`,`From: *${k.name||"StockBill"}*`,`To: ${q.party}`,`Estimated Total (incl. GST): *₹${fmt(q.total)}*`,q.validUntil?`Valid until: ${dfmt(q.validUntil)}`:""].filter(Boolean).join("\n");
+  window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
+};
+function quotesView(){
+  if(viewingQuote){const q=quotes.find(x=>x.id===viewingQuote);if(q)return quoteDetail(q);viewingQuote=null}
+  let form="";
+  if(canCreateCh()||canBill()){
+    if(!qd){
+      form=`<div class="card"><div class="row" style="margin:0"><button class="b" onclick="qd=qdNew();draw()">+ New Quotation</button></div></div>`;
+    }else{
+      const im=itemsById(),prevLines=buildQuoteLines(qd.lines,im,products,qd.inter,qd.date||today(),complianceRules),prevTot=billTotals(prevLines);
+      form=`<div class="card" style="border:2px solid var(--pri)"><h2>New Sales Quotation</h2>
+        <div class="g">
+          <div><label>Pick saved party (optional)</label><select onchange="qdPickParty(this.value)"><option value="">Choose customer…</option>${(parties||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.gstin?" · "+esc(p.gstin):""}</option>`).join("")}</select></div>
+          <div><label>Quotation date</label><input id="qt_dt" type="date" value="${esc(qd.date)}"></div>
+          <div><label>Valid until</label><input id="qt_vu" type="date" value="${esc(qd.validUntil)}"></div>
+          <div><label>Customer / party name</label><input id="qt_p" value="${esc(qd.party)}"></div>
+          <div><label>Customer GSTIN</label><input id="qt_g" value="${esc(qd.gstin)}"></div>
+          <div><label>Phone / WhatsApp</label><input id="qt_ph" value="${esc(qd.phone)}"></div>
+          <div><label>City / place</label><input id="qt_pl" value="${esc(qd.place)}"></div>
+          <div><label>Pincode</label><input id="qt_pin" inputmode="numeric" value="${esc(qd.pincode)}"></div>
+        </div>
+        <div style="margin-top:8px"><label>Address</label><input id="qt_ad" value="${esc(qd.addr)}"></div>
+        <div style="margin-top:8px"><label>Terms &amp; notes</label><input id="qt_tm" value="${esc(qd.terms)}"></div>
+        <div class="row"><label class="chk"><input type="checkbox" id="qt_int" ${qd.inter?"checked":""} onchange="qdSync();draw()"> Inter-state supply (IGST)</label></div>
+        <div class="tw" style="margin-top:8px"><table><tr><th>Item / Product Kit</th><th>Qty</th><th>Rate / Unit (₹)</th><th>Disc %</th><th></th></tr>
+        ${qd.lines.map((l,i)=>{const key=(l.kind==="product"?"p|":"i|")+l.code;return `<tr><td><select id="ql_k${i}" onchange="qdSync();draw()">${dirOptions(key)}</select></td>
+          <td><input id="ql_q${i}" type="number" min="0" step="any" value="${esc(l.qty)}" style="width:85px"></td>
+          <td><input id="ql_r${i}" type="number" min="0" step="0.01" value="${esc(l.rate)}" style="width:110px"></td>
+          <td><input id="ql_d${i}" type="number" min="0" max="100" step="0.01" value="${esc(l.dpct)}" style="width:70px"></td>
+          <td><button class="b d" onclick="qdDelLine(${i})">Remove</button></td></tr>`}).join("")}</table></div>
+        <div class="row"><button class="b s" onclick="qdAddLine()">+ Add line</button><button class="b s" onclick="qdSync();draw()">Update preview</button></div>
+        ${prevLines.length?previewHtml(prevLines,prevTot):""}
+        <div class="row"><button class="b" onclick="saveQuotation()">Save Quotation</button><button class="b s" onclick="qd=null;draw()">Cancel</button></div>
+      </div>`;
+    }
+  }
+  return form+`<div class="card"><h2>Sales Quotations (${quotes.length})</h2>
+    <div class="tw"><table><tr><th>Quote No.</th><th>Date</th><th>Valid Until</th><th>Customer</th><th>Total (₹)</th><th>Status</th></tr>
+    ${quotes.map(q=>`<tr style="cursor:pointer" onclick="viewingQuote='${esc(q.id)}';draw()"><td><b>${esc(q.no)}</b></td><td>${dfmt(q.date)}</td><td>${q.validUntil?dfmt(q.validUntil):"-"}</td><td>${esc(q.party)}</td><td><b>${fmt(q.total)}</b></td><td><span class="badge ok">${esc(q.status||"sent")}</span></td></tr>`).join("")||`<tr><td colspan="6">No quotations yet. Tap + New Quotation above.</td></tr>`}
+    </table></div></div>`;
+}
+function quoteDetail(q){
+  const k=company||{};
+  return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewingQuote=null;draw()">← All quotations</button><button class="b" onclick="window.print()">Print quotation</button>
+    <button class="b s" onclick="shareQuoteWhatsApp('${esc(q.id)}')">Share on WhatsApp</button>
+    ${canCreateCh()?`<button class="b s" onclick="quoteToChallan('${esc(q.id)}')">Convert to Challan</button>`:""}
+    ${canBill()?`<button class="b s" onclick="quoteToBill('${esc(q.id)}')">Convert to Bill</button>`:""}</div>
+  <div class="card sheet">
+    <div class="top"><div>${logoTag()}<h2 style="margin:0">${esc(k.name||"Your company")}</h2><div class="mut">${esc(k.addr)}${k.phone?" · "+esc(k.phone):""}${k.gstin?"<br>GSTIN: "+esc(k.gstin):""}</div></div>
+    <div style="text-align:right"><h2 style="margin:0">QUOTATION / ESTIMATE</h2><b>${esc(q.no)}</b><br>Date: ${dfmt(q.date)}${q.validUntil?"<br>Valid until: "+dfmt(q.validUntil):""}</div></div>
+    <div style="margin-bottom:10px"><label>Prepared for</label><b>${esc(q.party)}</b>${q.gstin?"<br>GSTIN: "+esc(q.gstin):""}${q.phone?"<br>Ph: "+esc(q.phone):""}${q.addr?"<br>"+esc(q.addr):""}</div>
+    <div class="tw"><table class="pr"><tr><th>#</th><th>Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Taxable</th>${q.inter?"<th>IGST %</th><th>IGST</th>":"<th>CGST %</th><th>CGST</th><th>SGST %</th><th>SGST</th>"}<th>Amount</th></tr>
+    ${(q.lines||[]).map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:normal">${esc(l.code+" – "+l.name)}${l.from?`<div class="mut">Kit: ${esc(l.from)}</div>`:""}</td><td>${esc(l.hsn)}</td><td>${l.qty} ${esc(l.unit)}</td><td>${fmt(l.rate)}</td><td>${fmt(l.taxable)}</td>${q.inter?`<td>${pct(l.gst)}%</td><td>${fmt(l.igst)}</td>`:`<td>${pct(l.gst/2)}%</td><td>${fmt(l.cgst)}</td><td>${pct(l.gst/2)}%</td><td>${fmt(l.sgst)}</td>`}<td>${fmt(l.amount)}</td></tr>`).join("")}</table></div>
+    ${hsnSummaryHtml(q.lines||[],true)}
+    <div class="row" style="justify-content:flex-end"><table style="max-width:320px"><tr><td>Taxable</td><td>${fmt(q.taxable)}</td></tr>${q.inter?`<tr><td>IGST</td><td>${fmt(q.igst)}</td></tr>`:`<tr><td>CGST</td><td>${fmt(q.cgst)}</td></tr><tr><td>SGST</td><td>${fmt(q.sgst)}</td></tr>`}<tr><td>Round off</td><td>${fmt(q.roundOff)}</td></tr><tr><td><b>Estimated Total</b></td><td><b>${fmt(q.total)}</b></td></tr></table></div>
+    ${q.terms?`<p class="mut" style="margin-top:10px"><b>Terms &amp; Notes:</b> ${esc(q.terms)}</p>`:""}
+    <div class="sign"><div>Prepared by<br>${esc(q.createdBy)}</div><div></div><div>Authorised signatory</div></div>
+  </div>`;
+}
 
 </script></body></html>
