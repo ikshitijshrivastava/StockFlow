@@ -5583,7 +5583,7 @@ const stockBalId=(wh,item)=>String(wh||"").replace(/[^A-Za-z0-9_-]/g,"_")+"__"+S
 function simulateStockTx(initialBalances,op,opts){
   opts=opts||{};
   const allowNegative=!!opts.allowNegative;
-  const seenKeys=opts.seenKeys instanceof Set?opts.seenKeys:new Set();
+  const seenKeys=opts.seenKeys&&typeof opts.seenKeys.has==="function"&&typeof opts.seenKeys.add==="function"?opts.seenKeys:new Set();
   const next={...(initialBalances||{})};
   if(op.txKey&&seenKeys.has(op.txKey)){
     return {ok:true,duplicate:true,balances:next,ledger:[]};
