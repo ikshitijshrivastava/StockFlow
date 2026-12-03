@@ -35,9 +35,13 @@ h2{margin:0 0 10px;font-size:18px}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 label{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
 input,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--card);color:var(--ink)}
-button.b{background:var(--pri);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
-button.b:hover{background:var(--pri2)}button.s{background:var(--card);color:var(--pri);border:1px solid var(--pri)}
-button.d{background:#fff;color:var(--bad);border:1px solid var(--bad)}
+button.b{background:var(--pri);color:#fff;border:1px solid var(--pri);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer;line-height:1.25}
+button.b:hover,button.b:focus-visible{background:var(--pri2);color:#fff;border-color:var(--pri2)}
+button.b.s,button.s{background:var(--card);color:var(--pri-ink,var(--pri));border:1px solid var(--pri-ink,var(--pri))}
+button.b.s:hover,button.b.s:focus-visible,button.s:hover,button.s:focus-visible{background:var(--pri);color:#fff;border-color:var(--pri)}
+button.b.d,button.d{background:var(--card);color:var(--bad);border:1px solid var(--bad)}
+button.b.d:hover,button.b.d:focus-visible,button.d:hover,button.d:focus-visible{background:var(--bad-solid,var(--bad));color:#fff;border-color:var(--bad-solid,var(--bad))}
+button.b:disabled{opacity:.55;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{color:var(--mut);font-weight:600}
@@ -59,7 +63,7 @@ label.chk{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--ink
 input[type=checkbox]{width:auto}
 .clogo{height:30px;margin-right:8px;vertical-align:middle;border-radius:4px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
-.mbox{background:#fff;border-radius:12px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
+.mbox{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
 
 .ex-short{--exbg:#fff3cd;--exbd:#d97706}.ex-over{--exbg:#dbeafe;--exbd:#2563eb}.ex-bill{--exbg:#ede9fe;--exbd:#7c3aed}
 .ex-direct{--exbg:#fce7f3;--exbd:#db2777}.ex-del{--exbg:#fee2e2;--exbd:#dc2626}.ex-dup{--exbg:#fef3c7;--exbd:#b45309}.ex-other{--exbg:#e5e7eb;--exbd:#6b7280}
@@ -100,6 +104,14 @@ header{flex-wrap:wrap;gap:8px;padding:9px 14px}
 .hd-txt small{font-size:12px;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-acts{display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:nowrap}
 .hd-acts button.b{padding:7px 11px;font-size:13px;white-space:nowrap}
+.hd-acts button.b.s{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.6)}
+.hd-acts button.b.s:hover,.hd-acts button.b.s:focus-visible{background:#fff;color:var(--pri);border-color:#fff}
+.g>div{min-width:0}
+.fg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:10px}
+.fg-pair{min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
+.fg-in{display:flex;gap:6px;align-items:stretch}
+.fg-in input,.fg-in select{flex:1;min-width:0}
+.fg-in button.b{flex-shrink:0;white-space:nowrap;padding:8px 12px}
 nav{-webkit-overflow-scrolling:touch;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 .subtabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;scrollbar-width:none}
@@ -147,7 +159,7 @@ th,td{vertical-align:top}
   .g{grid-template-columns:1fr 1fr}
 }
 @media (max-width:540px){
-  .g{grid-template-columns:1fr}
+  .g,.fg-grid{grid-template-columns:1fr}
   input,select{font-size:16px;padding:10px}
   button.b{min-height:38px;padding:8px 12px;font-size:14px}
   .hd-acts button.b{min-height:32px;padding:5px 8px;font-size:12px}
@@ -2596,7 +2608,8 @@ function paletteGrid(){
 }
 function applyLook(){
   const p=PALETTES[curTheme()]||PALETTES.green,r=document.documentElement.style;
-  const set={"--pri":p.pri,"--pri2":p.pri2,"--bg":p.bg,"--head":p.head,"--card":p.card,"--ink":p.ink,"--mut":p.mut,"--line":p.line,
+  const isDark=curTheme()==="midnight";
+  const set={"--pri":p.pri,"--pri2":p.pri2,"--pri-ink":isDark?"#7dd3fc":p.pri,"--bad-solid":isDark?"#dc2626":p.bad,"--bg":p.bg,"--head":p.head,"--card":p.card,"--ink":p.ink,"--mut":p.mut,"--line":p.line,
     "--bad":p.bad,"--ok":p.ok,"--recv":p.recv,"--pay":p.pay,"--okbg":p.okbg,"--badbg":p.badbg,"--warnbg":p.warnbg,"--warnink":p.warnink,"--chip":p.chip};
   Object.entries(set).forEach(([k,v])=>r.setProperty(k,v));
   const name=(org&&(org.appName||org.name))||"StockBill";
@@ -3917,21 +3930,15 @@ function orgsView(){
     </div>
   </div>
   <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" ${o.multiSession?"checked":""} onchange="setMultiSession('${o.id}',this.checked)"> Allow multiple sessions on one device</label></div>
-  <div class="g" style="margin-top:8px">
-    <div><label>User limit (0 = unlimited)</label><input id="mu_${o.id}" type="number" min="0" value="${Number(o.maxUsers)||0}"></div>
-    <div style="align-self:end"><button class="b s" onclick="setMaxUsers('${o.id}')">Save user limit</button></div>
-    <div><label>Session limit (0 = unlimited)</label><input id="ms_${o.id}" type="number" min="0" value="${Number(o.maxSessions)||0}"></div>
-    <div style="align-self:end"><button class="b s" onclick="setMaxSessions('${o.id}')">Save session limit</button></div>
-    <div><label>Active devices per user (0 = unlimited)</label><input id="md_${o.id}" type="number" min="0" value="${Number(o.maxDevices)||0}"></div>
-    <div style="align-self:end"><button class="b s" onclick="setMaxDevices('${o.id}')">Save device limit</button></div>
-    <div><label>Monthly OCR pages (0 = unlimited)</label><input id="mo_${o.id}" type="number" min="0" value="${Number(o.maxOcrPages)||0}"></div>
-    <div style="align-self:end"><button class="b s" onclick="setMaxOcr('${o.id}')">Save OCR quota</button></div>
-    <div><label>Valid until (blank = no expiry)</label><input type="date" value="${ymd(o.validUntil)}" onchange="setValid('${o.id}',this.value)"></div>
+  <div class="fg-grid">
+    <div class="fg-pair"><label>User limit (0 = unlimited)</label><div class="fg-in"><input id="mu_${o.id}" type="number" min="0" value="${Number(o.maxUsers)||0}"><button class="b s" onclick="setMaxUsers('${o.id}')">Save</button></div></div>
+    <div class="fg-pair"><label>Session limit (0 = unlimited)</label><div class="fg-in"><input id="ms_${o.id}" type="number" min="0" value="${Number(o.maxSessions)||0}"><button class="b s" onclick="setMaxSessions('${o.id}')">Save</button></div></div>
+    <div class="fg-pair"><label>Active devices per user (0 = unlimited)</label><div class="fg-in"><input id="md_${o.id}" type="number" min="0" value="${Number(o.maxDevices)||0}"><button class="b s" onclick="setMaxDevices('${o.id}')">Save</button></div></div>
+    <div class="fg-pair"><label>Monthly OCR pages (0 = unlimited)</label><div class="fg-in"><input id="mo_${o.id}" type="number" min="0" value="${Number(o.maxOcrPages)||0}"><button class="b s" onclick="setMaxOcr('${o.id}')">Save</button></div></div>
+    <div class="fg-pair"><label>Valid until (blank = no expiry)</label><input type="date" value="${ymd(o.validUntil)}" onchange="setValid('${o.id}',this.value)"></div>
+    <div class="fg-pair"><label>Web page name</label><div class="fg-in"><input id="wn_${o.id}" value="${esc(o.appName||o.name)}"><button class="b s" onclick="setAppName('${o.id}')">Save</button></div></div>
+    <div class="fg-pair"><label>Web address${o.slug?" ("+esc(o.slug)+".pages.dev)":" (letters, digits, hyphens)"}</label><div class="fg-in"><input id="sl_${o.id}" value="${esc(o.slug||"")}" placeholder="sri-solar"><button class="b s" onclick="setSlug('${o.id}')">Save</button></div></div>
   </div>
-  <div class="g" style="margin-top:8px"><div><label>Web page name</label><input id="wn_${o.id}" value="${esc(o.appName||o.name)}"></div></div>
-  <div class="row"><button class="b s" onclick="setAppName('${o.id}')">Save web page name</button></div>
-  <div class="g" style="margin-top:8px"><div><label>Web address (letters, digits, hyphens)</label><input id="sl_${o.id}" value="${esc(o.slug||"")}" placeholder="sri-solar"></div></div>
-  <div class="row"><button class="b s" onclick="setSlug('${o.id}')">Save web address${o.slug?" ("+esc(o.slug)+".pages.dev)":""}</button></div>
   <div class="row"><button class="b" onclick="enterOrg('${o.id}')">Open</button><button class="b s" onclick="setAll('${o.id}',true)">Enable all</button><button class="b s" onclick="setAll('${o.id}',false)">Disable all</button>
   <button class="b ${o.active===false?"":"d"}" onclick="setActive('${o.id}',${o.active===false})">${o.active===false?"Reactivate":"Suspend organisation"}</button></div></div>`).join("")||`<div class="card mut">No organisations yet.</div>`}
   <div class="card"><h2>Import data from the old single-company version</h2><p class="mut">Copies items, warehouses, stock, products, challans, company details, counters and users into one organisation. Safe to re-run. Skip this if you are starting fresh.</p>
