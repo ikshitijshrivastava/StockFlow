@@ -30,17 +30,23 @@ nav button.on{background:var(--pri);color:#fff}
 .sb-mob{display:none}
 main{flex:1;min-width:0;max-width:1040px;margin:0 auto;padding:12px}
 @media (max-width:760px){.layout{display:block}.sidebar{width:100%;position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);display:none}.sidebar.open{display:block}.sb-mob{display:inline-block}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;min-width:0;max-width:100%;overflow-wrap:break-word}
 h2{margin:0 0 10px;font-size:18px}
-.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px}
 label{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
-input,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--card);color:var(--ink)}
-button.b{background:var(--pri);color:#fff;border:1px solid var(--pri);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer;line-height:1.25}
-button.b:hover,button.b:focus-visible{background:var(--pri2);color:#fff;border-color:var(--pri2)}
-button.b.s,button.s{background:var(--card);color:var(--pri-ink,var(--pri));border:1px solid var(--pri-ink,var(--pri))}
-button.b.s:hover,button.b.s:focus-visible,button.s:hover,button.s:focus-visible{background:var(--pri);color:#fff;border-color:var(--pri)}
-button.b.d,button.d{background:var(--card);color:var(--bad);border:1px solid var(--bad)}
-button.b.d:hover,button.b.d:focus-visible,button.d:hover,button.d:focus-visible{background:var(--bad-solid,var(--bad));color:#fff;border-color:var(--bad-solid,var(--bad))}
+input,select{width:100%;min-width:0;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--card);color:var(--ink)}
+input[type="date"]{min-width:0;max-width:100%}
+button.b,label.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pri);color:#fff;border:1px solid var(--pri);border-radius:8px;padding:9px 14px;font:inherit;font-size:14px;cursor:pointer;line-height:1.25;text-align:center;margin:0;max-width:100%;-webkit-tap-highlight-color:transparent}
+button.b.s,button.s,label.b.s{background:var(--card);color:var(--pri-ink,var(--pri));border:1px solid var(--pri-ink,var(--pri))}
+button.b.d,button.d,label.b.d{background:var(--card);color:var(--bad);border:1px solid var(--bad)}
+button.b:focus-visible,label.b:focus-visible{outline:2px solid var(--pri-ink,var(--pri));outline-offset:2px}
+button.b:active,label.b:active{opacity:.86}
+@media (hover:hover){
+  button.b:hover,label.b:hover{background:var(--pri2);color:#fff;border-color:var(--pri2)}
+  button.b.s:hover,button.s:hover,label.b.s:hover{background:var(--pri);color:#fff;border-color:var(--pri)}
+  button.b.d:hover,button.d:hover,label.b.d:hover{background:var(--bad-solid,var(--bad));color:#fff;border-color:var(--bad-solid,var(--bad))}
+}
 button.b:disabled{opacity:.55;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
@@ -105,7 +111,7 @@ header{flex-wrap:wrap;gap:8px;padding:9px 14px}
 .hd-acts{display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:nowrap}
 .hd-acts button.b{padding:7px 11px;font-size:13px;white-space:nowrap}
 .hd-acts button.b.s{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.6)}
-.hd-acts button.b.s:hover,.hd-acts button.b.s:focus-visible{background:#fff;color:var(--pri);border-color:#fff}
+@media (hover:hover){.hd-acts button.b.s:hover{background:#fff;color:var(--pri);border-color:#fff}}
 .g>div{min-width:0}
 .fg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:10px}
 .fg-pair{min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
@@ -156,10 +162,10 @@ th,td{vertical-align:top}
   h2{font-size:17px}
   #itgrid{font-size:13px}
   #itgrid td{min-width:96px}
-  .g{grid-template-columns:1fr 1fr}
+  .g{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:540px){
-  .g,.fg-grid{grid-template-columns:1fr}
+  .g,.fg-grid,.kpi-grid{grid-template-columns:minmax(0,1fr)}
   input,select{font-size:16px;padding:10px}
   button.b{min-height:38px;padding:8px 12px;font-size:14px}
   .hd-acts button.b{min-height:32px;padding:5px 8px;font-size:12px}
@@ -255,7 +261,13 @@ const canEdit=()=>{
   return p!==null?p:(me.role==="admin"||me.role==="manager");
 };
 /* ---------- AUDIT LOG: who changed what (append-only, see rules) ---------- */
-const auditRec=(action,entity,ref,detail)=>({action,entity,ref:String(ref??""),detail:String(detail??"").slice(0,300),by:me?me.name:"",uid:me?me.uid:"",at:Date.now()});
+const auditRec=(action,entity,ref,detail,extra)=>{
+  const rec={action,entity,ref:String(ref??""),detail:String(detail??"").slice(0,300),by:me?me.name:"",uid:me?me.uid:"",role:me?me.role:"",orgId:orgId||"",at:Date.now()};
+  if(extra&&typeof extra==="object"){
+    ["prev","next","reason","txRef"].forEach(k=>{if(extra[k]!==undefined&&extra[k]!=="")rec[k]=String(extra[k]).slice(0,200)});
+  }
+  return rec;
+};
 const auditTo=(oid,action,entity,ref,detail)=>db.collection("orgs/"+oid+"/audit").add(auditRec(action,entity,ref,detail)).catch(e=>console.warn("audit write failed",e));
 const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
@@ -566,7 +578,23 @@ window.addMove=async()=>{
       if(!ex)return;
     }
   }
-  try{await O("stock").add({wh,item,type,qty,ref,by:me.name,at:Date.now(),exception:ex});await audit(ex?"Exception stock "+type:"Stock "+type,"Stock",iItemLabel(item),wName(wh)+" · qty "+qty+(ref?" · "+ref:"")+(ex?" · "+ex.reason:""));await loadAll();say(ex?"Movement saved with self-approved exception.":"Movement saved.")}catch(e){err(e)}
+  const allowNeg=!(org&&org.allowNegativeStock===false);
+  if((type==="out"||type==="damage")&&!allowNeg&&qty>have)return say(`Negative stock is disabled for this organisation (${iItemLabel(item)}: need ${qty}, have ${have}).`,true);
+  const delta=(type==="in"||type==="return")?qty:-qty;
+  try{
+    await db.runTransaction(async t=>{
+      const balRef=D("stock_balances/"+stockBalId(wh,item));
+      const balSnap=await t.get(balRef);
+      const curAvail=balSnap.exists?Number(balSnap.data().avail)||0:have;
+      const nextAvail=rnd(curAvail+delta);
+      if(delta<0&&nextAvail<0&&!ex)throw new Error(`Stock changed concurrently (${iItemLabel(item)}: only ${curAvail} available now). Refresh and try again.`);
+      if(delta<0&&nextAvail<0&&!allowNeg)throw new Error(`Negative stock is disabled for this organisation (${iItemLabel(item)}: only ${curAvail} available).`);
+      t.set(balRef,{wh,item,avail:nextAvail,updatedAt:Date.now(),lastRef:ref||type},{merge:true});
+      t.set(O("stock").doc(),{wh,item,type,qty,ref,by:me.name,at:Date.now(),exception:ex});
+      t.set(O("audit").doc(),auditRec(ex?"Exception stock "+type:"Stock "+type,"Stock",iItemLabel(item),wName(wh)+" · qty "+qty+(ref?" · "+ref:"")+(ex?" · "+ex.reason:""),{prev:String(curAvail),next:String(nextAvail),reason:ex?ex.reason:""}));
+    });
+    await loadAll();say(ex?"Movement saved with self-approved exception.":"Movement saved atomically.");
+  }catch(e){err(e)}
 };
 
 /* ---------- USERS (organisation admin) ---------- */
@@ -831,13 +859,28 @@ window.createChallan=async()=>{
     }
     const ref=O("challans").doc(),cref=D("counters/main"),at=Date.now();
     let no;
+    const allowNeg=!(org&&org.allowNegativeStock===false);
+    if(shorts.length&&!allowNeg)return say("Negative stock is disabled for this organisation: "+shorts.map(x=>`${iName(x.i)} (need ${x.n}, have ${x.h})`).join("; "),true);
     await db.runTransaction(async t=>{
       const cs=await t.get(cref),n=(cs.exists&&cs.data().challan||0)+1;
+      // Atomic read-before-write on per-warehouse per-item stock_balances to prevent concurrent over-dispatch
+      const ndEntries=Object.entries(nd);
+      const balReads=await Promise.all(ndEntries.map(([itemId])=>t.get(D("stock_balances/"+stockBalId(cd.wh,itemId)))));
+      const nextBals=[];
+      ndEntries.forEach(([itemId,qtyOut],idx)=>{
+        const snap=balReads[idx];
+        const curAvail=snap.exists?Number(snap.data().avail)||0:avail(b[cd.wh+"|"+itemId]);
+        const nextAvail=rnd(curAvail-qtyOut);
+        if(nextAvail<0&&!allowNeg)throw new Error(`Concurrent stock check failed: ${iName(itemId)} has only ${curAvail} available, need ${qtyOut}.`);
+        if(nextAvail<0&&!shortSet.has(itemId))throw new Error(`Stock changed while you were creating this challan: ${iName(itemId)} now has ${curAvail}, need ${qtyOut}. Refresh and review.`);
+        nextBals.push({ref:D("stock_balances/"+stockBalId(cd.wh,itemId)),wh:cd.wh,item:itemId,avail:nextAvail});
+      });
       no="CH-"+String(n).padStart(4,"0");
       t.set(cref,{challan:n},{merge:true});
+      nextBals.forEach(nb=>t.set(nb.ref,{wh:nb.wh,item:nb.item,avail:nb.avail,updatedAt:at,lastRef:no},{merge:true}));
       t.set(ref,{no,returnable:!!cd.returnable,challanKind:cd.returnable?"returnable_tools":"standard",wh:cd.wh,whName:wName(cd.wh),date:cd.date||today(),party:cd.party.trim(),addr:cd.addr.trim(),gstin:cd.gstin.trim(),phone:cd.phone.trim(),vehicle:cd.vehicle.trim(),note:cd.note.trim(),
         lines:cd.lines,exception:ex,status:"dispatched",createdBy:me.name,createdUid:me.uid,at,log:[{t:"Created and dispatched",by:me.name,at}]});
-      Object.entries(nd).forEach(([i,n2])=>t.set(O("stock").doc(),stockDoc(cd.wh,i,"out",n2,no,ref.id,shortSet.has(i)?ex:null)));
+      ndEntries.forEach(([i,n2])=>t.set(O("stock").doc(),stockDoc(cd.wh,i,"out",n2,no,ref.id,shortSet.has(i)?ex:null)));
       t.set(O("audit").doc(),auditRec(ex?"Exception dispatch":"Created","Challan",no,cd.party.trim()+" · "+cd.lines.length+" lines"+(ex?" · "+ex.reason:"")));
     });
     cd=null;viewing=ref.id;await loadAll();say(`Challan ${no} created. Stock deducted.`);
@@ -2499,7 +2542,7 @@ function reportsView(){
   const tile=(label,val,cls)=>`<div style="flex:1;min-width:150px"><div class="mut">${label}</div><div class="${cls}" style="font-size:22px;font-weight:700">${val}</div></div>`;
   const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0)),payTotal=money(d.pay.reduce((a,r)=>a+r.balance,0));
   let out=`<div class="card"><h2>Period</h2><div class="g"><div><label>From</label><input id="rf" type="date" value="${esc(d.from)}"></div><div><label>To</label><input id="rt" type="date" value="${esc(d.to)}"></div></div><div class="row"><button class="b" onclick="repApply()">Apply</button><button class="b s" onclick="exportGstr1()">Download GSTR-1 CSV</button><button class="b s" onclick="exportTallyXml()">Download Tally XML</button></div></div>`;
-  out+=`<div class="card"><div class="row" style="margin:0;gap:24px">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}</div></div>`;
+  out+=`<div class="card"><div class="kpi-grid">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}</div></div>`;
   if(has("billing")){
     out+=sec("Sales (bills in period)","","sales",tbl(["Bills","Taxable","Tax","Total","Paid","Balance"],[`<tr><td>${d.sales.count}</td><td>${fmt(d.sales.taxable)}</td><td>${fmt(d.sales.tax)}</td><td>${fmt(d.sales.total)}</td><td>${fmt(d.sales.paid)}</td><td class="recv">${fmt(d.sales.balance)}</td></tr>`]));
     out+=sec("Receivables – customers who owe you","recv","recv",tbl(["Party","Billed","Paid","Balance"],d.recv.map(r=>`<tr><td>${esc(r.party)}</td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`)));
@@ -2612,6 +2655,7 @@ function applyLook(){
   const set={"--pri":p.pri,"--pri2":p.pri2,"--pri-ink":isDark?"#7dd3fc":p.pri,"--bad-solid":isDark?"#dc2626":p.bad,"--bg":p.bg,"--head":p.head,"--card":p.card,"--ink":p.ink,"--mut":p.mut,"--line":p.line,
     "--bad":p.bad,"--ok":p.ok,"--recv":p.recv,"--pay":p.pay,"--okbg":p.okbg,"--badbg":p.badbg,"--warnbg":p.warnbg,"--warnink":p.warnink,"--chip":p.chip};
   Object.entries(set).forEach(([k,v])=>r.setProperty(k,v));
+  r.colorScheme=isDark?"dark":"light";
   const name=(org&&(org.appName||org.name))||"StockBill";
   if(document.title!==name)document.title=name;
   ["application-name","apple-mobile-web-app-title"].forEach(n=>{
@@ -2909,6 +2953,19 @@ function parseProductRows(rows,items){
 
 /*BACKUP-BEGIN*/
 /* ---------- BACKUP CORE (pure; the same text is used by the app and by scripts/backup.js) ---------- */
+const BACKUP_ALL_COLLECTIONS=[
+  "items","products","warehouses","stock","stock_balances","parties",
+  "challans","bills","notes","quotes","projects","eway_bills",
+  "purchases","offers","counters","users","audit",
+  "staging_vouchers","voucher_keys","vendor_sku_aliases","search_index","audit_logs"
+];
+const BACKUP_ALL_SETTINGS=[
+  "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus"
+];
+const BACKUP_EXCLUDED_META=[
+  {item:"Firebase Auth passwords & tokens",reason:"Managed by Firebase Authentication; never stored in Firestore."},
+  {item:"Browser localStorage drafts & session locks",reason:"Temporary device-local UI state, not permanent business records."}
+];
 // Stable text for any value: the same data always gives the same text, whatever order its keys were written in.
 const bkStable=v=>{
   if(Array.isArray(v))return "["+v.map(bkStable).join(",")+"]";
@@ -2929,9 +2986,68 @@ function bkDiff(prevManifest,docs){
   Object.keys(prevManifest||{}).forEach(p=>{if(!(p in docs))deleted.push(p)});
   return {changed,deleted,manifest:cur};
 }
+// Builds a human-readable backup manifest with collection counts, integrity hash, and excluded items.
+function bkBuildManifest(orgId,kind,docs,opts){
+  opts=opts||{};
+  const counts={};
+  Object.keys(docs||{}).forEach(p=>{
+    const col=p.startsWith("settings/")?"settings":(p==="_meta/org"?"_meta":p.split("/")[0]);
+    counts[col]=(counts[col]||0)+1;
+  });
+  const payload=bkStable(docs||{});
+  return {
+    orgId:String(orgId||""),
+    kind:String(kind||"full"),
+    createdAt:opts.createdAt||Date.now(),
+    createdAtIso:new Date(opts.createdAt||Date.now()).toISOString(),
+    appBuild:String(opts.appBuild||"16.5"),
+    collections:Object.keys(counts).sort(),
+    counts,
+    docCount:Object.keys(docs||{}).length,
+    payloadBytes:payload.length,
+    fnvHash:bkHash(payload),
+    sha256:opts.sha256||"",
+    skipped:Array.isArray(opts.skipped)?opts.skipped:[],
+    excluded:BACKUP_EXCLUDED_META,
+    status:opts.status||"ok"
+  };
+}
 // A backup file. kind is "full" or "incremental"; createdAt is a number (ms).
-function bkFile(kind,orgId,docs,deleted,createdAt){
-  return {format:"stockbill-backup",version:1,kind,orgId,createdAt,docCount:Object.keys(docs).length,deleted:deleted||[],docs};
+function bkFile(kind,orgId,docs,deleted,createdAt,meta){
+  const f={format:"stockbill-backup",version:1,kind,orgId,createdAt,docCount:Object.keys(docs).length,deleted:deleted||[],docs};
+  if(meta&&typeof meta==="object")f.manifest=meta;
+  return f;
+}
+// Verifies a backup object before upload or restore. Returns {ok, errors, warnings}.
+function bkVerifyBackup(file,expectedSha256){
+  const errors=[],warnings=[];
+  if(!file||typeof file!=="object")return {ok:false,errors:["Backup file is not a valid JSON object."],warnings};
+  if(file.format!=="stockbill-backup"||file.version!==1)errors.push("Unsupported backup format or version.");
+  if(file.kind!=="full"&&file.kind!=="incremental")errors.push("Backup kind must be full or incremental.");
+  if(!file.orgId)errors.push("Backup is missing orgId.");
+  if(!file.docs||typeof file.docs!=="object")errors.push("Backup is missing docs map.");
+  else{
+    const actualCount=Object.keys(file.docs).length;
+    if(file.docCount!==actualCount)errors.push(`Document count mismatch: header says ${file.docCount}, found ${actualCount}.`);
+    if(file.manifest){
+      const payload=bkStable(file.docs);
+      if(file.manifest.fnvHash&&file.manifest.fnvHash!==bkHash(payload))errors.push("Backup integrity check failed (payload fingerprint mismatch).");
+      if(expectedSha256&&file.manifest.sha256&&file.manifest.sha256!==expectedSha256)errors.push("Backup SHA-256 hash mismatch.");
+      if(Array.isArray(file.manifest.skipped)&&file.manifest.skipped.length)warnings.push("Skipped collections: "+file.manifest.skipped.join(", "));
+    }
+  }
+  return {ok:!errors.length,errors,warnings};
+}
+// Dry-run diff for safe restore: shows what will be created, replaced, or skipped.
+function bkRestoreDiff(incomingDocs,existingDocs){
+  const inc=incomingDocs||{},ext=existingDocs||{};
+  const created=[],replaced=[],skipped=[];
+  Object.keys(inc).sort().forEach(p=>{
+    if(!(p in ext))created.push(p);
+    else if(bkStable(inc[p])!==bkStable(ext[p]))replaced.push(p);
+    else skipped.push(p);
+  });
+  return {created,replaced,skipped,counts:{created:created.length,replaced:replaced.length,skipped:skipped.length,total:Object.keys(inc).length}};
 }
 // Rebuilds the data: start from one full backup, then apply incremental backups in the order they were taken.
 function bkRestore(full,incrementals){
@@ -3202,10 +3318,18 @@ window.upProd=async()=>{
   }catch(e){err(e)}
 };
 /* ---------- BACKUP (on demand, full or incremental) ---------- */
-const BACKUP_COLLECTIONS=["items","products","warehouses","stock","challans","bills","purchases","offers","counters","users","audit"];
-const BACKUP_SETTINGS=["settings/company","settings/itemLabels"];
+const BACKUP_COLLECTIONS=BACKUP_ALL_COLLECTIONS;
+const BACKUP_SETTINGS=BACKUP_ALL_SETTINGS;
+async function sha256HexBrowser(text){
+  if(typeof crypto!=="undefined"&&crypto.subtle){
+    const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(text||"")));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+  }
+  return bkHash(String(text||""));
+}
 async function collectBackup(){
   const docs={},skipped=[];
+  try{const oSnap=await db.doc("orgs/"+orgId).get();if(oSnap.exists)docs["_meta/org"]=oSnap.data()}catch(e){skipped.push("_meta/org")}
   for(const c of BACKUP_COLLECTIONS){
     try{(await db.collection("orgs/"+orgId+"/"+c).get()).docs.forEach(d=>{docs[c+"/"+d.id]=d.data()})}
     catch(e){skipped.push(c)}
@@ -3222,15 +3346,20 @@ window.backupRun=async (kind,dest="download")=>{
   const want=(kind==="incremental"&&!prev)?"full":kind;
   try{
     const {docs,skipped}=await collectBackup(),now=Date.now();
-    let file,manifest;
-    if(want==="full"){manifest=bkHashes(docs);file=bkFile("full",orgId,docs,[],now)}
-    else{const d=bkDiff(prev.manifest,docs);manifest=d.manifest;file=bkFile("incremental",orgId,d.changed,d.deleted,now)}
+    let outDocs,deleted,manifest;
+    if(want==="full"){manifest=bkHashes(docs);outDocs=docs;deleted=[]}
+    else{const d=bkDiff(prev.manifest,docs);manifest=d.manifest;outDocs=d.changed;deleted=d.deleted}
+    const shaHex=await sha256HexBrowser(bkStable(outDocs));
+    const meta=bkBuildManifest(orgId,want,outDocs,{createdAt:now,appBuild:APP_BUILD,sha256:shaHex,skipped,status:"verified"});
+    const file=bkFile(want,orgId,outDocs,deleted,now,meta);
+    const ver=bkVerifyBackup(file,shaHex);
+    if(!ver.ok)throw new Error("Backup verification failed: "+ver.errors.join("; "));
     await saveBackupFile(`stockbill-${orgId}-${want}-${new Date(now).toISOString().slice(0,10)}.json`,file,dest);
-    localStorage.setItem(key,JSON.stringify({at:now,kind:want,manifest}));
+    localStorage.setItem(key,JSON.stringify({at:now,kind:want,manifest,sha256:shaHex}));
     if(want==="full")localStorage.setItem("sb:bkfull:"+orgId,String(now));
-    await D("settings/backupStatus").set({lastAt:now,lastKind:want,lastOk:true,docCount:file.docCount,skipped,lastError:""});
+    await D("settings/backupStatus").set({lastAt:now,lastKind:want,lastOk:true,docCount:file.docCount,sha256:shaHex,counts:meta.counts,skipped,lastError:""},{merge:true});
     await loadAll();
-    say(`${want==="full"?"Full":"Incremental"} backup downloaded: ${file.docCount} records.`+(skipped.length?" Not included (module off or no access): "+skipped.join(", ")+".":"")+(kind!==want?" No earlier backup on this device, so a full one was made.":""),false);
+    say(`${want==="full"?"Full":"Incremental"} backup verified & downloaded: ${file.docCount} records (SHA-256 ${shaHex.slice(0,12)}…).`+(skipped.length?" Not included (module off or no access): "+skipped.join(", ")+".":"")+(kind!==want?" No earlier backup on this device, so a full one was made.":""),false);
   }catch(e){
     if(e&&e.name==="AbortError")return say("Backup cancelled: no drive was chosen. Nothing was saved.",false);
     try{await D("settings/backupStatus").set({lastAt:Date.now(),lastKind:want,lastOk:false,lastError:String(e.message||e)})}catch(_){}
@@ -3853,17 +3982,18 @@ window.pushToAllActiveOrgs=async allow=>{
   }catch(e){err(e)}
 };
 /* ---------- AUDIT LOG VIEW (organisation admins) ---------- */
-let auditRows=[],auditFilter={entity:"",who:""};
+let auditRows=[],auditFilter={entity:"",who:"",q:""};
 window.loadAudit=async()=>{
   try{const s=await O("audit").orderBy("at","desc").limit(300).get();auditRows=s.docs.map(d=>({id:d.id,...d.data()}))}
   catch(e){auditRows=[];err(e)}
 };
 function auditView(){
   const ents=[...new Set(auditRows.map(r=>r.entity))].sort(), who=[...new Set(auditRows.map(r=>r.by))].sort();
-  const rows=auditRows.filter(r=>(!auditFilter.entity||r.entity===auditFilter.entity)&&(!auditFilter.who||r.by===auditFilter.who));
-  return `<div class="card"><h2>Audit log</h2><p class="mut">Who changed what, newest first (latest 300). Entries cannot be edited or deleted from the app.</p>
+  const rows=auditRows.filter(r=>auditMatchesFilter(r,auditFilter));
+  return `<div class="card"><h2>Audit log (${rows.length})</h2><p class="mut">Who changed what, newest first (latest 300). Entries are append-only and cannot be edited or deleted.</p>
   <div class="g"><div><label>Entity</label><select onchange="auditFilter.entity=this.value;draw()"><option value="">All</option>${ents.map(e=>`<option ${e===auditFilter.entity?"selected":""}>${esc(e)}</option>`).join("")}</select></div>
-  <div><label>Person</label><select onchange="auditFilter.who=this.value;draw()"><option value="">All</option>${who.map(w=>`<option ${w===auditFilter.who?"selected":""}>${esc(w)}</option>`).join("")}</select></div></div>
+  <div><label>Person</label><select onchange="auditFilter.who=this.value;draw()"><option value="">All</option>${who.map(w=>`<option ${w===auditFilter.who?"selected":""}>${esc(w)}</option>`).join("")}</select></div>
+  <div><label>Search ref / detail / action</label><input type="search" value="${esc(auditFilter.q||"")}" placeholder="e.g. INV, short stock, deleted…" oninput="auditFilter.q=this.value;draw()"></div></div>
   <div class="row"><button class="b s" onclick="loadAudit().then(draw)">Refresh</button></div>
   <div class="tw"><table><tr><th>When</th><th>Who</th><th>Action</th><th>Entity</th><th>Ref</th><th>Detail</th></tr>
   ${rows.map(r=>`<tr><td>${new Date(r.at).toLocaleString()}</td><td>${esc(r.by)}</td><td>${esc(r.action)}</td><td>${esc(r.entity)}</td><td>${esc(r.ref)}</td><td style="white-space:normal">${esc(r.detail)}</td></tr>`).join("")||`<tr><td colspan="6">No entries yet.</td></tr>`}</table></div></div>`;
@@ -3929,7 +4059,8 @@ function orgsView(){
       <label class="chk"><input type="checkbox" ${o.allowNewFeatures===true?"checked":""} ${orgIsActiveNow(o,Date.now())?"":"disabled"} onchange="setOrgReleaseAccess('${o.id}','allowNewFeatures',this.checked)"> Give access to newly added features</label>
     </div>
   </div>
-  <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" ${o.multiSession?"checked":""} onchange="setMultiSession('${o.id}',this.checked)"> Allow multiple sessions on one device</label></div>
+  <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" ${o.multiSession?"checked":""} onchange="setMultiSession('${o.id}',this.checked)"> Allow multiple sessions on one device</label>
+  <label class="chk"><input type="checkbox" ${o.allowNegativeStock===false?"":"checked"} onchange="setAllowNegStock('${o.id}',this.checked)"> Allow negative stock (with exception)</label></div>
   <div class="fg-grid">
     <div class="fg-pair"><label>User limit (0 = unlimited)</label><div class="fg-in"><input id="mu_${o.id}" type="number" min="0" value="${Number(o.maxUsers)||0}"><button class="b s" onclick="setMaxUsers('${o.id}')">Save</button></div></div>
     <div class="fg-pair"><label>Session limit (0 = unlimited)</label><div class="fg-in"><input id="ms_${o.id}" type="number" min="0" value="${Number(o.maxSessions)||0}"><button class="b s" onclick="setMaxSessions('${o.id}')">Save</button></div></div>
@@ -3968,6 +4099,9 @@ window.setMaxDevices=id=>{
 window.setMaxOcr=id=>{
   const n=Math.max(0,Math.floor(Number(gv("mo_"+id))||0));
   orgUpd(id,{maxOcrPages:n},n?`Monthly OCR page quota set to ${n}.`:"Monthly OCR page quota cleared (unlimited).");
+};
+window.setAllowNegStock=(id,on)=>{
+  orgUpd(id,{allowNegativeStock:!!on},on?"Negative stock with self-approved exception allowed.":"Strict stock lock enabled: negative stock blocked.");
 };
 window.setOrgReleaseAccess=(id,field,val)=>{
   const o=orgsList.find(x=>x.id===id);
@@ -5215,7 +5349,7 @@ function payRecvView(){
   (purchases||[]).forEach(po=>{if(po.status==="cancelled")return;(po.payments||[]).forEach(p=>recents.push({date:p.date||po.date,kind:"Payment (Out)",ref:po.no,party:po.supplier,mode:p.mode||"-",txRef:p.ref||"-",amount:money(p.amount)}))});
   recents.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   return `<div class="card"><h2>Payments &amp; Receivables Overview</h2>
-    <div class="row" style="gap:24px">
+    <div class="kpi-grid">
       <div><div class="mut">Total Receivable (Customers)</div><div class="recv" style="font-size:24px;font-weight:700">₹${fmt(recvTotal)}</div></div>
       <div><div class="mut">Total Payable (Suppliers)</div><div class="pay" style="font-size:24px;font-weight:700">₹${fmt(payTotal)}</div></div>
       <div><div class="mut">Net Cash Position</div><div style="font-size:24px;font-weight:700">₹${fmt(money(recvTotal-payTotal))}</div></div>
@@ -5386,5 +5520,74 @@ function orgFeatureAllowed(o,k,rm,isSuper,nowMs){
   return true;
 }
 /*PURE23-END*/
+
+
+/*PURE25-BEGIN*/
+/* ---------- PHASE 1 RELIABILITY: ATOMIC STOCK ENGINE, FINANCIAL PAISE VALIDATION, LIFECYCLE & AUDIT FILTER (pure, tested in tests/test_round25.js) ---------- */
+const DOC_LIFECYCLE=["draft","validated","submitted","accepted","rejected","cancelled"];
+const stockBalId=(wh,item)=>String(wh||"").replace(/[^A-Za-z0-9_-]/g,"_")+"__"+String(item||"").replace(/[^A-Za-z0-9_-]/g,"_");
+
+// Pure atomic stock transaction simulator used for concurrency, transfer, cancellation, return & duplicate-retry tests.
+function simulateStockTx(initialBalances,op,opts){
+  opts=opts||{};
+  const allowNegative=!!opts.allowNegative;
+  const seenKeys=opts.seenKeys instanceof Set?opts.seenKeys:new Set();
+  const next={...(initialBalances||{})};
+  if(op.txKey&&seenKeys.has(op.txKey)){
+    return {ok:true,duplicate:true,balances:next,ledger:[]};
+  }
+  const ledger=[];
+  const lines=Array.isArray(op.lines)?op.lines:[];
+  for(const l of lines){
+    const key=stockBalId(l.wh,l.item);
+    const cur=Number(next[key])||0;
+    const qty=Number(l.qty)||0;
+    if(!(qty>0))return {ok:false,error:"Quantity must be above zero.",balances:initialBalances,ledger:[]};
+    const isOut=l.type==="out"||l.type==="damage"||l.type==="transfer_out";
+    const delta=isOut?-qty:qty;
+    const after=rnd(cur+delta);
+    if(isOut&&after<0&&!(allowNegative&&op.exception)){
+      return {ok:false,error:`Insufficient stock for ${l.item} in ${l.wh}: need ${qty}, available ${cur}.`,balances:initialBalances,ledger:[]};
+    }
+    next[key]=after;
+    ledger.push({wh:l.wh,item:l.item,type:l.type,qty,before:cur,after,ref:op.ref||"",txKey:op.txKey||""});
+  }
+  if(op.txKey)seenKeys.add(op.txKey);
+  return {ok:true,duplicate:false,balances:next,ledger};
+}
+
+// Integer-paise financial validator for GST invoices, payments, round-off, and balances.
+function verifyInvoiceMathPaise(bill){
+  const errors=[];
+  if(!bill||typeof bill!=="object")return {ok:false,errors:["Invalid bill object."]};
+  const lines=Array.isArray(bill.lines)?bill.lines:[];
+  let sumTaxableP=0,sumCgstP=0,sumSgstP=0,sumIgstP=0;
+  lines.forEach((l,i)=>{
+    const txP=toPaise(l.taxable),cgP=toPaise(l.cgst),sgP=toPaise(l.sgst),igP=toPaise(l.igst),amtP=toPaise(l.amount);
+    if(Math.abs((txP+cgP+sgP+igP)-amtP)>1)errors.push(`Line ${i+1}: taxable + tax != line amount.`);
+    if(l.inter&&(cgP>0||sgP>0))errors.push(`Line ${i+1}: inter-state line cannot carry CGST/SGST.`);
+    if(!l.inter&&igP>0)errors.push(`Line ${i+1}: intra-state line cannot carry IGST.`);
+    sumTaxableP+=txP;sumCgstP+=cgP;sumSgstP+=sgP;sumIgstP+=igP;
+  });
+  if(Math.abs(sumTaxableP-toPaise(bill.taxable))>1)errors.push("Bill taxable total mismatch.");
+  if(Math.abs((sumCgstP+sumSgstP+sumIgstP)-toPaise(bill.tax))>1)errors.push("Bill tax total mismatch.");
+  const calcTotalP=toPaise(bill.taxable)+toPaise(bill.tax)+toPaise(bill.roundOff);
+  if(Math.abs(calcTotalP-toPaise(bill.total))>1)errors.push("Bill grand total != taxable + tax + roundOff.");
+  const paidP=(bill.payments||[]).reduce((a,p)=>a+toPaise(p.amount),0);
+  if(paidP<0)errors.push("Paid amount cannot be negative.");
+  return {ok:!errors.length,errors,paidPaise:paidP,balancePaise:Math.max(0,toPaise(bill.total)-paidP)};
+}
+
+function auditMatchesFilter(rec,f){
+  if(!rec)return false;
+  f=f||{};
+  if(f.entity&&rec.entity!==f.entity)return false;
+  if(f.who&&rec.by!==f.who)return false;
+  const q=String(f.q||"").trim().toLowerCase();
+  if(!q)return true;
+  const hay=[rec.action,rec.entity,rec.ref,rec.detail,rec.by,rec.role,rec.reason].join(" ").toLowerCase();
+  return hay.includes(q);
+}
+/*PURE25-END*/
 
 </script></body></html>

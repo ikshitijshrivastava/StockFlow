@@ -61,3 +61,9 @@ error instead of deleting it, which is the intended behaviour.
   Publish the rules from `firebase/firestore.rules` again (step 2), then reload.
 - **Anything at all looks wrong with data:** do not edit anything. Restore the full backup from step 1
   into an empty test organisation (see HANDOVER.md, Recovery) and report what you see.
+
+
+## Release 18 (Build 42) — Backward-Compatible `stock_balances` & Security Rules Upgrade
+- **No destructive migration required:** Existing organisations continue working immediately. When a stock movement or challan runs for an item/warehouse without an existing `stock_balances/{wh}__{item}` document, the transaction initializes it seamlessly from the current ledger balance and keeps it atomically synchronized going forward.
+- **Required Firebase step (Owner Action):** Publish the updated `firebase/firestore.rules` in **Firebase Console → Firestore Database → Rules** so `stock_balances/{id}`, enriched `audit/{id}` fields, and disabled-user blocking in `memberOf(oid)` take effect.
+- **Rollback:** Because the append-only `orgs/{oid}/stock` ledger is never modified or deleted, reverting to an earlier build requires no data rollback.

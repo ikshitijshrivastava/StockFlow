@@ -21,3 +21,5 @@ Run on a computer with Node.js 22: `sh tests/run.sh`
 
 ## Documentation
 See `HANDOVER.md`.
+
+- **Backup & Disaster Recovery:** See `BACKUP-RECOVERY-GUIDE.md` and `RELEASE-18.md` (Build 42).

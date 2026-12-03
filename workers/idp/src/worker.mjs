@@ -12,6 +12,17 @@ export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_PAGES = 6;
 const UPLOAD_ROLES = ['admin', 'manager', 'billdesk'];
 const MAX_PARTIES = 2000, MAX_ITEMS = 5000;
+const RATE_WINDOW_MS = 60 * 1000;
+const MAX_REQ_PER_MIN = 20;
+const rateBuckets = new Map();
+export function checkRateLimit(key, nowMs, limit = MAX_REQ_PER_MIN) {
+  const now = nowMs || Date.now();
+  const prev = (rateBuckets.get(key) || []).filter(ts => now - ts < RATE_WINDOW_MS);
+  if (prev.length >= limit) { rateBuckets.set(key, prev); return { ok: false, remaining: 0 }; }
+  prev.push(now);
+  rateBuckets.set(key, prev);
+  return { ok: true, remaining: limit - prev.length };
+}
 
 /** CORS: any web page may call the reader. Safe because every request must carry the signed-in
  * user's ID token (no cookies), and the reader then checks membership and role. */
@@ -43,7 +54,7 @@ export async function handle(request, env, deps) {
   const cors = corsHeaders();
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/v1/health') {
-    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '13', originAllowed: true }), {
+    return new Response(JSON.stringify({ ok: true, service: 'stockbill-idp', version: '14', originAllowed: true }), {
       status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
@@ -70,6 +81,9 @@ async function route(request, env, deps) {
   } catch {
     return json({ error: 'your session has expired, sign in again' }, 401);
   }
+
+  const rl = checkRateLimit(who.uid || 'anon', deps.now());
+  if (!rl.ok) return json({ error: 'Too many invoice reading requests. Please wait a minute and try again.' }, 429);
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'request is not valid JSON' }, 400); }

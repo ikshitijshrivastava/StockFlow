@@ -644,7 +644,7 @@ await t('the health check answers without sign-in and reports the reader version
   assert.equal(res.status, 200);
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-idp');
-  assert.equal(b.version, '13');
+  assert.equal(b.version, '14');
 });
 
 await t('a model licence that is not yet accepted gets a clear hint for the account holder', async () => {
@@ -993,5 +993,13 @@ await t('3-page e-Invoice + e-Way Bill PDF (Sales_SSMS_26-27_3415 & Sales_4953):
   assert.equal(v.value.lines[0].cgstPaise, 325000);
   assert.equal(v.value.lines[0].lineTotalPaise, 13650000);
   assert.equal(v.value.totals.totalTaxPaise, 650000);
+});
+await t('sliding-window rate limiter blocks burst abuse while allowing normal usage', async () => {
+  const { checkRateLimit } = await import('../src/worker.mjs');
+  const k = 'test-user-' + Date.now();
+  assert.equal(checkRateLimit(k, 1000, 2).ok, true);
+  assert.equal(checkRateLimit(k, 2000, 2).ok, true);
+  assert.equal(checkRateLimit(k, 3000, 2).ok, false);
+  assert.equal(checkRateLimit(k, 65000, 2).ok, true);
 });
 console.log(`\n${pass} IDP and search checks passed`);

@@ -20,12 +20,13 @@ service cloud.firestore {
         : '';
     }
 
-    // Signed-in user is a member of organisation oid
+    // Signed-in user is an active (not disabled/revoked) member of organisation oid
     function memberOf(oid) {
       return signedIn()
         && myOrgId() != ''
         && myOrgId() == oid
-        && exists(/databases/$(database)/documents/orgs/$(oid)/users/$(uid()));
+        && exists(/databases/$(database)/documents/orgs/$(oid)/users/$(uid()))
+        && get(/databases/$(database)/documents/orgs/$(oid)/users/$(uid())).data.get('active', true) != false;
     }
 
     function roleIn(oid) {
@@ -161,6 +162,16 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Atomic per-warehouse, per-item stock balances updated inside transactions alongside the stock ledger.
+    match /orgs/{oid}/stock_balances/{id} {
+      allow read: if readable(oid) && modOn(oid, 'inventory');
+      allow create, update: if staff(oid, ['admin', 'manager', 'keeper']) && modOn(oid, 'inventory')
+        && request.resource.data.avail is number
+        && request.resource.data.wh is string
+        && request.resource.data.item is string;
+      allow delete: if false;
+    }
+
     // Warehouse module
     match /orgs/{oid}/warehouses/{id} {
       allow read: if readable(oid) && modOn(oid, 'warehouse');
@@ -287,7 +298,7 @@ service cloud.firestore {
       allow read: if staffRead(oid, ['admin', 'ca']);
       allow create: if live(oid)
         && request.resource.data.uid == uid()
-        && request.resource.data.keys().hasOnly(['action', 'entity', 'ref', 'detail', 'by', 'uid', 'at']);
+        && request.resource.data.keys().hasOnly(['action', 'entity', 'ref', 'detail', 'by', 'uid', 'at', 'role', 'orgId', 'prev', 'next', 'reason', 'txRef']);
       allow update, delete: if false;
     }
 
