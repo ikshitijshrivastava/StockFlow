@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14594a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -91,12 +91,77 @@ tr.ex-short td:first-child,tr.ex-over td:first-child,tr.ex-bill td:first-child,t
 #itgrid td:nth-child(1),#itgrid td:nth-child(2){white-space:nowrap}
 #itgrid td:last-child{white-space:nowrap}
 #itgrid td:last-child .b{display:inline-block;margin:2px 0}
+/* Multi-device responsive layout: Desktop / Laptop / Tablet (Lenovo Tab P12) / Mobile Phone */
+html,body{overflow-x:clip}
+header{flex-wrap:wrap;gap:8px;padding:9px 14px}
+.hd-brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 200px}
+.hd-txt{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.hd-txt b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.hd-txt small{font-size:12px;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd-acts{display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:nowrap}
+.hd-acts button.b{padding:7px 11px;font-size:13px;white-space:nowrap}
+nav{-webkit-overflow-scrolling:touch;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+.subtabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;scrollbar-width:none}
+.subtabs::-webkit-scrollbar{display:none}
+.subtabs button{white-space:nowrap;flex-shrink:0;padding:7px 11px;font-size:13px}
+.tw{-webkit-overflow-scrolling:touch}
+th,td{vertical-align:top}
+.tw td[style*="white-space:normal"]{min-width:210px}
+.exleg{flex-wrap:wrap}
+@media (min-width:1181px){
+  .layout{max-width:1360px}
+  .sidebar{width:234px}
+  main{max-width:1110px;padding:16px}
+  .g{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+}
+@media (max-width:1024px){
+  .sidebar{width:204px}
+}
+@media (max-width:760px){
+  header{padding:8px 10px;gap:6px}
+  .hd-brand{flex:1 1 160px}
+  .hd-txt b{font-size:15px}
+  .hd-txt small{font-size:11px}
+  .hd-acts button.b{padding:6px 9px;font-size:12px}
+  nav{padding:6px 8px;gap:4px}
+  nav button{padding:7px 10px;font-size:13px}
+  main{padding:10px}
+  .sidebar{padding:8px;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+  .sidebar button{padding:10px 12px;font-size:14px}
+  .tw{max-height:64vh}
+  .tw table td:first-child,.tw table th:first-child{max-width:130px;overflow:hidden;text-overflow:ellipsis}
+  #itgrid td:first-child,#itgrid th:first-child,.dp-tbl td:first-child,.dp-tbl th:first-child{max-width:none;overflow:visible}
+  .tw td[style*="white-space:normal"]{min-width:190px;font-size:13px;line-height:1.4}
+  .exleg{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;scrollbar-width:none}
+  .exleg::-webkit-scrollbar{display:none}
+  .exchip{white-space:nowrap;flex-shrink:0}
+  .sheet .two{grid-template-columns:1fr}
+  input[type="file"]{max-width:100%!important}
+}
 @media (max-width:700px){
   .card{padding:12px}
   h2{font-size:17px}
   #itgrid{font-size:13px}
   #itgrid td{min-width:96px}
   .g{grid-template-columns:1fr 1fr}
+}
+@media (max-width:540px){
+  .g{grid-template-columns:1fr}
+  input,select{font-size:16px;padding:10px}
+  button.b{min-height:38px;padding:8px 12px;font-size:14px}
+  .hd-acts button.b{min-height:32px;padding:5px 8px;font-size:12px}
+  .clogo{height:26px;margin-right:2px}
+  .card{padding:10px;border-radius:9px}
+  table{font-size:13px}
+  th,td{padding:6px 7px}
+  .sign{grid-template-columns:1fr;gap:22px;margin-top:26px}
+  .mbox{padding:14px;border-radius:10px}
+}
+@media print{
+  .sheet .two{grid-template-columns:1fr 1fr!important}
+  .sign{grid-template-columns:repeat(3,1fr)!important}
+  .tw table td:first-child,.tw table th:first-child{max-width:none!important;overflow:visible!important}
 }
 </style></head><body>
 <div id="app"></div>
@@ -164,7 +229,7 @@ const USER_PERM_SCREENS=[
   ["reports","Reports"],["users","Users"],["audit","Audit log"],["company","Company & plan"],["help","Help"]
 ];
 const has=m=>m==="users"?!!(org&&(!org.modules||org.modules.users!==false)):!!(org&&org.modules&&org.modules[m]);
-const cardOn=k=>!(org&&org.cards&&org.cards[k]===false);
+const cardOn=k=>orgFeatureAllowed(org,k,rulesMeta,!!(me&&me.super),Date.now());
 const orgOK=()=>org&&org.active!==false&&(!org.validUntil||Date.now()<=org.validUntil);
 const hasUserPerm=(u,k)=>{
   if(!u)return false;
@@ -350,7 +415,7 @@ function tabsFor(){
   t.push({k:"purchases",l:"Purchase",on:purOn});
   const repOn=allow("reports","reports",canEdit()||isCA);
   t.push({k:"reports",l:"Reports",on:repOn});
-  t.push({k:"payRecv",l:"Payments & Receivables",on:repOn||allow("bills","billing",canBill())||purOn});
+  t.push({k:"payRecv",l:"Payments & Receivables",on:cardOn("payRecv")&&(repOn||allow("bills","billing",canBill())||purOn)});
   const bOn=allow("backup",null,isAdmin());
   const uOn=allow("users","users",isAdmin());
   const aOn=allow("audit",null,isAdmin()||isCA);
@@ -410,10 +475,10 @@ function draw(){
     sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
   }
   const mainBody=`<main>${note}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
-  $("#app").innerHTML=`<div class="topbar"><header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small>
-  ${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ New session</button>`:""}
+  $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
+  <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
-  <button class="b s" onclick="logOut()">Log out</button></header>${navHtml}</div>
+  <button class="b s" onclick="logOut()">Log out</button></div></header>${navHtml}</div>
   ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>`:mainBody}`;
   syncScrollers();
   persistDrafts();
@@ -2480,7 +2545,7 @@ const EX_TABS=["stock","items","whs","products","challans","ewayHub","bills","pu
 function exBox(){
   return `<div class="exbox card" style="border:2px dashed var(--pay)">
     <b>Exception (self-approval)</b> <span class="mut" style="white-space:normal">Tick and give a reason only if this is a duplicate entry or goes beyond stock, the pending quantity or the rules. It is recorded on the document, in the audit log and in Reports.</span>
-    <div class="g" style="margin-top:8px"><div><label>Reason for the exception</label><input id="exr" placeholder="e.g. urgent customer order, duplicate verified by me"></div></div>
+    <div style="margin-top:8px"><label>Reason for the exception</label><input id="exr" placeholder="e.g. urgent customer order, duplicate verified by me"></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px;color:var(--ink)"><input type="checkbox" id="exc" style="width:auto"> I approve this exception as ${esc((me||{}).name||"")}</label>
     <div id="exm" class="msg e" style="display:none;margin-top:8px"></div></div>`;
 }
@@ -2496,7 +2561,7 @@ function readException(type,detail){
   return rec;
 }
 function exLegend(){
-  return `<div class="row" style="margin:0 0 10px;gap:6px"><span class="mut">Exceptions are highlighted:</span>${EX_KINDS.map(k=>`<span class="exchip ${k.cls}">${esc(k.label)}</span>`).join("")}</div>`;
+  return `<div class="row exleg" style="margin:0 0 10px;gap:6px"><span class="mut">Exceptions:</span>${EX_KINDS.map(k=>`<span class="exchip ${k.cls}">${esc(k.label)}</span>`).join("")}</div>`;
 }
 function exTop(){
   if(!EX_TABS.includes(tab)||viewing||viewingBill||viewingPO)return "";
@@ -3046,17 +3111,22 @@ window.upl=async()=>{
 /* ---------- SETUP: opening stock and products for a new organisation ---------- */
 function setupUpdateBox(){
   const rm=rulesMeta||{},owner=!!(me&&me.super);
-  const hasNew=!!(rm.build&&rm.build!==APP_BUILD);
+  const eligible=orgCanReceiveUpdate(org,rm,owner,Date.now());
+  const hasNew=eligible&&!!(rm.build&&rm.build!==APP_BUILD);
   const canTap=owner||!!rm.allowUserUpdate||!hasNew;
   return `<div class="card" style="border-left:5px solid ${hasNew?"var(--pay)":"var(--pri)"}"><h2>App Version &amp; Update</h2>
-    <p class="mut">Installed copy: <b>v${esc(APP_BUILD)}</b>${rm.build?` · Latest published: <b>v${esc(rm.build)}</b>`:""}${rm.notes?`<br>${esc(rm.notes)}`:""}</p>
-    <div class="row">${hasNew?(canTap?`<button class="b" onclick="applyUpdate()">Update now to v${esc(rm.build)}</button>`:`<span class="mut">Update ready — vendor will enable one-tap update.</span>`):`<button class="b s" onclick="checkAndRefreshApp()">Check for updates &amp; refresh</button>`}</div>
+    <p class="mut">Installed copy: <b>v${esc(APP_BUILD)}</b>${eligible&&rm.build?` · Latest published: <b>v${esc(rm.build)}</b>`:""}${!eligible&&!owner?" · Updates &amp; new releases are controlled by your vendor.":""}${hasNew&&rm.notes?`<br>${esc(rm.notes)}`:""}</p>
+    <div class="row">${!eligible&&!owner?`<span class="badge">Managed by vendor (no update pushed)</span>`:(hasNew?(canTap?`<button class="b" onclick="applyUpdate()">Update now to v${esc(rm.build)}</button>`:`<span class="mut">Update ready — vendor will enable one-tap update.</span>`):`<button class="b s" onclick="checkAndRefreshApp()">Check for updates &amp; refresh</button>`)}</div>
   </div>`;
 }
 window.checkAndRefreshApp=async()=>{
   try{
     const rm=await db.doc("meta/rules").get();
     rulesMeta=rm.exists?rm.data():null;
+    const owner=!!(me&&me.super);
+    if(!orgCanReceiveUpdate(org,rulesMeta,owner,Date.now())){
+      draw();return say("No update has been pushed to this organisation by the vendor.");
+    }
     if(rulesMeta&&rulesMeta.build&&rulesMeta.build!==APP_BUILD){
       draw();return say("New version v"+rulesMeta.build+" found. Tap Update now.");
     }
@@ -3641,7 +3711,8 @@ function updateBanner(){
   let html="";
   if(typeof rm.version==="number"&&rm.version>APP_RULES_VERSION)html+=`<div class="msg e" style="white-space:normal">A newer version of StockBill is available. Close all StockBill tabs and open it again to load it.</div>`;
   if(typeof rm.version==="number"&&rm.version<APP_RULES_VERSION&&owner)html+=`<div class="msg" style="background:var(--warnbg);color:var(--warnink);white-space:normal">The security rules on the server are version ${esc(rm.version)}; this app needs version ${APP_RULES_VERSION}. Publish firebase/firestore.rules.</div>`;
-  if(rm.build&&rm.build!==APP_BUILD){
+  const eligible=orgCanReceiveUpdate(org,rm,owner,Date.now());
+  if(eligible&&rm.build&&rm.build!==APP_BUILD){
     const canTap=owner||!!rm.allowUserUpdate;
     html+=`<div class="msg ${rm.mandatory?"e":""}" style="white-space:normal"><b>${rm.mandatory?"Update required":"Update available"}</b>: version ${esc(rm.build)} (this copy is ${esc(APP_BUILD)}). ${esc(rm.notes||"")} ${canTap?"":"The vendor will apply this update. Your saved entries are kept."} ${canTap?`<button class="b" onclick="applyUpdate()">Update now</button>`:""}</div>`;
   }
@@ -3649,6 +3720,7 @@ function updateBanner(){
 }
 window.applyUpdate=async()=>{
   const owner=!!(me&&me.super),rm=rulesMeta||{};
+  if(!owner&&!orgCanReceiveUpdate(org,rm,false,Date.now()))return say("Updates are not enabled for this organisation. Contact your vendor.",true);
   if(!owner&&!rm.allowUserUpdate)return say("Only the vendor can apply this update right now.",true);
   if(!confirm("Update now? The page reloads. Saved entries are kept; anything typed but not yet saved may need typing again."))return;
   try{
@@ -3713,23 +3785,58 @@ window.saveIdpOrigins=async()=>{
 // Platform owner: publish which build is live and who may apply it (stored in meta/rules)
 function releaseCard(){
   if(!me||!me.super)return "";
-  const rm=rulesMeta||{};
-  return `<div class="card"><h2>App updates</h2>
-  <p class="mut">After a new version is live on Cloudflare, publish it here. Users see a notice on their next load. Leave "Users may tap Update" off to have updates applied by you only. Mandatory notices cannot be dismissed.</p>
+  const rm=rulesMeta||{},pushOn=rm.pushUpdates!==false;
+  const activeCount=(orgsList||[]).filter(o=>orgIsActiveNow(o,Date.now())).length;
+  const allowedCount=(orgsList||[]).filter(o=>orgIsActiveNow(o,Date.now())&&(o.allowUpdates===true||o.allowNewFeatures===true)).length;
+  return `<div class="card" style="border-left:5px solid ${pushOn?"var(--ok)":"var(--bad)"}"><h2>App updates &amp; Release Authority</h2>
+  <p class="mut">Control whether new updates and newly added features are pushed to active organisations. Inactive, suspended, or expired organisations never receive new releases.</p>
+  <div class="row" style="margin:6px 0 10px">
+    <span class="badge ${pushOn?"ok":"x"}">${pushOn?"Master Push: ON (allowed active orgs only)":"Master Push: OFF (held — no org receives updates/new features)"}</span>
+    <span class="mut">Active orgs: <b>${activeCount}</b> · Allowed: <b>${allowedCount}</b></span>
+  </div>
   <div class="g"><div><label>Build now live</label><input id="rb" value="${esc(rm.build||APP_BUILD)}"></div>
   <div><label>Message shown to users</label><input id="rn" value="${esc(rm.notes||"")}" placeholder="e.g. Fixes to the item list and invoice saving"></div></div>
-  <div class="row" style="margin-top:8px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rm" ${rm.mandatory?"checked":""}> Mandatory (users cannot dismiss)</label>
-  <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ru" ${rm.allowUserUpdate?"checked":""}> Users may tap Update themselves</label></div>
-  <div class="row"><button class="b" onclick="saveRelease()">Publish update notice</button></div></div>`;
+  <div class="row" style="margin-top:8px">
+    <label class="chk"><input type="checkbox" id="rp" ${pushOn?"checked":""}> Push updates &amp; new releases (active allowed orgs only)</label>
+    <label class="chk"><input type="checkbox" id="rm" ${rm.mandatory?"checked":""}> Mandatory (users cannot dismiss)</label>
+    <label class="chk"><input type="checkbox" id="ru" ${rm.allowUserUpdate?"checked":""}> Users may tap Update themselves</label>
+  </div>
+  <div class="row">
+    <button class="b" onclick="saveRelease()">Save &amp; publish release settings</button>
+    <button class="b s" onclick="setGlobalPush(${pushOn?"false":"true"})">${pushOn?"Hold / Stop pushing to all orgs":"Resume pushing to allowed active orgs"}</button>
+    <button class="b s" onclick="pushToAllActiveOrgs(true)">Allow all active orgs</button>
+    <button class="b d" onclick="pushToAllActiveOrgs(false)">Revoke all orgs</button>
+  </div></div>`;
 }
 window.saveRelease=async()=>{
   const build=gv("rb").trim(),notes=gv("rn").trim().slice(0,200);
   if(!/^[0-9A-Za-z.\-]{1,20}$/.test(build))return say("Build: letters, digits, dots and hyphens only (for example 16.1).",true);
-  const mandatory=!!$("#rm").checked,allowUserUpdate=!!$("#ru").checked;
+  const mandatory=!!$("#rm").checked,allowUserUpdate=!!$("#ru").checked,pushUpdates=$("#rp")?!!$("#rp").checked:true;
   try{
     await db.doc("meta/rules").set({build,notes,mandatory,allowUserUpdate},{merge:true});
-    rulesMeta={...(rulesMeta||{}),build,notes,mandatory,allowUserUpdate};
-    say("Update notice published. Users see it on their next load.");
+    await db.doc("meta/rules").set({pushUpdates},{merge:true});
+    rulesMeta={...(rulesMeta||{}),build,notes,mandatory,allowUserUpdate,pushUpdates};
+    draw();
+    say(pushUpdates?"Release settings saved and pushed to allowed active organisations.":"Release settings saved (Master Push is OFF — held from all organisations).");
+  }catch(e){err(e)}
+};
+window.setGlobalPush=async on=>{
+  try{
+    await db.doc("meta/rules").set({pushUpdates:!!on},{merge:true});
+    rulesMeta={...(rulesMeta||{}),pushUpdates:!!on};
+    draw();
+    say(on?"Master Push switched ON (only active organisations with owner permission will receive updates/new releases).":"Master Push switched OFF (all updates & new releases are held from organisations).");
+  }catch(e){err(e)}
+};
+window.pushToAllActiveOrgs=async allow=>{
+  if(!confirm(allow?"Allow updates & new release features for all currently ACTIVE organisations (suspended/expired orgs stay blocked)?":"Revoke update & new release access from ALL organisations?"))return;
+  try{
+    const now=Date.now(),targets=allow?orgsList.filter(o=>orgIsActiveNow(o,now)):orgsList;
+    const b=db.batch();
+    targets.forEach(o=>b.set(db.doc("orgs/"+o.id),{allowUpdates:!!allow,allowNewFeatures:!!allow},{merge:true}));
+    await b.commit();
+    await loadOrgs();draw();
+    say(allow?`Granted release & new-feature access to ${targets.length} active organisation(s).`:`Revoked release & new-feature access from all ${targets.length} organisation(s).`);
   }catch(e){err(e)}
 };
 /* ---------- AUDIT LOG VIEW (organisation admins) ---------- */
@@ -3778,8 +3885,9 @@ const modBox=(o,k)=>{
   return `<label class="chk"><input type="checkbox" ${on?"checked":""} onchange="toggleMod('${o.id}','${k}',this.checked)"> ${MODS[k].label}${MODS[k].soon?" <span class='mut'>(soon)</span>":""}</label>`;
 };
 const cardBox=(o,k,l)=>{
-  const on=!(o.cards&&o.cards[k]===false);
-  return `<label class="chk"><input type="checkbox" ${on?"checked":""} onchange="toggleCard('${o.id}','${k}',this.checked)"> ${l}</label>`;
+  const isNew=NEW_RELEASE_CARDS.includes(k);
+  const on=orgFeatureAllowed(o,k,rulesMeta,false,Date.now());
+  return `<label class="chk"><input type="checkbox" ${on?"checked":""} onchange="toggleCard('${o.id}','${k}',this.checked)"> ${l}${isNew?" <span class='badge'>new</span>":""}</label>`;
 };
 function orgsView(){
   const mk=Object.entries(MODS);
@@ -3790,7 +3898,9 @@ function orgsView(){
   <div><label>Session limit per device (0 = unlimited)</label><input id="oms_lim" type="number" min="0" value="0"></div>
   <div><label>Active devices per user (0 = unlimited)</label><input id="omd" type="number" min="0" value="0"></div>
   <div><label>Monthly OCR pages (0 = unlimited)</label><input id="omo" type="number" min="0" value="0"></div></div>
-  <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="oms"> Allow multiple sessions on one device</label></div>
+  <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="oms"> Allow multiple sessions on one device</label>
+  <label class="chk"><input type="checkbox" id="oau"> Allow app updates &amp; releases</label>
+  <label class="chk"><input type="checkbox" id="oanf"> Give access to newly added features</label></div>
   <h3>Modules purchased</h3><div class="mods">${mk.map(([k,m])=>`<label class="chk"><input type="checkbox" id="nm_${k}" ${m.dflt?"checked":""}> ${m.label}${m.soon?" <span class='mut'>(soon)</span>":""}</label>`).join("")}</div>
   <p class="mut">Modules that need others switch those on automatically (e.g. Sales needs Inventory and Warehouse).</p>
   <div class="row"><button class="b" onclick="createOrg()">Create organisation</button></div></div>
@@ -3799,6 +3909,13 @@ function orgsView(){
   <div class="mods">${Object.keys(MODS).map(k=>modBox(o,k)).join("")}</div>
   <h3>Cards &amp; features (activate / deactivate)</h3>
   <div class="mods">${ORG_CARDS.map(([k,l])=>cardBox(o,k,l)).join("")}</div>
+  <div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
+    <b>Release &amp; New Feature Access</b> ${orgIsActiveNow(o,Date.now())?`<span class="badge ok">Eligible (Active)</span>`:`<span class="badge x">Blocked (Suspended / Expired)</span>`}
+    <div class="row" style="margin-top:6px">
+      <label class="chk"><input type="checkbox" ${o.allowUpdates===true?"checked":""} ${orgIsActiveNow(o,Date.now())?"":"disabled"} onchange="setOrgReleaseAccess('${o.id}','allowUpdates',this.checked)"> Push app updates &amp; release notices</label>
+      <label class="chk"><input type="checkbox" ${o.allowNewFeatures===true?"checked":""} ${orgIsActiveNow(o,Date.now())?"":"disabled"} onchange="setOrgReleaseAccess('${o.id}','allowNewFeatures',this.checked)"> Give access to newly added features</label>
+    </div>
+  </div>
   <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" ${o.multiSession?"checked":""} onchange="setMultiSession('${o.id}',this.checked)"> Allow multiple sessions on one device</label></div>
   <div class="g" style="margin-top:8px">
     <div><label>User limit (0 = unlimited)</label><input id="mu_${o.id}" type="number" min="0" value="${Number(o.maxUsers)||0}"></div>
@@ -3845,6 +3962,12 @@ window.setMaxOcr=id=>{
   const n=Math.max(0,Math.floor(Number(gv("mo_"+id))||0));
   orgUpd(id,{maxOcrPages:n},n?`Monthly OCR page quota set to ${n}.`:"Monthly OCR page quota cleared (unlimited).");
 };
+window.setOrgReleaseAccess=(id,field,val)=>{
+  const o=orgsList.find(x=>x.id===id);
+  if(val&&!orgIsActiveNow(o,Date.now()))return say("Only active (non-suspended, non-expired) organisations can receive updates or new releases.",true);
+  const label=field==="allowUpdates"?"App updates & releases":"New release features";
+  orgUpd(id,{[field]:!!val},`${label} ${val?"enabled":"disabled"} for ${(o&&o.name)||"organisation"}.`);
+};
 window.createOrg=async()=>{
   const name=gv("on").trim(),an=gv("oan").trim(),ae=gv("oae").trim(),ap=randomPassword();
   if(!name||!an||!ae)return say("Enter organisation name, admin name and admin email.",true);
@@ -3854,6 +3977,8 @@ window.createOrg=async()=>{
   const maxDevices=Math.max(0,Math.floor(Number(gv("omd"))||0));
   const maxOcrPages=Math.max(0,Math.floor(Number(gv("omo"))||0));
   const multiSession=!!($("#oms")&&$("#oms").checked);
+  const allowUpdates=!!($("#oau")&&$("#oau").checked);
+  const allowNewFeatures=!!($("#oanf")&&$("#oanf").checked);
   const slug=slugify(gv("osl")||gv("oweb")||name);
   if(slug&&!SLUG_RE.test(slug))return say("A web address needs 3 to 40 lowercase letters, digits or hyphens.",true);
   let sec;
@@ -3861,7 +3986,7 @@ window.createOrg=async()=>{
     sec=firebase.initializeApp(CFG,"sec"+Date.now());
     const c=await sec.auth().createUserWithEmailAndPassword(ae,ap);await sec.auth().sendPasswordResetEmail(ae);await sec.auth().signOut();
     const ref=db.collection("orgs").doc(),b=db.batch();
-    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,maxOcrPages,multiSession,validUntil:0,createdAt:Date.now()});
+    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,maxOcrPages,multiSession,allowUpdates,allowNewFeatures,validUntil:0,createdAt:Date.now()});
     b.set(db.doc("orgs/"+ref.id+"/users/"+c.user.uid),{name:an,email:ae,role:"admin"});
     b.set(db.doc("userOrg/"+c.user.uid),{orgId:ref.id});
     await b.commit();await auditTo(ref.id,"Created","Organisation",name,"admin "+ae+" · modules: "+Object.keys(modules).filter(k=>modules[k]).join(", "));await loadOrgs();say(`${name} created. An invitation email was sent to ${ae}.`);
@@ -5226,5 +5351,33 @@ function quoteDetail(q){
     <div class="sign"><div>Prepared by<br>${esc(q.createdBy)}</div><div></div><div>Authorised signatory</div></div>
   </div>`;
 }
+
+
+/*PURE23-BEGIN*/
+/* ---------- OWNER RELEASE AUTHORITY & ACTIVE-ORG FEATURE GATING (pure, tested in tests/test_round23.js) ---------- */
+const NEW_RELEASE_CARDS=["compliance","parties","quotes","ewayHub","payRecv"];
+function orgIsActiveNow(o,nowMs){
+  if(!o||o.active===false)return false;
+  const vu=Number(o.validUntil)||0;
+  return !vu||(nowMs||Date.now())<=vu;
+}
+function orgCanReceiveUpdate(o,rm,isSuper,nowMs){
+  if(isSuper)return true;
+  if(!rm||rm.pushUpdates===false)return false;
+  if(!orgIsActiveNow(o,nowMs))return false;
+  return !!(o&&o.allowUpdates===true);
+}
+function orgFeatureAllowed(o,k,rm,isSuper,nowMs){
+  if(o&&o.cards&&o.cards[k]===false)return false;
+  if(NEW_RELEASE_CARDS.includes(k)){
+    if(isSuper)return true;
+    if(!orgIsActiveNow(o,nowMs))return false;
+    if(rm&&rm.pushUpdates===false)return false;
+    if(o&&o.cards&&o.cards[k]===true)return true;
+    return !!(o&&o.allowNewFeatures===true);
+  }
+  return true;
+}
+/*PURE23-END*/
 
 </script></body></html>

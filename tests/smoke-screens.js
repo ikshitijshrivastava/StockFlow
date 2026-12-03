@@ -14,7 +14,7 @@ vm.runInContext(js,ctx,{filename:'app.js'});
 const run=(c)=>vm.runInContext(c,ctx);
 // sample data so the screens have something to draw
 run(`
-orgId='o1';org={id:'o1',name:'Sri Solar',appName:'SriSolar',slug:'sri-solar',active:true,modules:{warehouse:true,inventory:true,sales:true,billing:true,purchase:true,reports:true}};
+orgId='o1';org={id:'o1',name:'Sri Solar',appName:'SriSolar',slug:'sri-solar',active:true,allowUpdates:true,allowNewFeatures:true,modules:{warehouse:true,inventory:true,sales:true,billing:true,purchase:true,reports:true}};
 orgsList=[org];
 items=[{id:'ITM001',code:'ITM001',name:'Sunrise panel',name1:'Sunrise',name2:'-',name3:'-',name4:'-',name5:'-',name6:'-',name7:'-',name8:'-',unit:'pcs',hsn:'8541',gst:12,rate:9500}];
 whs=[{id:'w1',name:'Main godown',location:'Pune'}];
