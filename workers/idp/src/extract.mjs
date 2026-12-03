@@ -215,7 +215,7 @@ export function enrichWithSourceText(parsed, sourceText) {
     h.gstin = repairGstin(h.gstin);
   }
   if (!String(h.partyPhone || '').trim()) {
-    const pm = topBlock.match(/(?:contact|phone|ph\.?|mob\.?|mobile|tel\.?)\s*[:\-]?\s*(?:\+?91[-\s]?)?([6-9]\d{9}|0\d{2,4}[-\s]?\d{6,8})\b/i);
+    const pm = topBlock.match(/(?:contact|phone|ph\.?|mob\.?|mobile|tel\.?)\s*[:\-\s]*(?:\+?91[-\s]?)?([6-9]\d{9}|0\d{2,4}[-\s]?\d{6,8})\b/i);
     if (pm) h.partyPhone = pm[1].trim();
   }
   if (!String(h.partyAddress || '').trim()) {
@@ -416,6 +416,7 @@ export function normaliseMoney(v, fallback = '') {
     const last = parts.pop();
     cleaned = parts.join('') + '.' + last;
   }
+  if (cleaned === '-0' || cleaned === '-0.00' || cleaned === '-0.0') cleaned = '0.00';
   return cleaned === '' ? fallback : cleaned;
 }
 
