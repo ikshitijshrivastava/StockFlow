@@ -229,7 +229,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -273,7 +273,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -400,8 +400,8 @@ async function loadAll(){
   const od=await db.doc("orgs/"+orgId).get();org={id:orgId,...od.data()};
   resetData();const P=[];
   if(has("inventory"))P.push((async()=>{
-    const [i,st,pr]=await Promise.all([O("items").orderBy("code").get(),O("stock").get(),O("products").orderBy("code").get()]);
-    allItems=i.docs.map(d=>({id:d.id,...d.data()}));items=allItems.filter(x=>x.active!==false);stock=st.docs.map(d=>d.data()).sort((a,b)=>b.at-a.at);products=pr.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.active!==false);
+    const [i,st,pr,sb]=await Promise.all([O("items").orderBy("code").get(),O("stock").get(),O("products").orderBy("code").get(),O("stock_balances").get().catch(()=>({docs:[]}))]);
+    allItems=i.docs.map(d=>({id:d.id,...d.data()}));items=allItems.filter(x=>x.active!==false);stock=st.docs.map(d=>d.data()).sort((a,b)=>b.at-a.at);products=pr.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.active!==false);stockBalances=Object.fromEntries((sb.docs||[]).map(d=>[d.id,d.data()]));
   })());
   if(has("warehouse"))P.push((async()=>{const w=await O("warehouses").orderBy("name").get();allWhs=w.docs.map(d=>({id:d.id,...d.data()}));whs=allWhs.filter(x=>x.active!==false)})());
   if(has("sales"))P.push((async()=>{const c=await O("challans").orderBy("at","desc").limit(1000).get();challans=c.docs.map(d=>({id:d.id,...d.data()}))})());
@@ -548,17 +548,44 @@ const avail=o=>o?o.in+o.return-o.out-o.damage:0;
 function stockView(){
   const b=balances(),canPost=me.role!=="billdesk";
   const opt=(a,f)=>a.map(x=>`<option value="${esc(x.id)}">${esc(f(x))}</option>`).join("");
-  return (canPost?`<div class="card"><h2>Record stock movement</h2><div class="g">
+  const lows=lowStockAlerts(items,b);
+  const drifts=detectStockDrift(b,stockBalances);
+  const filteredMoves=filterStockMoves(stock,stockFilter,wName,iName);
+  const shownMoves=filteredMoves.slice(0,stockLimit);
+  const lowHtml=lows.length?`<div class="card" style="border-left:5px solid var(--pay)"><h2>Low Stock Alerts (${lows.length})</h2>
+    <div class="tw"><table><tr><th>Item</th><th>Reorder Level</th><th>Total Available</th><th>Shortfall</th></tr>
+    ${lows.map(x=>`<tr style="background:var(--warnbg)"><td><b>${esc(x.code+" – "+x.name)}</b></td><td>${x.minStock} ${esc(x.unit)}</td><td><b>${x.avail}</b></td><td style="color:var(--bad)"><b>${x.shortfall}</b></td></tr>`).join("")}</table></div></div>`:"";
+  const healthHtml=canEdit()?`<div class="card" style="border-left:5px solid ${drifts.length?"var(--pay)":"var(--ok)"}">
+    <div class="row" style="margin:0;justify-content:space-between">
+      <div><b>Atomic Stock Balance Health:</b> ${drifts.length?`<span class="badge w">${drifts.length} balance(s) out of sync with ledger</span>`:`<span class="badge ok">All balances synced with ledger</span>`}</div>
+      <button class="b s" onclick="reconcileStockBalances(false)">Rebuild &amp; sync balances</button>
+    </div></div>`:"";
+  const transferHtml=canPost&&whs.length>=2?`<div class="card"><h2>Transfer stock between warehouses (atomic)</h2>
+    <div class="g">
+      <div><label>From warehouse</label><select id="tf_from">${opt(whs,w=>w.name)}</select></div>
+      <div><label>To warehouse</label><select id="tf_to">${opt(whs.slice().reverse(),w=>w.name)}</select></div>
+      <div><label>Item</label><select id="tf_it">${opt(items,x=>x.code+" – "+x.name)}</select></div>
+      <div><label>Quantity</label><input id="tf_q" type="number" min="0" step="any"></div>
+      <div><label>Reference / note</label><input id="tf_ref" placeholder="e.g. Site transfer #12"></div>
+    </div>
+    <div class="row"><button class="b s" onclick="transferStock()">Transfer stock</button></div></div>`:"";
+  return lowHtml+healthHtml+(canPost?`<div class="card"><h2>Record stock movement</h2><div class="g">
   <div><label>Warehouse</label><select id="sw">${opt(whs,w=>w.name)}</select></div>
   <div><label>Item</label><select id="si">${opt(items,x=>x.code+" – "+x.name)}</select></div>
   <div><label>Movement</label><select id="st">${Object.entries(MT).map(t=>`<option value="${t[0]}">${t[1]}</option>`).join("")}</select></div>
   <div><label>Quantity</label><input id="sq" type="number" min="0"></div>
   <div><label>Reference (invoice, challan…)</label><input id="sr"></div></div>
-  <div class="row"><button class="b" onclick="addMove()">Save movement</button></div></div>`:"")+
+  <div class="row"><button class="b" onclick="addMove()">Save movement</button></div></div>`:"")+transferHtml+
   `<div class="card"><h2>Stock by warehouse</h2><div class="tw"><table><tr><th>Warehouse</th><th>Item</th><th>In</th><th>Out</th><th>Returned</th><th>Damaged</th><th>Available</th></tr>
   ${Object.entries(b).map(([k,o])=>{const[w,i]=k.split("|");return`<tr><td>${esc(wName(w))}</td><td>${esc(iName(i))}</td><td>${o.in}</td><td>${o.out}</td><td>${o.return}</td><td>${o.damage}</td><td><b>${avail(o)}</b></td></tr>`}).join("")||`<tr><td colspan="7">No stock yet. Record a “Stock in” movement above.</td></tr>`}</table></div></div>
-  <div class="card"><h2>Recent movements</h2><div class="tw"><table><tr><th>Date</th><th>Warehouse</th><th>Item</th><th>Type</th><th>Qty</th><th>Ref</th><th>By</th></tr>
-  ${stock.slice(0,20).map(s=>`<tr class="${exClass(s.exception)}" title="${esc(s.exception?s.exception.type+": "+s.exception.reason:"")}"><td>${new Date(s.at).toLocaleString()}</td><td>${esc(wName(s.wh))}</td><td>${esc(iName(s.item))}</td><td>${MT[s.type]}</td><td>${s.qty}</td><td>${esc(s.ref)}</td><td>${esc(s.by)}</td></tr>`).join("")||`<tr><td colspan="7">No movements yet.</td></tr>`}</table></div></div>`;
+  <div class="card"><h2>Stock ledger movements (${filteredMoves.length})</h2>
+  <div class="g" style="margin-bottom:8px">
+    <div><label>Filter warehouse</label><select onchange="stockFilter.wh=this.value;stockLimit=50;draw()"><option value="">All warehouses</option>${whs.map(w=>`<option value="${esc(w.id)}" ${stockFilter.wh===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></div>
+    <div><label>Search item / ref / person</label><input type="search" value="${esc(stockFilter.q||"")}" placeholder="e.g. CH-0001, panel…" oninput="stockFilter.q=this.value;stockLimit=50;draw()"></div>
+  </div>
+  <div class="tw"><table><tr><th>Date</th><th>Warehouse</th><th>Item</th><th>Type</th><th>Qty</th><th>Ref</th><th>By</th></tr>
+  ${shownMoves.map(s=>`<tr class="${exClass(s.exception)}" title="${esc(s.exception?s.exception.type+": "+s.exception.reason:"")}"><td>${new Date(s.at).toLocaleString()}</td><td>${esc(wName(s.wh))}</td><td>${esc(iName(s.item))}</td><td>${MT[s.type]||s.type}</td><td>${s.qty}</td><td>${esc(s.ref)}</td><td>${esc(s.by)}</td></tr>`).join("")||`<tr><td colspan="7">No matching movements.</td></tr>`}</table></div>
+  ${filteredMoves.length>stockLimit?`<div class="row"><button class="b s" onclick="stockLimit+=50;draw()">Show 50 more (${filteredMoves.length-stockLimit} remaining)</button></div>`:""}</div>`;
 }
 window.addMove=async()=>{
   const wh=$("#sw").value,item=$("#si").value,type=$("#st").value,qty=Number($("#sq").value);
@@ -937,7 +964,10 @@ window.recQty=async mode=>{
         else l.billed=rnd((l.billed||0)+q);
         txt.push(`${l.name} ×${q}`);
       });
+      const retDeltas=Object.entries(nd).map(([it,n])=>({wh:d.wh,item:it,delta:n}));
+      const balUpdates=retDeltas.length?await readStockBalUpdatesTx(t,balances(),retDeltas,d.no+" return",Date.now()):[];
       t.update(ref,{lines,log:logEv(d,(mode==="return"?"Returned: ":"Billed: ")+txt.join(", "))});
+      balUpdates.forEach(u=>t.set(u.ref,u.doc,{merge:true}));
       Object.entries(nd).forEach(([it,n])=>t.set(O("stock").doc(),stockDoc(d.wh,it,"return",n,d.no+" return",c.id)));
       t.set(O("audit").doc(),auditRec(mode==="return"?"Returned":"Billed","Challan",d.no,txt.join(", ")));
     });
@@ -964,9 +994,12 @@ window.cancelCh=async()=>{
       const ref=D("challans/"+id),s=await t.get(ref),d=s.data();
       if(d.status==="cancelled")throw new Error("Already cancelled.");
       if(d.lines.some(l=>l.billed||l.returned))throw new Error("Cannot cancel: quantities already billed or returned.");
+      const canEntries=Object.entries(needOf(d.lines));
+      const balUpdates=await readStockBalUpdatesTx(t,balances(),canEntries.map(([it,n])=>({wh:d.wh,item:it,delta:n})),d.no+" cancelled",Date.now());
       t.update(ref,{status:"cancelled",log:logEv(d,"Cancelled; stock restored")});
+      balUpdates.forEach(u=>t.set(u.ref,u.doc,{merge:true}));
       t.set(O("audit").doc(),auditRec("Cancelled","Challan",d.no,"stock restored"));
-      Object.entries(needOf(d.lines)).forEach(([it,n])=>t.set(O("stock").doc(),stockDoc(d.wh,it,"return",n,d.no+" cancelled",id)));
+      canEntries.forEach(([it,n])=>t.set(O("stock").doc(),stockDoc(d.wh,it,"return",n,d.no+" cancelled",id)));
     });
     await loadAll();say("Challan cancelled and stock restored.");
   }catch(e){err(e)}
@@ -1609,6 +1642,9 @@ window.receivePO=async id=>{
       const c2=receiveCalc(d.lines,qtys);
       if(c2.over.length&&!ex)throw new Error("Quantities changed while you were editing. Review and try again.");
       const summary=c2.rec.map(x=>`${d.lines[x.li].name} ×${x.q}`).join(", ");
+      const poDeltas=c2.rec.map(x=>({wh:d.wh,item:d.lines[x.li].code,delta:rnd((x.normal||0)+(x.over||0))}));
+      const balUpdates=await readStockBalUpdatesTx(t,balances(),poDeltas,d.no,Date.now());
+      balUpdates.forEach(u=>t.set(u.ref,u.doc,{merge:true}));
       c2.rec.forEach(x=>{
         const code=d.lines[x.li].code;
         if(x.normal>0)t.set(O("stock").doc(),stockDoc(d.wh,code,"in",x.normal,d.no,id,null));
@@ -2278,7 +2314,9 @@ window.saveDirectPurchase=async()=>{
   try{
     await db.runTransaction(async t=>{
       const k=await t.get(kref),n=((k.exists&&k.data().purchase)||0)+1;no="PUR-"+String(n).padStart(4,"0");
+      const balUpdates=await readStockBalUpdatesTx(t,balances(),lines.map(l=>({wh:dp.wh,item:l.code,delta:l.received})),no,at);
       t.set(kref,{purchase:n},{merge:true});
+      balUpdates.forEach(u=>t.set(u.ref,u.doc,{merge:true}));
       t.set(ref,{no,source:src,fileName:dp.fileName||"",date:dp.date||today(),invoiceNo:(dp.invoiceNo||"").trim(),invoiceDate:dp.invoiceDate||"",
         invoiceTotal:money(dp.invoiceTotal)||null,supplier:supRec.name,gstin:supRec.gstin,addr:supRec.addr,phone:supRec.phone,
         wh:dp.wh,whName:wName(dp.wh),lines,value:total,status:"received",exception:ex,createdBy:me.name,createdUid:me.uid,at,
@@ -3086,7 +3124,8 @@ function itemsView(){
   <div><label>Unit (pcs, kg…)</label><input id="iu" value="${esc(val(e.unit))}"></div>
   <div><label>HSN code</label><input id="ih" value="${esc(val(e.hsn))}"></div>
   <div><label>GST %</label><input id="ig" type="number" step="0.01" value="${esc(e.gst)}"></div>
-  <div><label>GST applicable from (optional)</label><input id="igd" type="date" value="${esc(e.gstFrom||"")}"></div></div>
+  <div><label>GST applicable from (optional)</label><input id="igd" type="date" value="${esc(e.gstFrom||"")}"></div>
+  <div><label>Reorder level / min stock (optional)</label><input id="imn" type="number" min="0" step="any" value="${esc(e.minStock||"")}" placeholder="blank = no alert"></div></div>
   ${editing?`<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
     <b>Item GST rate schedule</b> <span class="mut">(applies automatically from the applicability date onwards)</span>
     ${sched.length?`<div class="tw" style="margin-top:6px"><table><tr><th>Effective from</th><th>GST %</th><th></th></tr>
@@ -3141,7 +3180,7 @@ window.saveItem=async()=>{
   if(!code)return say("Item code is required.",true);
   const n=[1,2,3,4,5,6,7,8].map(k=>blankText($("#in"+k).value));
   const d={code};ITEM_NAME_KEYS.forEach((k,i)=>{d[k]=n[i]});
-  d.unit=$("#iu").value.trim()||"pcs";d.hsn=blankText($("#ih").value);d.gst=Number($("#ig").value)||0;d.gstFrom=gv("igd").trim();
+  d.unit=$("#iu").value.trim()||"pcs";d.hsn=blankText($("#ih").value);d.gst=Number($("#ig").value)||0;d.gstFrom=gv("igd").trim();const mn=Number(gv("imn"));if(isFinite(mn)&&mn>0)d.minStock=mn;else d.minStock=0;
   d.name=itemDisplay(d);
   let ex=null;
   const dup=findDupItem(code,d.name,items,editing);
@@ -3304,7 +3343,9 @@ window.upStock=async()=>{
       await b.commit();
     }
     await audit("Uploaded","Opening stock",f.name,r.rows.length+" lines");
-    await loadAll();say(`${r.rows.length} opening stock lines added.`+(r.warnings.length?" Notes: "+r.warnings.join(" "):""),false);
+    await loadAll();
+    await reconcileStockBalances(true);
+    say(`${r.rows.length} opening stock lines added and balances synced.`+(r.warnings.length?" Notes: "+r.warnings.join(" "):""),false);
   }catch(e){err(e)}
 };
 window.upProd=async()=>{
@@ -4725,7 +4766,9 @@ window.saveProjectBatch=async()=>{
     await db.runTransaction(async t=>{
       const cs=await t.get(cref),n=((cs.exists&&cs.data()[ckey])||0)+1;
       no=fyDocNo(prefix,dt,n);
+      const balUpdates=!isRet?await readStockBalUpdatesTx(t,balances(),builtLines.map(bl=>({wh:prjBatchDraft.wh,item:bl.ref,delta:-bl.out})),no,at):[];
       t.set(cref,{[ckey]:n},{merge:true});
+      balUpdates.forEach(u=>t.set(u.ref,u.doc,{merge:true}));
       t.set(ref,{no,challanKind:prjBatchDraft.challanKind,projectId:p.id,projectName:p.name,wh:prjBatchDraft.wh,whName:wName(prjBatchDraft.wh),
         date:dt,party:p.party,addr:p.addr||"",gstin:p.gstin||"",toPincode:p.pincode||"",toPlace:p.place||"",phone:"",
         vehicle:prjBatchDraft.vehicle,note:prjBatchDraft.note,lines:builtLines,approxValue:approxVal,approxTax,approxTotal,
@@ -5324,7 +5367,11 @@ window.upBulkPurchases=async()=>{
     if(!r.ok)return say(r.errors.concat(r.warnings).join(" "),true);
     const at=Date.now(),kref=D("counters/purchase");
     await db.runTransaction(async t=>{
-      const ks=await t.get(kref);let n=(ks.exists&&ks.data().po)||0;
+      const ks=await t.get(kref);let n=(ks.exists&&(ks.data().purchase||ks.data().po))||0;
+      const allDeltas=[];
+      r.vouchers.forEach(v=>v.lines.forEach(l=>allDeltas.push({wh:v.wh,item:l.code,delta:l.received})));
+      const balUpdates=await readStockBalUpdatesTx(t,balances(),allDeltas,f.name,at);
+      balUpdates.forEach(u=>t.set(u.ref,u.doc,{merge:true}));
       r.vouchers.forEach(v=>{
         n++;const no="PUR-"+String(n).padStart(4,"0"),ref=O("purchases").doc();
         const dt=v.invoiceDate||today();
@@ -5332,7 +5379,7 @@ window.upBulkPurchases=async()=>{
           wh:v.wh,whName:v.whName,lines:v.lines,payments:[],status:"received",createdBy:me.name,createdUid:me.uid,at,log:[{t:"Bulk uploaded purchase",by:me.name,at}]});
         v.lines.forEach(l=>t.set(O("stock").doc(),stockDoc(v.wh,l.code,"in",l.received,no,ref.id,null)));
       });
-      t.set(kref,{po:n},{merge:true});
+      t.set(kref,{purchase:n},{merge:true});
       t.set(O("audit").doc(),auditRec("Bulk uploaded","Purchase",f.name,r.vouchers.length+" purchase vouchers"));
     });
     await loadAll();say(`${r.vouchers.length} purchase voucher(s) uploaded and stock posted inward.`+(r.warnings.length?" "+r.warnings.join(" "):""));
@@ -5478,8 +5525,11 @@ function quoteDetail(q){
   const k=company||{};
   return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewingQuote=null;draw()">← All quotations</button><button class="b" onclick="window.print()">Print quotation</button>
     <button class="b s" onclick="shareQuoteWhatsApp('${esc(q.id)}')">Share on WhatsApp</button>
-    ${canCreateCh()?`<button class="b s" onclick="quoteToChallan('${esc(q.id)}')">Convert to Challan</button>`:""}
-    ${canBill()?`<button class="b s" onclick="quoteToBill('${esc(q.id)}')">Convert to Bill</button>`:""}</div>
+    ${canCreateCh()&&q.status!=="cancelled"?`<button class="b s" onclick="quoteToChallan('${esc(q.id)}')">Convert to Challan</button>`:""}
+    ${canBill()&&q.status!=="cancelled"?`<button class="b s" onclick="quoteToBill('${esc(q.id)}')">Convert to Bill</button>`:""}
+    ${canEdit()&&q.status!=="accepted"&&q.status!=="cancelled"?`<button class="b s" onclick="setQuoteStatus('${esc(q.id)}','accepted')">Mark Accepted</button>`:""}
+    ${canEdit()&&q.status!=="rejected"&&q.status!=="cancelled"?`<button class="b s" onclick="setQuoteStatus('${esc(q.id)}','rejected')">Mark Rejected</button>`:""}
+    ${canEdit()&&q.status!=="cancelled"?`<button class="b d" onclick="setQuoteStatus('${esc(q.id)}','cancelled')">Cancel</button>`:""}</div>
   <div class="card sheet">
     <div class="top"><div>${logoTag()}<h2 style="margin:0">${esc(k.name||"Your company")}</h2><div class="mut">${esc(k.addr)}${k.phone?" · "+esc(k.phone):""}${k.gstin?"<br>GSTIN: "+esc(k.gstin):""}</div></div>
     <div style="text-align:right"><h2 style="margin:0">QUOTATION / ESTIMATE</h2><b>${esc(q.no)}</b><br>Date: ${dfmt(q.date)}${q.validUntil?"<br>Valid until: "+dfmt(q.validUntil):""}</div></div>
@@ -5589,5 +5639,135 @@ function auditMatchesFilter(rec,f){
   return hay.includes(q);
 }
 /*PURE25-END*/
+
+
+/*PURE26-BEGIN*/
+/* ---------- PHASE 2: UNIFIED STOCK BALANCE DELTAS, DRIFT DETECTION, LOW-STOCK & QUOTATION LIFECYCLE (pure, tested in tests/test_round26.js) ---------- */
+function mergeStockDeltas(deltas){
+  const map=new Map();
+  (deltas||[]).forEach(d=>{
+    if(!d||!d.wh||!d.item)return;
+    const q=Number(d.delta)||0;
+    if(!q)return;
+    const k=d.wh+"|"+d.item;
+    map.set(k,{wh:d.wh,item:d.item,delta:rnd((map.get(k)?map.get(k).delta:0)+q)});
+  });
+  return [...map.values()].filter(x=>x.delta!==0);
+}
+function detectStockDrift(ledgerBalMap,cloudBalances){
+  const drifts=[],seen=new Set();
+  Object.entries(ledgerBalMap||{}).forEach(([k,o])=>{
+    const [wh,item]=k.split("|"),id=stockBalId(wh,item);
+    seen.add(id);
+    const ledgerAvail=avail(o),cloudDoc=(cloudBalances||{})[id];
+    const cloudAvail=cloudDoc?Number(cloudDoc.avail)||0:null;
+    if(cloudAvail===null||Math.abs(ledgerAvail-cloudAvail)>0.0001){
+      drifts.push({id,wh,item,ledgerAvail,cloudAvail});
+    }
+  });
+  Object.entries(cloudBalances||{}).forEach(([id,doc])=>{
+    if(seen.has(id))return;
+    const ca=Number(doc&&doc.avail)||0;
+    if(Math.abs(ca)>0.0001)drifts.push({id,wh:doc.wh||"",item:doc.item||"",ledgerAvail:0,cloudAvail:ca});
+  });
+  return drifts;
+}
+function lowStockAlerts(itemList,ledgerBalMap){
+  const totals={};
+  Object.entries(ledgerBalMap||{}).forEach(([k,o])=>{
+    const item=k.split("|")[1];
+    totals[item]=rnd((totals[item]||0)+avail(o));
+  });
+  return (itemList||[]).filter(it=>Number(it.minStock)>0).map(it=>{
+    const av=totals[it.id]||0,min=Number(it.minStock)||0;
+    return {id:it.id,code:it.code,name:it.name,unit:it.unit||"pcs",minStock:min,avail:av,shortfall:rnd(Math.max(0,min-av))};
+  }).filter(x=>x.avail<=x.minStock).sort((a,b)=>b.shortfall-a.shortfall);
+}
+function filterStockMoves(moves,filter,whLabelFn,itemLabelFn){
+  const f=filter||{},q=String(f.q||"").trim().toLowerCase();
+  return (moves||[]).filter(s=>{
+    if(f.wh&&s.wh!==f.wh)return false;
+    if(!q)return true;
+    const hay=[whLabelFn?whLabelFn(s.wh):s.wh,itemLabelFn?itemLabelFn(s.item):s.item,s.type,s.ref,s.by].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+}
+function nextQuoteStatus(cur,target){
+  const allowed=["draft","sent","validated","submitted","accepted","rejected","cancelled"];
+  if(!allowed.includes(target))throw new Error("Invalid quotation status: "+target);
+  if(cur==="cancelled"&&target!=="cancelled")throw new Error("A cancelled quotation cannot be reopened.");
+  return target;
+}
+/*PURE26-END*/
+
+/* ---------- PHASE 2 RUNTIME: ATOMIC STOCK SYNC, WAREHOUSE TRANSFER, RECONCILE & QUOTATION STATUS ---------- */
+async function readStockBalUpdatesTx(t,fallbackBalMap,deltas,ref,at){
+  const merged=mergeStockDeltas(deltas);
+  if(!merged.length)return [];
+  const refs=merged.map(m=>D("stock_balances/"+stockBalId(m.wh,m.item)));
+  const snaps=await Promise.all(refs.map(r=>t.get(r)));
+  return merged.map((m,i)=>{
+    const cur=snaps[i].exists?Number(snaps[i].data().avail)||0:avail((fallbackBalMap||{})[m.wh+"|"+m.item]);
+    const next=rnd(cur+m.delta);
+    return {ref:refs[i],doc:{wh:m.wh,item:m.item,avail:next,updatedAt:at||Date.now(),lastRef:String(ref||"")}};
+  });
+}
+window.transferStock=async()=>{
+  const fromWh=gv("tf_from"),toWh=gv("tf_to"),item=gv("tf_it"),qty=Number(gv("tf_q")),ref=gv("tf_ref").trim()||"WAREHOUSE TRANSFER";
+  if(!fromWh||!toWh||!item)return say("Choose source warehouse, destination warehouse, and item.",true);
+  if(fromWh===toWh)return say("Source and destination warehouse must be different.",true);
+  if(!(qty>0))return say("Enter a transfer quantity above zero.",true);
+  const b=balances(),have=avail(b[fromWh+"|"+item]);
+  const allowNeg=!(org&&org.allowNegativeStock===false);
+  let ex=null;
+  if(qty>have){
+    if(!allowNeg)return say(`Negative stock is disabled: ${iItemLabel(item)} has only ${have} in ${wName(fromWh)}.`,true);
+    ex=readException("Stock out beyond availability",`Transferring ${qty} of ${iItemLabel(item)} from ${wName(fromWh)}, only ${have} available`);
+    if(!ex)return;
+  }
+  const at=Date.now();
+  try{
+    await db.runTransaction(async t=>{
+      const fromRef=D("stock_balances/"+stockBalId(fromWh,item)),toRef=D("stock_balances/"+stockBalId(toWh,item));
+      const [fSnap,tSnap]=await Promise.all([t.get(fromRef),t.get(toRef)]);
+      const curFrom=fSnap.exists?Number(fSnap.data().avail)||0:have;
+      const curTo=tSnap.exists?Number(tSnap.data().avail)||0:avail(b[toWh+"|"+item]);
+      const nextFrom=rnd(curFrom-qty),nextTo=rnd(curTo+qty);
+      if(nextFrom<0&&!ex)throw new Error(`Stock changed concurrently (${iItemLabel(item)}: only ${curFrom} available in ${wName(fromWh)}).`);
+      t.set(fromRef,{wh:fromWh,item,avail:nextFrom,updatedAt:at,lastRef:ref},{merge:true});
+      t.set(toRef,{wh:toWh,item,avail:nextTo,updatedAt:at,lastRef:ref},{merge:true});
+      t.set(O("stock").doc(),{wh:fromWh,item,type:"out",qty,ref:`Transfer -> ${wName(toWh)} (${ref})`,by:me.name,at,exception:ex});
+      t.set(O("stock").doc(),{wh:toWh,item,type:"in",qty,ref:`Transfer <- ${wName(fromWh)} (${ref})`,by:me.name,at,exception:null});
+      t.set(O("audit").doc(),auditRec("Warehouse transfer","Stock",iItemLabel(item),`${wName(fromWh)} -> ${wName(toWh)} · qty ${qty} · ${ref}`,{prev:String(curFrom),next:String(nextFrom),reason:ex?ex.reason:""}));
+    });
+    await loadAll();say(`Transferred ${qty} of ${iItemLabel(item)} from ${wName(fromWh)} to ${wName(toWh)}.`);
+  }catch(e){err(e)}
+};
+window.reconcileStockBalances=async silent=>{
+  try{
+    const b=balances(),drifts=detectStockDrift(b,stockBalances);
+    if(!drifts.length){if(!silent)say("All stock balances already match the permanent ledger.");return}
+    const at=Date.now();
+    for(let i=0;i<drifts.length;i+=400){
+      const batch=db.batch();
+      drifts.slice(i,i+400).forEach(d=>batch.set(D("stock_balances/"+d.id),{wh:d.wh,item:d.item,avail:d.ledgerAvail,updatedAt:at,lastRef:"RECONCILE"},{merge:true}));
+      await batch.commit();
+    }
+    if(!silent){
+      await audit("Reconciled","Stock balances",String(drifts.length),"Synced stock_balances with permanent stock ledger");
+      await loadAll();say(`Synced ${drifts.length} stock balance record(s) with the ledger.`);
+    }
+  }catch(e){if(!silent)err(e)}
+};
+window.setQuoteStatus=async(id,status)=>{
+  const q=quotes.find(x=>x.id===id);if(!q)return;
+  let next;try{next=nextQuoteStatus(q.status||"sent",status)}catch(e){return say(e.message,true)}
+  if(next==="cancelled"&&!confirm(`Cancel quotation ${q.no}?`))return;
+  try{
+    await D("quotes/"+id).update({status:next,updatedAt:Date.now(),updatedBy:me.name});
+    await audit("Status -> "+next,"Quotation",q.no,q.party,{prev:q.status||"sent",next});
+    await loadAll();say(`Quotation ${q.no} marked ${next}.`);
+  }catch(e){err(e)}
+};
 
 </script></body></html>

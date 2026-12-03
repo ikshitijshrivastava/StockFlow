@@ -23,3 +23,4 @@ Run on a computer with Node.js 22: `sh tests/run.sh`
 See `HANDOVER.md`.
 
 - **Backup & Disaster Recovery:** See `BACKUP-RECOVERY-GUIDE.md` and `RELEASE-18.md` (Build 42).
+- **Phase 2 Stock Engine & ERP Polish:** See `RELEASE-19.md` (Build 43).
