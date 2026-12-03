@@ -6,7 +6,8 @@ const helpers=grab('const rnd=n=>','const canCreateCh=');
 const pure25=grab('/*PURE25-BEGIN*/','/*PURE25-END*/');
 const pure26=grab('/*PURE26-BEGIN*/','/*PURE26-END*/');
 const ctx={};vm.createContext(ctx);
-vm.runInContext(`me={name:'Asha',uid:'u1',role:'admin'};const toPaise=n=>Math.round((Number(n)||0)*100);${helpers}\n${pure25}\n${pure26}\nglobalThis.T={stockBalId,mergeStockDeltas,detectStockDrift,lowStockAlerts,filterStockMoves,nextQuoteStatus};`,ctx);
+const availFn=js.slice(js.indexOf('const avail='),js.indexOf('\n',js.indexOf('const avail='))+1);
+vm.runInContext(`me={name:'Asha',uid:'u1',role:'admin'};const toPaise=n=>Math.round((Number(n)||0)*100);${availFn}${helpers}\n${pure25}\n${pure26}\nglobalThis.T={stockBalId,mergeStockDeltas,detectStockDrift,lowStockAlerts,filterStockMoves,nextQuoteStatus};`,ctx);
 const T=ctx.T;
 let pass=0;const t=(n,f)=>{f();pass++;console.log('ok  '+n)};
 
