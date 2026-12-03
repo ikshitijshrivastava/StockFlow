@@ -213,6 +213,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // E-Way Bill state thresholds & e-Invoicing settings. Admins and managers can update.
+    match /orgs/{oid}/settings/ewayConfig {
+      allow read: if readable(oid);
+      allow write: if staff(oid, ['admin', 'manager']);
+    }
+
+    // Engineering / EPC / Works Contract projects. Never hard-deleted.
+    match /orgs/{oid}/projects/{id} {
+      allow read: if readable(oid);
+      allow create, update: if staff(oid, ['admin', 'manager', 'keeper', 'billdesk']);
+      allow delete: if false;
+    }
+
+    // E-Way Bills registry (1:1 linked to Delivery Challans or Tax Invoices, Part-B logs, multi-vehicle).
+    match /orgs/{oid}/eway_bills/{id} {
+      allow read: if readable(oid);
+      allow create, update: if staff(oid, ['admin', 'manager', 'keeper', 'billdesk']);
+      allow delete: if false;
+    }
+
     // Company details: any active member reads, admin writes
     match /orgs/{oid}/settings/{id} {
       allow read: if readable(oid);

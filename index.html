@@ -44,7 +44,8 @@ h3{margin:14px 0 6px;font-size:15px}
 table.pr th,table.pr td{border:1px solid var(--ink)}
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:56px;text-align:center;font-size:13px}
 .sign div{border-top:1px solid var(--ink);padding-top:4px}
-@media print{.topbar,header,nav,.noprint,.msg{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;margin:0}}
+.copy-break{page-break-after:always;break-after:page}.copy-break:last-child{page-break-after:auto;break-after:auto}.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.subtabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+@media print{.topbar,header,nav,.noprint,.msg,.subtabs{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;margin:0}}
 .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
 label.chk{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--ink);margin:0}
 input[type=checkbox]{width:auto}
@@ -137,7 +138,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],viewingParty=null,viewingNote=null,noteDraft=null,fyFilter="";
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},viewingParty=null,viewingNote=null,noteDraft=null,fyFilter="",ewSub="projects",editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -145,13 +146,13 @@ const O=n=>db.collection("orgs/"+orgId+"/"+n);      // this organisation's colle
 const D=p=>db.doc("orgs/"+orgId+"/"+p);             // this organisation's document
 const ORG_CARDS=[
   ["items","Items & Excel upload"],["compliance","Compliance master"],["parties","Party master"],["setup","Initial setup"],["backup","Backup"],["whs","Warehouses"],["stock","Stock ledger"],
-  ["products","Products (kits)"],["challans","Delivery challans"],["bills","GST bills & e-way"],["offers","Offers & discounts"],
+  ["products","Products (kits)"],["challans","Delivery challans"],["ewayHub","E-Way & Projects (Rule 55)"],["bills","GST bills & e-way"],["offers","Offers & discounts"],
   ["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],["reports","Reports & dashboards"],["users","User management"],
   ["audit","Audit log"],["company","Company & plan"],["help","Help & guide"],["searchBar","Search & Go to bar"]
 ];
 const USER_PERM_SCREENS=[
   ["items","Items"],["compliance","Compliance master"],["parties","Parties"],["setup","Initial setup"],["backup","Backup"],["whs","Warehouses"],["stock","Stock"],["products","Products"],
-  ["challans","Challans"],["bills","Bills"],["offers","Offers"],["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],
+  ["challans","Challans"],["ewayHub","E-Way & Projects"],["bills","Bills"],["offers","Offers"],["purchases","Purchase orders"],["intelligentUpload","Intelligent upload"],
   ["reports","Reports"],["users","Users"],["audit","Audit log"],["company","Company & plan"],["help","Help"]
 ];
 const has=m=>m==="users"?!!(org&&(!org.modules||org.modules.users!==false)):!!(org&&org.modules&&org.modules[m]);
@@ -175,7 +176,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];viewingParty=null;viewingNote=null;noteDraft=null;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};viewingParty=null;viewingNote=null;noteDraft=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -317,6 +318,9 @@ async function loadAll(){
   P.push((async()=>{const rm=await db.doc("meta/rules").get();rulesMeta=rm.exists?rm.data():null})());
   P.push((async()=>{const co=await D("settings/company").get();company=co.exists?co.data():{}})());
   P.push((async()=>{try{const cm=await D("settings/compliance").get();complianceRules=cm.exists&&Array.isArray(cm.data().rules)?cm.data().rules:[]}catch(e){complianceRules=[]}})());
+  P.push((async()=>{try{const prj=await O("projects").orderBy("createdAt","desc").get();projects=prj.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.active!==false)}catch(e){projects=[]}})());
+  P.push((async()=>{try{const ewb=await O("eway_bills").orderBy("generatedAt","desc").limit(500).get();ewayBills=ewb.docs.map(d=>({id:d.id,...d.data()}))}catch(e){ewayBills=[]}})());
+  P.push((async()=>{try{const ec=await D("settings/ewayConfig").get();ewayConfig=ec.exists?ec.data():{}}catch(e){ewayConfig={}}})());
   if(isAdmin())P.push((async()=>{const u=await O("users").get();users=u.docs.map(d=>({id:d.id,...d.data()}))})());
   await Promise.all(P);
   scheduleAutoBackupCheck();
@@ -332,7 +336,7 @@ function tabsFor(){
   };
   const isCA=me&&me.role==="ca";
   const purOn=has("purchase")&&(allow("purchases",null,true)||allow("intelligentUpload",null,true));
-  const t=[["items","Items","inventory"],["compliance","Compliance",null],["parties","Parties",null],["setup","Initial setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["challans","Challans","sales"],["bills","Bills","billing"],["offers","Offers","billing"]]
+  const t=[["items","Items","inventory"],["compliance","Compliance",null],["parties","Parties",null],["setup","Initial setup","inventory"],["whs","Warehouses","warehouse"],["stock","Stock","inventory"],["products","Products","inventory"],["challans","Challans","sales"],["ewayHub","E-Way & Projects",null],["bills","Bills","billing"],["offers","Offers","billing"]]
     .map(([k,l,m])=>({k,l,on:allow(k,m,(k!=="setup"&&k!=="compliance")||canEdit()||(k==="compliance"&&isCA))}));
   t.push({k:"purchases",l:"Purchase",on:purOn});
   t.push({k:"reports",l:"Reports",on:allow("reports","reports",canEdit()||isCA)});
@@ -347,20 +351,20 @@ function tabsFor(){
   if(cardOn("help"))t.push({k:"help",l:"Help",on:allow("help",null,true)});
   return t;
 }
-window.goTab=k=>{tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;noteDraft=null;permEditingUid=null;restorePending=true;if(k==="access"){loadAccessReport().then(draw);return}if(k==="audit"){loadAudit().then(draw);return}draw()};
+window.goTab=k=>{tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;noteDraft=null;viewingProject=null;editingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;permEditingUid=null;restorePending=true;if(k==="access"){loadAccessReport().then(draw);return}if(k==="audit"){loadAudit().then(draw);return}draw()};
 function draw(){
   if(!me)return;                       // signed out: the sign-in screen is drawn by loginView
   syncDrafts();applyLook();
   const ts=tabsFor();
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,challans:challansView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   $("#app").innerHTML=`<div class="topbar"><header>${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small>
   ${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ New session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="logOut()">Log out</button></header>
   <nav>${ts.map(t=>t.on?`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`
     :`<button style="opacity:.55" onclick="say('${t.l} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${t.l}</button>`).join("")}</nav></div>
-  <main>${note}${multiSessionBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+  <main>${note}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   syncScrollers();
   persistDrafts();
   if(restorePending){restorePending=false;restoreFm()}
@@ -718,17 +722,24 @@ function challanDetail(){
   const canVerify=canEdit()&&c.status==="dispatched"&&(isAdmin()||c.createdUid!==me.uid);
   const showRet=live&&canCreateCh()&&anyPend,showBill=live&&canBill()&&anyPend&&!has("billing");
   const untouched=c.lines.every(l=>!l.billed&&!l.returned);
-  return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewing=null;draw()">← All challans</button><button class="b" onclick="window.print()">Print challan</button>
+  const copies=print3Copies?["Copy 1: Original for Consignee","Copy 2: Duplicate for Transporter","Copy 3: Triplicate for Consignor"]:[""];
+  const chTitle=c.challanKind==="returnable_tools"?"RETURNABLE DELIVERY CHALLAN (RULE 55)":(c.challanKind==="return_tools"?"RETURN DELIVERY CHALLAN (TOOLS)":"DELIVERY CHALLAN (CGST RULE 55)");
+  const renderSheet=copyLabel=>`<div class="card sheet ${print3Copies?"copy-break":""}">
+  <div class="top"><div>${logoTag()}<h2 style="margin:0">${esc(k.name||"Your company")}</h2><div class="mut">${esc(k.addr)}${k.phone?" · "+esc(k.phone):""}${k.gstin?"<br>GSTIN: "+esc(k.gstin):""}</div></div>
+  <div style="text-align:right">${copyLabel?`<div style="font-size:12px;font-weight:700;color:var(--pri);margin-bottom:4px">${esc(copyLabel)}</div>`:""}<h2 style="margin:0">${chTitle}</h2><b>${esc(c.no)}</b><br>Date: ${dfmt(c.date)}<br>${badge(c.status)}${c.projectName?`<div class="mut">Project: ${esc(c.projectName)}</div>`:""}${c.ewayNo?`<div class="mut">E-Way Bill: <b>${esc(c.ewayNo)}</b></div>`:""}</div></div>
+  <div class="two"><div><label>Deliver to</label><b>${esc(c.party)}</b><br>${esc(c.addr)}${c.toPincode?" – "+esc(c.toPincode):""}${c.phone?"<br>Ph: "+esc(c.phone):""}${c.gstin?"<br>GSTIN: "+esc(c.gstin):""}</div>
+  <div><label>Dispatched from</label><b>${esc(c.whName||wName(c.wh))}</b>${c.vehicle?"<br>Vehicle: "+esc(c.vehicle):""}${c.approxTotal?`<br>Approx. Consignment Value: <b>₹${fmt(c.approxTotal)}</b>`:""}${c.note?"<br>Note: "+esc(c.note):""}</div></div>
+  <div class="tw"><table class="pr"><tr><th>#</th><th>Description</th><th>HSN</th><th>Unit</th><th>Out</th><th>Billed</th><th>Returned</th><th>Pending</th></tr>
+  ${c.lines.map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:normal">${esc(l.code+" – "+l.name)}${l.kind==="product"?`<div class="mut">${esc(compText(l.comp))}</div>`:""}</td><td>${esc(l.hsn||((itemsById()[l.ref||l.code]||{}).hsn)||"-")}</td><td>${esc(l.unit)}</td><td>${l.out}</td><td>${l.billed||0}</td><td>${l.returned||0}</td><td>${live?pend(l):"–"}</td></tr>`).join("")}</table></div>
+  <div class="sign"><div>Prepared by<br>${esc(c.createdBy)}</div><div>Verified by (manager)<br>${esc(c.verifiedBy||"")}</div><div>Received by (party)</div></div>`;
+  return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewing=null;print3Copies=false;draw()">← All challans</button>
+  <button class="b" onclick="print3Copies=false;draw();window.print()">Print single copy</button>
+  <button class="b s" onclick="print3CopyChallan()">Print 3-Copy Rule 55</button>
+  ${live&&!c.ewayNo?`<button class="b s" onclick="openEwayForChallan('${esc(c.id)}')">+ Generate E-Way Bill</button>`:""}
+  ${live&&c.challanKind==="returnable_tools"&&anyPend&&canCreateCh()?`<button class="b s" onclick="createReturnToolChallan('${esc(c.id)}')">Create Return Challan</button>`:""}
   ${canVerify?`<button class="b" onclick="verifyCh()">Verify (manager)</button>`:""}
   ${canEdit()&&live&&untouched?`<button class="b d" onclick="cancelCh()">Cancel challan</button>`:""}</div>
-  <div class="card sheet">
-  <div class="top"><div>${logoTag()}<h2 style="margin:0">${esc(k.name||"Your company")}</h2><div class="mut">${esc(k.addr)}${k.phone?" · "+esc(k.phone):""}${k.gstin?"<br>GSTIN: "+esc(k.gstin):""}</div></div>
-  <div style="text-align:right"><h2 style="margin:0">DELIVERY CHALLAN</h2><b>${esc(c.no)}</b><br>Date: ${dfmt(c.date)}<br>${badge(c.status)}</div></div>
-  <div class="two"><div><label>Deliver to</label><b>${esc(c.party)}</b><br>${esc(c.addr)}${c.phone?"<br>Ph: "+esc(c.phone):""}${c.gstin?"<br>GSTIN: "+esc(c.gstin):""}</div>
-  <div><label>Dispatched from</label><b>${esc(c.whName||wName(c.wh))}</b>${c.vehicle?"<br>Vehicle: "+esc(c.vehicle):""}${c.note?"<br>Note: "+esc(c.note):""}</div></div>
-  <div class="tw"><table class="pr"><tr><th>#</th><th>Description</th><th>Unit</th><th>Out</th><th>Billed</th><th>Returned</th><th>Pending</th></tr>
-  ${c.lines.map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:normal">${esc(l.code+" – "+l.name)}${l.kind==="product"?`<div class="mut">${esc(compText(l.comp))}</div>`:""}</td><td>${esc(l.unit)}</td><td>${l.out}</td><td>${l.billed||0}</td><td>${l.returned||0}</td><td>${live?pend(l):"–"}</td></tr>`).join("")}</table></div>
-  <div class="sign"><div>Prepared by<br>${esc(c.createdBy)}</div><div>Verified by (manager)<br>${esc(c.verifiedBy||"")}</div><div>Received by (party)</div></div></div>
+  ${copies.map(renderSheet).join("</div>")}</div>
   ${showRet||showBill?`<div class="card noprint"><h2>Record quantities</h2><p class="mut">Returned goods go back into this warehouse's stock. Billed + returned cannot exceed the quantity out.</p>
   <div class="tw"><table><tr><th>Item</th><th>Pending</th>${showRet?"<th>Return now</th>":""}${showBill?"<th>Billed now</th>":""}</tr>
   ${c.lines.map((l,i)=>`<tr><td>${esc(l.name)}</td><td>${pend(l)}</td>${showRet?`<td><input id="rt${i}" type="number" min="0" step="any" style="width:90px"></td>`:""}${showBill?`<td><input id="bl${i}" type="number" min="0" step="any" style="width:90px"></td>`:""}</tr>`).join("")}</table></div>
@@ -1279,6 +1290,11 @@ function billDetail(b){
   <div class="tw"><table class="pr"><tr><th>#</th><th>Date</th><th>Mode</th><th>Reference</th><th>Amount</th>${canRev?"<th class='noprint'></th>":""}</tr>
   ${(b.payments||[]).map((p,i)=>`<tr><td>${i+1}</td><td>${dfmt(p.date)}</td><td>${esc(p.mode)}</td><td>${esc(p.ref)}</td><td>${fmt(p.amount)}</td>${canRev?`<td class="noprint"><button class="b d" onclick="reversePay('${b.id}',${i})">Reverse</button></td>`:""}</tr>`).join("")||`<tr><td colspan="${canRev?6:5}">No payments yet.</td></tr>`}
   <tr><td colspan="4"><b>Balance due</b></td><td><b>${fmt(bal)}</b></td>${canRev?"<td></td>":""}</tr></table></div>
+  ${b.goodsAlreadyMovedViaRule55||b.ewbSuppressed?`<div class="msg" style="margin-top:10px"><b>Rule 55 Notice:</b> Goods Already Moved via Rule 55 Challans – No Physical Movement.</div>`:""}
+  ${Array.isArray(b.linkedChallans)&&b.linkedChallans.length?`<h3 style="margin-top:12px">Linked Delivery Challans (CGST Rule 55 Audit Reconciliation)</h3>
+    <div class="tw"><table class="pr"><tr><th>#</th><th>Delivery Challan No.</th><th>Date</th><th>Batch Value (₹)</th></tr>
+    ${b.linkedChallans.map((lc,idx)=>`<tr><td>${idx+1}</td><td><b>${esc(lc.no)}</b></td><td>${dfmt(lc.date)}</td><td>${fmt(lc.value||0)}</td></tr>`).join("")}</table></div>`:""}
+  ${b.irn?`<div style="margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:6px;font-size:12px"><b>e-Invoice IRN:</b> ${esc(b.irn)}${b.ackNo?" · <b>Ack No:</b> "+esc(b.ackNo):""}${b.ackDate?" · <b>Ack Date:</b> "+dfmt(b.ackDate):""}</div>`:""}
   <div class="sign"><div>Prepared by<br>${esc(b.createdBy)}</div><div></div><div>Authorised signatory</div></div></div>
   ${ewayCard(b)}
   ${canPay?`<div class="card noprint"><h2>Record payment</h2><div class="g">
@@ -2386,7 +2402,7 @@ function exClass(ex){
 /* ---------- E-WAY: bills still waiting for an e-way bill number ---------- */
 // Required above the threshold; done once a portal number is recorded; cancelled bills never pending.
 function ewayPending(bills,co){
-  return bills.filter(b=>!b.cancelled&&!(b.eway&&b.eway.ewbNo)&&Number(b.total)>EWB_THRESHOLD)
+  return bills.filter(b=>!b.cancelled&&!b.ewbSuppressed&&!b.goodsAlreadyMovedViaRule55&&!(b.eway&&b.eway.ewbNo)&&Number(b.total)>EWB_THRESHOLD)
     .map(b=>({bill:b,problems:ewayProblems(b,co||{})}))
     .sort((a,b)=>String(a.bill.date).localeCompare(String(b.bill.date)));
 }
@@ -2404,7 +2420,7 @@ const PALETTES={
 /*PURE9-END*/
 
 /* ---------- EXCEPTION: inline tick box (no popup). The action goes ahead only if the box is ticked and a reason is given. ---------- */
-const EX_TABS=["stock","items","whs","products","challans","bills","purchases","offers","parties"];
+const EX_TABS=["stock","items","whs","products","challans","ewayHub","bills","purchases","offers","parties"];
 function exBox(){
   return `<div class="exbox card" style="border:2px dashed var(--pay)">
     <b>Exception (self-approval)</b> <span class="mut" style="white-space:normal">Tick and give a reason only if this is a duplicate entry or goes beyond stock, the pending quantity or the rules. It is recorded on the document, in the audit log and in Reports.</span>
@@ -2497,6 +2513,15 @@ function billsView(){
 
 /* ---------- E-WAY BILL: transport details, portal number, download ---------- */
 function ewayCard(b){
+  if(b.goodsAlreadyMovedViaRule55||b.ewbSuppressed){
+    return `<div class="card noprint"><h2>E-way bill (Suppressed — Rule 55)</h2>
+      <div class="msg"><b>Goods Already Moved via Rule 55 Challans – No Physical Movement.</b> Mandatory E-Way Bill generation is suppressed for this consolidated invoice to prevent duplicate E-Way Bills.</div>
+      ${canEdit()&&!b.cancelled?`<div class="g" style="margin-top:8px">
+        <div><label>e-Invoice IRN (64-char hash, optional)</label><input id="bi_irn" value="${esc(b.irn||"")}"></div>
+        <div><label>Ack No.</label><input id="bi_ack" value="${esc(b.ackNo||"")}"></div>
+        <div><label>Ack Date</label><input id="bi_adt" type="date" value="${esc(b.ackDate||"")}"></div>
+      </div><div class="row"><button class="b s" onclick="saveBillIrn('${esc(b.id)}')">Save e-Invoice IRN</button></div>`:""}</div>`;
+  }
   const e=b.eway||{},can=canEdit()&&!b.cancelled,dis=can?"":"disabled",probs=ewayProblems(b,company||{});
   const modes=[["1","Road"],["2","Rail"],["3","Air"],["4","Ship"]];
   return `<div class="card noprint"><h2>E-way bill</h2>
@@ -4030,6 +4055,712 @@ window.delParty=async id=>{
   if(!confirm("Remove this party from the active list? Its transaction history is kept."))return;
   const p=parties.find(x=>x.id===id)||{};
   try{await D("parties/"+id).update({active:false,removedAt:Date.now(),removedBy:me.name});await audit("Removed","Party",p.name||id,"");await loadAll();say("Party removed.")}catch(e){err(e)}
+};
+
+
+/*PURE20-BEGIN*/
+/* ---------- CGST RULE 55 & RULE 138 E-WAY BILL ENGINE (NIC v1.03, pure, tested in tests/test_round20.js) ---------- */
+const VEHICLE_RE=/^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$/;
+const HSN_RE=/^\d{4}(\d{2}|\d{4})?$/;
+const GSTIN_ALPHA="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function validateGstinChecksum(raw){
+  const g=String(raw||"").replace(/\s+/g,"").toUpperCase();
+  if(!GSTIN_RE.test(g))return false;
+  let factor=1,sum=0;
+  for(let i=0;i<14;i++){
+    const idx=GSTIN_ALPHA.indexOf(g[i]);
+    if(idx<0)return false;
+    const prod=idx*factor;
+    factor=factor===1?2:1;
+    sum+=Math.floor(prod/36)+(prod%36);
+  }
+  const check=GSTIN_ALPHA[(36-(sum%36))%36];
+  return g[14]===check;
+}
+const validateVehicleNo=v=>VEHICLE_RE.test(String(v||"").replace(/[\s-]+/g,"").toUpperCase());
+const validateHsn=h=>HSN_RE.test(String(h||"").replace(/\D/g,""));
+
+const DEFAULT_STATE_EWB_THRESHOLDS={"07":100000,"27":100000,"19":100000,"33":100000,"21":50000,"22":50000,"29":50000,"24":50000,"09":50000};
+function ewayThresholdFor(fromState,toState,customMap){
+  const fs=String(fromState||"").padStart(2,"0"),ts=String(toState||"").padStart(2,"0");
+  if(fs&&ts&&fs!==ts)return EWB_THRESHOLD;
+  const m={...DEFAULT_STATE_EWB_THRESHOLDS,...(customMap&&typeof customMap==="object"?customMap:{})};
+  const v=Number(m[fs]);
+  return v>0?v:EWB_THRESHOLD;
+}
+
+function fyDocNo(prefix,isoDate,seq){
+  const fy=fyOf(isoDate||"")||"26-27";
+  const shortFy=fy.replace(/^20(\d{2})-/,"$1-");
+  return `${prefix}/${shortFy}/${String(Math.max(1,Number(seq)||1)).padStart(4,"0")}`;
+}
+
+const EWAY_TX_MATRIX={
+  standard_sale:{label:"Standard B2B / B2C Sales (Trading / Retail / Mfg)",supplyType:"O",subSupplyType:"1",docType:"INV",subSupplyDesc:""},
+  project_batch:{label:"Project / Works Contract Batch (Rule 55)",supplyType:"O",subSupplyType:"8",docType:"CHL",subSupplyDesc:"Movement for installation / works contract"},
+  project_own_use:{label:"Project / Installation — For Own Use (Rule 55)",supplyType:"O",subSupplyType:"5",docType:"CHL",subSupplyDesc:"Movement for installation / own use"},
+  returnable_tools:{label:"Returnable Tools, Testing Gear & Scaffolding",supplyType:"O",subSupplyType:"5",docType:"CHL",subSupplyDesc:"Returnable tools for installation use"},
+  return_tools:{label:"Return of Site Tools / Equipment",supplyType:"I",subSupplyType:"5",docType:"CHL",subSupplyDesc:"Return of site tools after installation"},
+  job_work_out:{label:"Job Work / Sub-contracting (Outward)",supplyType:"O",subSupplyType:"4",docType:"CHL",subSupplyDesc:"Sent for job work"},
+  job_work_in:{label:"Job Work / Sub-contracting (Inward)",supplyType:"I",subSupplyType:"4",docType:"CHL",subSupplyDesc:"Received from job work"},
+  branch_transfer:{label:"Branch Transfer / Stock Transfer",supplyType:"O",subSupplyType:"5",docType:"CHL",subSupplyDesc:"Stock transfer between branches"},
+  import_goods:{label:"Import (Bill of Entry)",supplyType:"I",subSupplyType:"2",docType:"BOE",subSupplyDesc:"Import consignment"},
+  export_goods:{label:"Export (Shipping Bill / Tax Invoice)",supplyType:"O",subSupplyType:"3",docType:"INV",subSupplyDesc:"Export consignment"},
+  sales_return:{label:"Sales Return / Credit Note",supplyType:"I",subSupplyType:"7",docType:"CNT",subSupplyDesc:"Sales return"},
+  skd_ckd_multi:{label:"SKD / CKD / Lots (Multi-Vehicle)",supplyType:"O",subSupplyType:"1",docType:"INV",subSupplyDesc:"SKD/CKD lots movement"},
+  exhibition_demo:{label:"Exhibition / Fairs / Demo",supplyType:"O",subSupplyType:"12",docType:"CHL",subSupplyDesc:"Goods sent for exhibition or demo"}
+};
+
+function isEwbNumberReused(ewbNo,docId,ewayList){
+  const n=String(ewbNo||"").replace(/\s+/g,"");
+  if(!n)return false;
+  return (ewayList||[]).some(e=>e&&e.status!=="cancelled"&&String(e.ewbNo||"").replace(/\s+/g,"")===n&&String(e.docId||"")!==String(docId||""));
+}
+
+function validateEwayPayload(doc,co,meta,ewayList,stateThresholds){
+  const errs=[],m=meta||{};
+  co=co||{};
+  if(doc&&doc.goodsAlreadyMovedViaRule55)errs.push("This consolidated Tax Invoice is flagged as Goods Already Moved via Rule 55 Challans (no physical movement). Do not generate a duplicate E-Way Bill.");
+  if(!validateGstinChecksum(co.gstin||""))errs.push("Company GSTIN failed checksum validation (update in Company & plan).");
+  if(!PIN_RE.test(String(co.pincode||"")))errs.push("Company 6-digit PIN code is missing or invalid.");
+  const toGstin=String(doc.gstin||"").trim().toUpperCase();
+  if(toGstin&&toGstin!=="URP"&&!validateGstinChecksum(toGstin))errs.push("Recipient GSTIN failed checksum validation.");
+  const toPin=String(m.toPincode||doc.toPincode||"").trim();
+  if(!PIN_RE.test(toPin))errs.push("Ship-to 6-digit PIN code is missing or invalid.");
+  const lines=Array.isArray(doc.lines)?doc.lines:[];
+  if(!lines.length)errs.push("Document has no line items.");
+  lines.forEach((l,i)=>{
+    const h=String(l.hsn||"").replace(/\D/g,"");
+    if(!validateHsn(h))errs.push(`Line ${i+1} (${l.name||l.code}): HSN must be 4, 6, or 8 digits.`);
+  });
+  const fromSt=stateCode(co.gstin),toSt=m.toState||stateCode(toGstin)||fromSt;
+  const threshold=ewayThresholdFor(fromSt,toSt,stateThresholds);
+  const val=Number(doc.total||doc.approxTotal||0);
+  const veh=String(m.vehicleNo||"").replace(/[\s-]+/g,"").toUpperCase();
+  if(veh&&!validateVehicleNo(veh))errs.push("Vehicle number format is invalid (expected e.g. CG04LX0862 or MH12AB1234).");
+  if(val>threshold){
+    if(!veh&&!String(m.transporterId||"").trim())errs.push(`Consignment value ₹${fmt(val)} exceeds ₹${threshold} threshold: enter Vehicle No. or Transporter ID.`);
+    if(!(Number(m.distance)>0))errs.push(`Consignment value ₹${fmt(val)} exceeds ₹${threshold} threshold: enter approximate distance (km).`);
+  }
+  if(m.ewbNo){
+    if(!/^\d{12}$/.test(String(m.ewbNo).replace(/\s+/g,"")))errs.push("E-Way Bill number must be 12 digits.");
+    else if(isEwbNumberReused(m.ewbNo,doc.id,ewayList))errs.push(`Anti-reuse block: E-Way Bill ${m.ewbNo} is already linked to another Delivery Challan / document.`);
+  }
+  return {ok:!errs.length,errors:errs,threshold,required:val>threshold};
+}
+
+function nicEwayGenerateJson(doc,co,meta){
+  co=co||{};meta=meta||{};
+  const tx=EWAY_TX_MATRIX[meta.txKey]||EWAY_TX_MATRIX.standard_sale;
+  const supplyType=meta.supplyType||tx.supplyType;
+  const subSupplyType=String(meta.subSupplyType||tx.subSupplyType);
+  const docType=meta.docType||tx.docType;
+  const subSupplyDesc=meta.subSupplyDesc!==undefined?String(meta.subSupplyDesc):tx.subSupplyDesc;
+  const fromSt=Number(stateCode(co.gstin))||0;
+  const toGstin=String(doc.gstin||"").trim().toUpperCase()||"URP";
+  const toSt=Number(meta.toState||stateCode(toGstin)||fromSt)||0;
+  const inter=fromSt>0&&toSt>0&&fromSt!==toSt;
+  const isInward=supplyType==="I";
+  const fromObj=isInward
+    ?{gstin:toGstin,name:doc.party||"",addr:doc.addr||"",place:meta.toPlace||doc.toPlace||"",pin:Number(meta.toPincode||doc.toPincode)||0,st:toSt}
+    :{gstin:co.gstin||"",name:co.name||"",addr:co.addr||"",place:co.place||co.addr||"",pin:Number(co.pincode)||0,st:fromSt};
+  const toObj=isInward
+    ?{gstin:co.gstin||"",name:co.name||"",addr:co.addr||"",place:co.place||co.addr||"",pin:Number(co.pincode)||0,st:fromSt}
+    :{gstin:toGstin,name:doc.party||"",addr:doc.addr||"",place:meta.toPlace||doc.toPlace||"",pin:Number(meta.toPincode||doc.toPincode)||0,st:toSt};
+  const itemsOut=(doc.lines||[]).map((l,i)=>{
+    const g=Number(l.gst)||0,txVal=money(l.taxable!==undefined?l.taxable:(Number(l.out||l.qty||0)*Number(l.rate||0)));
+    return {itemNo:i+1,productName:String(l.name||l.code||"").slice(0,100),productDesc:String(l.name||l.code||"").slice(0,100),
+      hsnCode:Number(String(l.hsn||"").replace(/\D/g,""))||0,quantity:Number(l.qty||l.out||0),qtyUnit:uqc(l.unit),
+      taxableAmount:txVal,sgstRate:inter?0:g/2,cgstRate:inter?0:g/2,igstRate:inter?g:0,cessRate:0,cessNonAdvol:0};
+  });
+  const totalTaxable=money(doc.taxable!==undefined?doc.taxable:itemsOut.reduce((a,x)=>a+x.taxableAmount,0));
+  const cgstVal=inter?0:money(doc.cgst!==undefined?doc.cgst:itemsOut.reduce((a,x)=>a+money(x.taxableAmount*x.cgstRate/100),0));
+  const sgstVal=inter?0:money(doc.sgst!==undefined?doc.sgst:itemsOut.reduce((a,x)=>a+money(x.taxableAmount*x.sgstRate/100),0));
+  const igstVal=inter?money(doc.igst!==undefined?doc.igst:itemsOut.reduce((a,x)=>a+money(x.taxableAmount*x.igstRate/100),0)):0;
+  const totInvVal=money(doc.total!==undefined?doc.total:(doc.approxTotal!==undefined?doc.approxTotal:totalTaxable+cgstVal+sgstVal+igstVal));
+  return {
+    version:"1.0.0421",schema:"v1.03",
+    billLists:[{
+      userGstin:co.gstin||"",supplyType,subSupplyType:Number(subSupplyType)||1,subSupplyDesc:subSupplyDesc.slice(0,100),
+      docType,docNo:String(doc.no||""),docDate:ddmmyyyy(doc.date),
+      fromGstin:fromObj.gstin,fromTrdName:fromObj.name,fromAddr1:String(fromObj.addr).slice(0,120),fromAddr2:"",
+      fromPlace:String(fromObj.place).slice(0,50),fromPincode:fromObj.pin,actFromStateCode:fromObj.st,fromStateCode:fromObj.st,
+      toGstin:toObj.gstin,toTrdName:toObj.name,toAddr1:String(toObj.addr).slice(0,120),toAddr2:"",
+      toPlace:String(toObj.place).slice(0,50),toPincode:toObj.pin,actToStateCode:toObj.st,toStateCode:toObj.st,
+      transactionType:Number(meta.transactionType)||1,
+      totalValue:totalTaxable,cgstValue:cgstVal,sgstValue:sgstVal,igstValue:igstVal,cessValue:0,cessNonAdvolValue:0,otherValue:0,totInvValue:totInvVal,
+      transMode:String(meta.transMode||"1"),transDistance:String(Math.round(Number(meta.distance)||0)),
+      transporterName:meta.transporterName||"",transporterId:meta.transporterId||"",
+      transDocNo:meta.transDocNo||"",transDocDate:ddmmyyyy(meta.transDocDate||doc.date),
+      vehicleNo:String(meta.vehicleNo||"").replace(/[\s-]+/g,"").toUpperCase(),vehicleType:meta.vehicleType||"R",
+      itemList:itemsOut
+    }]
+  };
+}
+
+function canCancelEway(ewb,nowMs){
+  if(!ewb||ewb.status==="cancelled"||!ewb.generatedAt)return false;
+  return ((nowMs||Date.now())-Number(ewb.generatedAt))<=24*3600*1000;
+}
+function canExtendEway(ewb,nowMs){
+  if(!ewb||ewb.status==="cancelled"||!ewb.validUpto)return false;
+  const diff=Math.abs((nowMs||Date.now())-Number(ewb.validUpto));
+  return diff<=8*3600*1000;
+}
+function nicPartBUpdateJson(ewb,upd){
+  return {action:"VEHEWB",ewbNo:Number(ewb.ewbNo)||0,vehicleNo:String(upd.vehicleNo||"").replace(/[\s-]+/g,"").toUpperCase(),
+    fromPlace:upd.fromPlace||"",fromState:Number(upd.fromState)||0,reasonCode:String(upd.reasonCode||"1"),
+    reasonRem:upd.reasonRem||"Vehicle breakdown / transshipment",transDocNo:upd.transDocNo||"",transDocDate:ddmmyyyy(upd.transDocDate||""),transMode:String(upd.transMode||"1")};
+}
+function nicExtendValidityJson(ewb,ext){
+  return {action:"EXTENDVALIDITY",ewbNo:Number(ewb.ewbNo)||0,vehicleNo:String(ext.vehicleNo||ewb.vehicleNo||"").replace(/[\s-]+/g,"").toUpperCase(),
+    fromPlace:ext.fromPlace||"",fromState:Number(ext.fromState)||0,remainingDistance:Math.round(Number(ext.remainingDistance)||0),
+    transDocNo:ext.transDocNo||"",transDocDate:ddmmyyyy(ext.transDocDate||""),transMode:String(ext.transMode||"1"),
+    extnRsnCode:Number(ext.reasonCode)||1,extnRemarks:ext.remark||"Transit delay",fromPincode:Number(ext.fromPincode)||0,consignmentStatus:ext.consignmentStatus||"M"};
+}
+function nicCancelEwayJson(ewb,reasonCode,remark){
+  return {action:"CANEWB",ewbNo:Number(ewb.ewbNo)||0,cancelRsnCode:Number(reasonCode)||2,cancelRmrk:remark||"Cancelled"};
+}
+function nicMultiVehicleJson(ewb,vehicles){
+  return {action:"MULTIVEHICLE",ewbNo:Number(ewb.ewbNo)||0,fromPlace:ewb.fromPlace||"",fromState:Number(ewb.fromStateCode)||0,
+    toPlace:ewb.toPlace||"",toState:Number(ewb.toStateCode)||0,transMode:String(ewb.transMode||"1"),reasonCode:"1",reasonRem:"Multi-vehicle consignment",
+    totalQuantity:Number(ewb.totalQty)||0,unitCode:uqc(ewb.unit||"pcs"),
+    vehicles:(vehicles||[]).map(v=>({vehicleNo:String(v.vehicleNo||"").replace(/[\s-]+/g,"").toUpperCase(),transDocNo:v.transDocNo||"",transDocDate:ddmmyyyy(v.transDocDate||""),quantity:Number(v.qty)||0}))};
+}
+
+function pendingChallanAging(challanList,nowMs){
+  const now=nowMs||Date.now(),rows=[];
+  (challanList||[]).forEach(c=>{
+    if(!c||c.status==="cancelled"||c.challanKind==="return_tools")return;
+    const openQty=(c.lines||[]).reduce((a,l)=>a+pend(l),0);
+    if(openQty<=0)return;
+    const dtMs=c.date?new Date(c.date+"T00:00:00").getTime():(c.at||now);
+    const ageDays=Math.max(0,Math.floor((now-dtMs)/86400000));
+    const bucket=ageDays>=180?"180+ days":(ageDays>=90?"90-179 days":(ageDays>=30?"30-89 days":"<30 days"));
+    rows.push({id:c.id,no:c.no,date:c.date,party:c.party,projectName:c.projectName||"",kind:c.challanKind||"standard",openQty:rnd(openQty),approxTotal:money(c.approxTotal||0),ageDays,bucket});
+  });
+  return rows.sort((a,b)=>b.ageDays-a.ageDays);
+}
+function expiringEwayAlerts(ewayList,nowMs,windowHours){
+  const now=nowMs||Date.now(),winMs=(windowHours||6)*3600*1000;
+  return (ewayList||[]).filter(e=>e&&e.status!=="cancelled"&&e.validUpto&&Number(e.validUpto)>now-3600000&&Number(e.validUpto)<=now+winMs)
+    .map(e=>{
+      const remMs=Number(e.validUpto)-now;
+      const mins=Math.max(0,Math.round(remMs/60000));
+      const label=remMs<=0?"Expired":`${Math.floor(mins/60)}h ${mins%60}m left`;
+      return {...e,remMs,countdown:label};
+    }).sort((a,b)=>a.remMs-b.remMs);
+}
+function openReturnableTools(challanList){
+  return (challanList||[]).filter(c=>c&&c.status!=="cancelled"&&c.challanKind==="returnable_tools"&&(c.lines||[]).some(l=>pend(l)>0))
+    .map(c=>({...c,openQty:rnd((c.lines||[]).reduce((a,l)=>a+pend(l),0))}));
+}
+/*PURE20-END*/
+
+/* ---------- RULE 55 & RULE 138 UI HELPERS, 3-COPY PRINT, E-WAY & PROJECTS HUB ---------- */
+function expiringEwayBanner(){
+  if(!orgId||!me)return "";
+  const alerts=expiringEwayAlerts(ewayBills,Date.now(),6);
+  if(!alerts.length)return "";
+  return `<div class="msg e noprint" style="white-space:normal"><b>Expiring E-Way Bill Alert (${alerts.length}):</b> ${alerts.slice(0,3).map(a=>`<b>${esc(a.ewbNo||a.docNo)}</b> (${esc(a.docNo)} · ${esc(a.countdown)})`).join(" · ")} <button class="b s" style="margin-left:8px" onclick="tab='ewayHub';ewSub='dashboard';draw()">Open Compliance Dashboard</button></div>`;
+}
+window.print3CopyChallan=()=>{print3Copies=true;draw();setTimeout(()=>{window.print()},120)};
+window.saveBillIrn=async id=>{
+  const irn=gv("bi_irn").trim(),ackNo=gv("bi_ack").trim(),ackDate=gv("bi_adt").trim();
+  try{
+    await D("bills/"+id).update({irn,ackNo,ackDate});
+    await audit("Saved e-Invoice IRN","Bill",id,irn?irn.slice(0,20)+"…":"cleared");
+    await loadAll();say("e-Invoice IRN details saved.");
+  }catch(e){err(e)}
+};
+window.setEwSub=s=>{ewSub=s;viewingProject=null;ewActionId=null;ewActionKind="";draw()};
+
+function ewayHubView(){
+  const subBtns=[["projects","Projects & Batches (Rule 55)"],["tools","Returnable Tools"],["eways","E-Way Bills & Lifecycle"],["dashboard","Compliance Dashboard"]];
+  const bar=`<div class="subtabs noprint">${subBtns.map(([k,l])=>`<button class="b s ${ewSub===k?"on":""}" onclick="setEwSub('${k}')">${l}</button>`).join("")}</div>`;
+  if(ewSub==="tools")return bar+ewToolsView();
+  if(ewSub==="eways")return bar+ewLifecycleView();
+  if(ewSub==="dashboard")return bar+ewDashboardView();
+  return bar+ewProjectsView();
+}
+
+let prjBatchDraft=null;
+function ewProjectsView(){
+  if(viewingProject){
+    const p=projects.find(x=>x.id===viewingProject);
+    if(p)return ewProjectDetailView(p);
+    viewingProject=null;
+  }
+  const e=editingProject?projects.find(x=>x.id===editingProject):{};
+  const canW=canEdit()||canCreateCh()||canBill();
+  const form=canW?`<div class="card"><h2>${editingProject?"Edit project / contract":"New Engineering / EPC / Works Contract Project"}</h2>
+    <p class="mut">Track multi-batch CGST Rule 55 dispatches before final consolidated Tax Invoicing.</p>
+    <div class="g">
+      <div><label>Project / contract name</label><input id="pj_n" value="${esc(e.name||"")}" placeholder="e.g. 50kW Rooftop Solar - Raipur"></div>
+      <div><label>Client / party name</label><input id="pj_p" list="pj_pl" value="${esc(e.party||"")}"><datalist id="pj_pl">${(parties||[]).map(x=>`<option value="${esc(x.name)}">`).join("")}</datalist></div>
+      <div><label>Client GSTIN</label><input id="pj_g" value="${esc(e.gstin||"")}" placeholder="15-char GSTIN"></div>
+      <div><label>Site PIN code</label><input id="pj_pin" inputmode="numeric" value="${esc(e.pincode||"")}" placeholder="e.g. 492001"></div>
+      <div><label>Site city / place</label><input id="pj_pl2" value="${esc(e.place||"")}"></div>
+      <div><label>Contract value (₹)</label><input id="pj_val" type="number" min="0" step="0.01" value="${esc(e.contractValue||"")}"></div>
+      <div><label>Status</label><select id="pj_st"><option value="active" ${(e.status||"active")==="active"?"selected":""}>Active (In progress)</option><option value="completed" ${e.status==="completed"?"selected":""}>Completed (Ready to invoice)</option></select></div>
+    </div>
+    <div style="margin-top:8px"><label>Project site address</label><input id="pj_ad" value="${esc(e.addr||"")}"></div>
+    <div class="row"><button class="b" onclick="saveProject()">Save project</button>${editingProject?`<button class="b s" onclick="editingProject=null;draw()">Cancel</button>`:""}</div>
+  </div>`:"";
+  return form+`<div class="card"><h2>Projects &amp; Works Contracts (${projects.length})</h2>
+    <div class="tw"><table><tr><th>Project</th><th>Client</th><th>GSTIN</th><th>Site PIN</th><th>Contract (₹)</th><th>Batches</th><th>Status</th><th></th></tr>
+    ${projects.map(p=>{
+      const cnt=challans.filter(c=>c.projectId===p.id&&c.status!=="cancelled").length;
+      return `<tr><td style="cursor:pointer" onclick="viewingProject='${esc(p.id)}';draw()"><b>${esc(p.name)}</b></td><td>${esc(p.party)}</td><td>${esc(p.gstin||"-")}</td><td>${esc(p.pincode||"-")}</td><td>${fmt(p.contractValue||0)}</td><td>${cnt}</td><td><span class="badge ${p.status==="completed"?"ok":"w"}">${esc(p.status||"active")}</span></td>
+      <td><button class="b s" onclick="viewingProject='${esc(p.id)}';draw()">Open</button>${canW?` <button class="b s" onclick="editingProject='${esc(p.id)}';draw()">Edit</button>`:""}</td></tr>`;
+    }).join("")||`<tr><td colspan="8">No projects yet. Create a project above to dispatch Rule 55 batches.</td></tr>`}
+    </table></div></div>`;
+}
+
+window.saveProject=async()=>{
+  const name=gv("pj_n").trim(),party=gv("pj_p").trim();
+  if(!name||!party)return say("Enter project name and client name.",true);
+  const gstin=gv("pj_g").trim().toUpperCase();
+  if(gstin&&!validateGstinChecksum(gstin))return say("Client GSTIN failed checksum validation. Check the 15-character GSTIN.",true);
+  const d={name,party,gstin,pincode:gv("pj_pin").trim(),place:gv("pj_pl2").trim(),contractValue:money(gv("pj_val")),status:gv("pj_st")||"active",addr:gv("pj_ad").trim(),active:true,updatedAt:Date.now(),updatedBy:me.name};
+  try{
+    if(editingProject)await D("projects/"+editingProject).set(d,{merge:true});
+    else await O("projects").add({...d,createdAt:Date.now(),createdBy:me.name});
+    await audit("Saved","Project",name,party+(gstin?" · "+gstin:""));
+    editingProject=null;await loadAll();say("Project saved.");
+  }catch(e){err(e)}
+};
+
+window.openBatchDispatch=(pid,kind)=>{
+  const p=projects.find(x=>x.id===pid);if(!p)return;
+  prjBatchDraft={projectId:pid,challanKind:kind||"rule55_project",wh:whs[0]?whs[0].id:"",date:today(),vehicle:"",note:kind==="returnable_tools"?"Returnable tools for installation use":"Movement for installation / works contract",lines:[{code:items[0]?items[0].id:"",qty:1,rate:""}]};
+  draw();
+};
+window.pbAddLine=()=>{if(!prjBatchDraft)return;pbSync();prjBatchDraft.lines.push({code:items[0]?items[0].id:"",qty:1,rate:""});draw()};
+window.pbDelLine=i=>{if(!prjBatchDraft)return;pbSync();prjBatchDraft.lines.splice(i,1);draw()};
+function pbSync(){
+  if(!prjBatchDraft)return;
+  if($("#pb_w"))prjBatchDraft.wh=gv("pb_w");
+  if($("#pb_dt"))prjBatchDraft.date=gv("pb_dt")||today();
+  if($("#pb_veh"))prjBatchDraft.vehicle=gv("pb_veh").trim().toUpperCase();
+  if($("#pb_nt"))prjBatchDraft.note=gv("pb_nt").trim();
+  prjBatchDraft.lines=prjBatchDraft.lines.map((l,i)=>({code:gv("pbl_c"+i)||l.code,qty:gv("pbl_q"+i),rate:gv("pbl_r"+i)}));
+}
+window.saveProjectBatch=async()=>{
+  if(!prjBatchDraft)return;
+  pbSync();
+  const p=projects.find(x=>x.id===prjBatchDraft.projectId);if(!p)return;
+  if(!prjBatchDraft.wh)return say("Choose a dispatch warehouse.",true);
+  const im=itemsById(),dt=prjBatchDraft.date||today();
+  const builtLines=[];let approxVal=0,approxTax=0;
+  for(const l of prjBatchDraft.lines){
+    const it=im[l.code],q=Number(l.qty)||0,rt=money(l.rate);
+    if(!it||!(q>0))continue;
+    const hsn=String(it.hsn||"").replace(/\D/g,"");
+    if(!validateHsn(hsn))return say(`${it.name}: HSN must be 4, 6, or 8 digits for Rule 55 challan.`,true);
+    const g=effectiveGstRate(it,dt,complianceRules),txv=money(q*rt),tax=money(txv*g/100);
+    approxVal=money(approxVal+txv);approxTax=money(approxTax+tax);
+    builtLines.push({kind:"item",ref:it.id,code:it.code,name:it.name,hsn,unit:it.unit||"pcs",out:q,billed:0,returned:0,rate:rt,gst:g,taxable:txv});
+  }
+  if(!builtLines.length)return say("Add at least one item with quantity above zero.",true);
+  const approxTotal=money(approxVal+approxTax);
+  const isRet=prjBatchDraft.challanKind==="returnable_tools";
+  const prefix=isRet?"RDC":"DC",ckey=(isRet?"rdc_":"dc_")+(fyOf(dt)||"26-27");
+  const ref=O("challans").doc(),cref=D("counters/main"),at=Date.now();
+  let no;
+  try{
+    await db.runTransaction(async t=>{
+      const cs=await t.get(cref),n=((cs.exists&&cs.data()[ckey])||0)+1;
+      no=fyDocNo(prefix,dt,n);
+      t.set(cref,{[ckey]:n},{merge:true});
+      t.set(ref,{no,challanKind:prjBatchDraft.challanKind,projectId:p.id,projectName:p.name,wh:prjBatchDraft.wh,whName:wName(prjBatchDraft.wh),
+        date:dt,party:p.party,addr:p.addr||"",gstin:p.gstin||"",toPincode:p.pincode||"",toPlace:p.place||"",phone:"",
+        vehicle:prjBatchDraft.vehicle,note:prjBatchDraft.note,lines:builtLines,approxValue:approxVal,approxTax,approxTotal,
+        status:"dispatched",createdBy:me.name,createdUid:me.uid,at,log:[{t:`Rule 55 ${isRet?"returnable tool":"project batch"} dispatched`,by:me.name,at}]});
+      if(!isRet){
+        builtLines.forEach(bl=>t.set(O("stock").doc(),stockDoc(prjBatchDraft.wh,bl.ref,"out",bl.out,no,ref.id,null)));
+      }
+      t.set(O("audit").doc(),auditRec("Dispatched","Rule 55 Challan",no,`${p.name} · ₹${fmt(approxTotal)}`));
+    });
+    prjBatchDraft=null;await loadAll();
+    const thresh=ewayThresholdFor(stateCode((company||{}).gstin),stateCode(p.gstin)||stateCode((company||{}).gstin),ewayConfig.stateThresholds);
+    say(`${no} dispatched (₹${fmt(approxTotal)}).`+(approxTotal>thresh?` Consignment exceeds ₹${thresh} — generate its 1:1 E-Way Bill now.`:""));
+  }catch(e){err(e)}
+};
+
+function ewProjectDetailView(p){
+  const pCh=challans.filter(c=>c.projectId===p.id&&c.status!=="cancelled");
+  const matBatches=pCh.filter(c=>c.challanKind!=="returnable_tools"&&c.challanKind!=="return_tools");
+  const toolBatches=pCh.filter(c=>c.challanKind==="returnable_tools"||c.challanKind==="return_tools");
+  const billable=matBatches.filter(c=>(c.lines||[]).some(l=>pend(l)>0));
+  const batchForm=prjBatchDraft&&prjBatchDraft.projectId===p.id?`<div class="card" style="border:2px solid var(--pri)">
+    <h2>${prjBatchDraft.challanKind==="returnable_tools"?"Dispatch Returnable Tools (RDC)":"Dispatch Rule 55 Project Batch (DC)"}</h2>
+    <div class="g">
+      <div><label>Dispatch warehouse</label><select id="pb_w">${opts(whs,w=>w.name,prjBatchDraft.wh)}</select></div>
+      <div><label>Date</label><input id="pb_dt" type="date" value="${esc(prjBatchDraft.date)}"></div>
+      <div><label>Vehicle no.</label><input id="pb_veh" value="${esc(prjBatchDraft.vehicle)}" placeholder="e.g. CG04LX0862"></div>
+      <div><label>Note / remarks</label><input id="pb_nt" value="${esc(prjBatchDraft.note)}"></div>
+    </div>
+    <div class="tw" style="margin-top:8px"><table><tr><th>Item</th><th>Qty</th><th>Approx. Rate (₹)</th><th></th></tr>
+    ${prjBatchDraft.lines.map((l,i)=>`<tr><td><select id="pbl_c${i}">${opts(items,x=>x.code+" – "+x.name+" (HSN "+(x.hsn||"-")+")",l.code)}</select></td>
+      <td><input id="pbl_q${i}" type="number" min="0" step="any" value="${esc(l.qty)}" style="width:90px"></td>
+      <td><input id="pbl_r${i}" type="number" min="0" step="0.01" value="${esc(l.rate)}" style="width:110px"></td>
+      <td><button class="b d" onclick="pbDelLine(${i})">Remove</button></td></tr>`).join("")}</table></div>
+    <div class="row"><button class="b s" onclick="pbAddLine()">+ Add line</button><button class="b" onclick="saveProjectBatch()">Create Challan</button><button class="b s" onclick="prjBatchDraft=null;draw()">Cancel</button></div>
+  </div>`:"";
+  return `<div class="row" style="margin:0 0 10px"><button class="b s" onclick="viewingProject=null;prjBatchDraft=null;draw()">← All projects</button>
+    ${canCreateCh()?`<button class="b" onclick="openBatchDispatch('${esc(p.id)}','rule55_project')">+ Dispatch Material Batch (DC)</button>
+    <button class="b s" onclick="openBatchDispatch('${esc(p.id)}','returnable_tools')">+ Dispatch Returnable Tools (RDC)</button>`:""}
+    ${canEdit()&&p.status!=="completed"?`<button class="b s" onclick="markProjectComplete('${esc(p.id)}')">Mark Installation Complete</button>`:""}</div>
+  <div class="card"><h2>${esc(p.name)} <span class="badge ${p.status==="completed"?"ok":"w"}">${esc(p.status||"active")}</span></h2>
+    <p class="mut">Client: <b>${esc(p.party)}</b>${p.gstin?" · GSTIN: "+esc(p.gstin):""} · Site: ${esc(p.addr||"-")} ${esc(p.pincode||"")} · Contract: ₹${fmt(p.contractValue||0)}</p></div>
+  ${batchForm}
+  <div class="card"><h2>Phase A: Material Batch Challans (${matBatches.length})</h2>
+    <div class="tw"><table><tr><th>Select</th><th>Challan No.</th><th>Date</th><th>Approx. Value</th><th>E-Way Bill</th><th>Status</th><th></th></tr>
+    ${matBatches.map(c=>{
+      const open=(c.lines||[]).some(l=>pend(l)>0);
+      return `<tr><td>${open?`<input type="checkbox" class="pc_chk" data-cid="${esc(c.id)}" checked>`:""}</td>
+        <td style="cursor:pointer" onclick="tab='challans';viewing='${esc(c.id)}';draw()"><b>${esc(c.no)}</b></td><td>${dfmt(c.date)}</td><td>₹${fmt(c.approxTotal||0)}</td>
+        <td>${c.ewayNo?`<span class="badge ok">${esc(c.ewayNo)}</span>`:`<button class="b s" onclick="openEwayForChallan('${esc(c.id)}')">+ E-Way</button>`}</td>
+        <td>${open?"<span class='badge w'>Open</span>":"<span class='badge ok'>Invoiced</span>"}</td>
+        <td><button class="b s" onclick="tab='challans';viewing='${esc(c.id)}';print3CopyChallan()">3-Copy Print</button></td></tr>`;
+    }).join("")||`<tr><td colspan="7">No material batches dispatched yet.</td></tr>`}</table></div>
+    ${billable.length&&canBill()?`<div class="row" style="margin-top:10px"><button class="b" onclick="consolidateProjectInvoice('${esc(p.id)}')">Phase C: Generate Consolidated Tax Invoice (Selected Batches)</button><span class="mut">Suppresses duplicate E-Way Bill automatically (Goods Already Moved via Rule 55).</span></div>`:""}
+  </div>
+  <div class="card"><h2>Phase B: Returnable Tools &amp; Site Gear (${toolBatches.length})</h2>
+    <div class="tw"><table><tr><th>Challan No.</th><th>Type</th><th>Date</th><th>Open Qty</th><th>E-Way Bill</th><th></th></tr>
+    ${toolBatches.map(c=>{
+      const oq=rnd((c.lines||[]).reduce((a,l)=>a+pend(l),0));
+      return `<tr><td><b>${esc(c.no)}</b></td><td>${c.challanKind==="return_tools"?"Return Trip":"Outbound Tools"}</td><td>${dfmt(c.date)}</td><td>${oq}</td>
+        <td>${c.ewayNo?esc(c.ewayNo):`<button class="b s" onclick="openEwayForChallan('${esc(c.id)}')">+ E-Way</button>`}</td>
+        <td>${c.challanKind==="returnable_tools"&&oq>0&&canCreateCh()?`<button class="b s" onclick="createReturnToolChallan('${esc(c.id)}')">Create Return Challan</button>`:""}</td></tr>`;
+    }).join("")||`<tr><td colspan="6">No returnable tools dispatched for this project.</td></tr>`}</table></div></div>`;
+}
+
+window.markProjectComplete=async pid=>{
+  try{await D("projects/"+pid).update({status:"completed",completedAt:Date.now(),completedBy:me.name});await audit("Completed","Project",pid,"Installation completed");await loadAll();say("Project marked completed. You can now generate the Consolidated Tax Invoice.")}catch(e){err(e)}
+};
+
+window.consolidateProjectInvoice=async pid=>{
+  const p=projects.find(x=>x.id===pid);if(!p)return;
+  const boxes=[...document.querySelectorAll(".pc_chk")].filter(b=>b.checked);
+  const cids=boxes.map(b=>b.dataset.cid);
+  if(!cids.length)return say("Select at least one open material Delivery Challan to consolidate.",true);
+  const chosen=challans.filter(c=>cids.includes(c.id)&&c.challanKind!=="returnable_tools"&&c.challanKind!=="return_tools");
+  if(!chosen.length)return say("No eligible material challans selected.",true);
+  const im=itemsById(),dt=today(),inter=isInterState((company||{}).gstin,p.gstin);
+  const descs=[];
+  chosen.forEach(c=>{
+    (c.lines||[]).forEach(l=>{
+      const q=pend(l);if(!(q>0))return;
+      const it=im[l.ref||l.code]||{code:l.code,name:l.name,hsn:l.hsn,unit:l.unit,gst:l.gst||0};
+      const rt=money(l.rate||0),gross=money(q*rt);
+      descs.push({it,code:l.code,qty:q,gross,disc:0,offer:"",from:c.no,rate:rt});
+    });
+  });
+  if(!descs.length)return say("Selected challans have no unbilled quantities.",true);
+  const lines=finishRows(descs,inter,null,dt,complianceRules);
+  const tot=billTotals(lines);
+  const linkedChallans=chosen.map(c=>({id:c.id,no:c.no,date:c.date,value:money(c.approxTotal||0)}));
+  const kref=D("counters/bill"),bref=O("bills").doc(),at=Date.now();
+  let no;
+  try{
+    await db.runTransaction(async t=>{
+      const ckey="inv_"+(fyOf(dt)||"26-27");
+      const ks=await t.get(kref),n=((ks.exists&&ks.data()[ckey])||(ks.exists&&ks.data().bill)||0)+1;
+      no=fyDocNo("INV",dt,n);
+      t.set(kref,{[ckey]:n,bill:n},{merge:true});
+      t.set(bref,{no,date:dt,direct:false,projectId:p.id,projectName:p.name,
+        party:p.party,addr:p.addr||"",gstin:p.gstin||"",phone:"",toPlace:p.place||"",toPincode:p.pincode||"",inter,
+        challanIds:chosen.map(c=>c.id),challanNos:chosen.map(c=>c.no),linkedChallans,
+        goodsAlreadyMovedViaRule55:true,ewbSuppressed:true,
+        lines,hsnSummary:hsnSummary(lines),...tot,billDisc:null,payments:[],paid:0,status:"unpaid",cancelled:false,
+        createdBy:me.name,createdUid:me.uid,at,log:[{t:`Consolidated Rule 55 invoice from ${chosen.map(c=>c.no).join(", ")}`,by:me.name,at}]});
+      chosen.forEach(c=>{
+        const nl=(c.lines||[]).map(l=>({...l,billed:rnd((l.billed||0)+pend(l))}));
+        t.update(D("challans/"+c.id),{lines:nl,status:"closed",log:[...(c.log||[]),{t:`Consolidated into Tax Invoice ${no}`,by:me.name,at}]});
+      });
+      t.set(O("audit").doc(),auditRec("Consolidated Invoice","Bill",no,`${p.name} · ${chosen.length} Rule 55 challans · ₹${fmt(tot.total)}`));
+    });
+    await loadAll();tab="bills";viewingBill=bref.id;draw();
+    say(`Consolidated Tax Invoice ${no} created with Rule 55 audit table (E-Way Bill suppressed).`);
+  }catch(e){err(e)}
+};
+
+function ewToolsView(){
+  const open=openReturnableTools(challans);
+  return `<div class="card"><h2>Open Returnable Assets at Site (${open.length})</h2>
+    <p class="mut">Non-consumable tools, testing gear, and scaffolding dispatched under Rule 55 (Returnable – For Installation Use). Tap <b>Create Return Challan</b> once installation finishes.</p>
+    <div class="tw"><table><tr><th>Challan No.</th><th>Date</th><th>Project / Party</th><th>Items &amp; Open Qty</th><th>Approx. Value</th><th>Outbound EWB</th><th>Action</th></tr>
+    ${open.map(c=>`<tr><td style="cursor:pointer" onclick="tab='challans';viewing='${esc(c.id)}';draw()"><b>${esc(c.no)}</b></td><td>${dfmt(c.date)}</td>
+      <td><b>${esc(c.projectName||c.party)}</b><div class="mut">${esc(c.party)}</div></td>
+      <td style="white-space:normal">${(c.lines||[]).map(l=>`${esc(l.name)}: ${pend(l)} ${esc(l.unit)}`).join("<br>")}</td>
+      <td>₹${fmt(c.approxTotal||0)}</td><td>${esc(c.ewayNo||"-")}</td>
+      <td>${canCreateCh()?`<button class="b" onclick="createReturnToolChallan('${esc(c.id)}')">Create Return Challan</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7">No open returnable tools currently at customer sites.</td></tr>`}
+    </table></div></div>`;
+}
+
+window.createReturnToolChallan=async cid=>{
+  const src=challans.find(x=>x.id===cid);if(!src)return;
+  if(!confirm(`Create a fresh Return Delivery Challan bringing all open tools back from ${src.party}?`))return;
+  const dt=today(),ckey="rdc_"+(fyOf(dt)||"26-27"),ref=O("challans").doc(),cref=D("counters/main"),at=Date.now();
+  const retLines=(src.lines||[]).filter(l=>pend(l)>0).map(l=>({...l,out:pend(l),billed:0,returned:0}));
+  if(!retLines.length)return say("All tools on this challan are already returned.",true);
+  let no;
+  try{
+    await db.runTransaction(async t=>{
+      const cs=await t.get(cref),n=((cs.exists&&cs.data()[ckey])||0)+1;
+      no=fyDocNo("RDC",dt,n);
+      t.set(cref,{[ckey]:n},{merge:true});
+      t.set(ref,{no,challanKind:"return_tools",parentChallanId:src.id,parentChallanNo:src.no,projectId:src.projectId||"",projectName:src.projectName||"",
+        wh:src.wh,whName:src.whName||wName(src.wh),date:dt,party:src.party,addr:src.addr||"",gstin:src.gstin||"",toPincode:src.toPincode||"",toPlace:src.toPlace||"",
+        vehicle:"",note:`Return of site tools from ${src.no}`,lines:retLines,approxValue:src.approxValue||0,approxTax:src.approxTax||0,approxTotal:src.approxTotal||0,
+        status:"returned",createdBy:me.name,createdUid:me.uid,at,log:[{t:`Return challan created against ${src.no}`,by:me.name,at}]});
+      const updatedSrc=(src.lines||[]).map(l=>({...l,returned:rnd((l.returned||0)+pend(l))}));
+      t.update(D("challans/"+src.id),{lines:updatedSrc,status:"closed",log:[...(src.log||[]),{t:`Tools returned via ${no}`,by:me.name,at}]});
+      t.set(O("audit").doc(),auditRec("Return Challan","Tools",no,`Returned from ${src.no} (${src.party})`));
+    });
+    await loadAll();
+    openEwayForChallan(ref.id);
+    say(`Return Challan ${no} created. Generate the return-trip E-Way Bill below if value exceeds threshold.`);
+  }catch(e){err(e)}
+};
+
+window.openEwayForChallan=cid=>{
+  const c=challans.find(x=>x.id===cid);if(!c)return;
+  const txKey=c.challanKind==="returnable_tools"?"returnable_tools":(c.challanKind==="return_tools"?"return_tools":"project_batch");
+  const tx=EWAY_TX_MATRIX[txKey];
+  ewDraft={docKind:"challan",docId:c.id,txKey,supplyType:tx.supplyType,subSupplyType:tx.subSupplyType,docType:tx.docType,subSupplyDesc:c.note||tx.subSupplyDesc,
+    transMode:"1",vehicleNo:c.vehicle||"",distance:"",transporterName:"",transporterId:"",transDocNo:"",toPincode:c.toPincode||"",toPlace:c.toPlace||"",ewbNo:"",validDays:1};
+  tab="ewayHub";ewSub="eways";draw();
+};
+window.openEwayGeneral=()=>{
+  const firstDoc=challans.find(c=>c.status!=="cancelled"&&!c.ewayNo)||bills.find(b=>!b.cancelled&&!b.ewbSuppressed&&!(b.eway&&b.eway.ewbNo));
+  const kind=firstDoc&&firstDoc.challanNos!==undefined?"bill":"challan";
+  const tx=EWAY_TX_MATRIX.standard_sale;
+  ewDraft={docKind:kind,docId:firstDoc?firstDoc.id:"",txKey:"standard_sale",supplyType:tx.supplyType,subSupplyType:tx.subSupplyType,docType:tx.docType,subSupplyDesc:"",
+    transMode:"1",vehicleNo:"",distance:"",transporterName:"",transporterId:"",transDocNo:"",toPincode:firstDoc?firstDoc.toPincode||"":"",toPlace:firstDoc?firstDoc.toPlace||"":"",ewbNo:"",validDays:1};
+  draw();
+};
+window.ewPickTx=k=>{
+  if(!ewDraft)return;
+  const tx=EWAY_TX_MATRIX[k]||EWAY_TX_MATRIX.standard_sale;
+  ewDraft.txKey=k;ewDraft.supplyType=tx.supplyType;ewDraft.subSupplyType=tx.subSupplyType;ewDraft.docType=tx.docType;ewDraft.subSupplyDesc=tx.subSupplyDesc;
+  draw();
+};
+function ewResolveDraftDoc(){
+  if(!ewDraft)return null;
+  return ewDraft.docKind==="bill"?bills.find(b=>b.id===ewDraft.docId):challans.find(c=>c.id===ewDraft.docId);
+}
+function ewDraftSync(){
+  if(!ewDraft)return;
+  if($("#ewd_doc")){const parts=gv("ewd_doc").split("|");if(parts.length===2){ewDraft.docKind=parts[0];ewDraft.docId=parts[1]}}
+  if($("#ewd_sub"))ewDraft.subSupplyDesc=gv("ewd_sub").trim();
+  if($("#ewd_m"))ewDraft.transMode=gv("ewd_m");
+  if($("#ewd_v"))ewDraft.vehicleNo=gv("ewd_v").trim().toUpperCase();
+  if($("#ewd_km"))ewDraft.distance=gv("ewd_km");
+  if($("#ewd_tn"))ewDraft.transporterName=gv("ewd_tn").trim();
+  if($("#ewd_ti"))ewDraft.transporterId=gv("ewd_ti").trim().toUpperCase();
+  if($("#ewd_td"))ewDraft.transDocNo=gv("ewd_td").trim();
+  if($("#ewd_pin"))ewDraft.toPincode=gv("ewd_pin").trim();
+  if($("#ewd_pl"))ewDraft.toPlace=gv("ewd_pl").trim();
+  if($("#ewd_no"))ewDraft.ewbNo=gv("ewd_no").replace(/\s+/g,"");
+  if($("#ewd_vd"))ewDraft.validDays=Math.max(1,Number(gv("ewd_vd"))||1);
+}
+window.downloadNicEwayDraft=()=>{
+  ewDraftSync();
+  const doc=ewResolveDraftDoc();if(!doc)return say("Choose a Delivery Challan or Tax Invoice first.",true);
+  const chk=validateEwayPayload(doc,company||{},ewDraft,ewayBills,ewayConfig.stateThresholds);
+  if(!chk.ok)return say("Fix validation errors before generating NIC JSON: "+chk.errors.join(" "),true);
+  const payload=nicEwayGenerateJson(doc,company||{},ewDraft);
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`NIC_v103_EWB_${String(doc.no||"doc").replace(/[^A-Za-z0-9_-]/g,"_")}.json`;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  say("NIC v1.03 E-Way Bill JSON downloaded. Upload on ewaybillgst.gov.in, then enter the 12-digit EWB No. and Save.");
+};
+window.saveEwayRecord=async()=>{
+  ewDraftSync();
+  const doc=ewResolveDraftDoc();if(!doc)return say("Choose a document first.",true);
+  const chk=validateEwayPayload(doc,company||{},ewDraft,ewayBills,ewayConfig.stateThresholds);
+  if(!chk.ok)return say(chk.errors.join(" "),true);
+  if(!ewDraft.ewbNo)return say("Enter the 12-digit E-Way Bill number generated from the NIC portal.",true);
+  const now=Date.now(),validUpto=now+(Number(ewDraft.validDays)||1)*24*3600*1000;
+  const rec={ewbNo:ewDraft.ewbNo,docKind:ewDraft.docKind,docId:doc.id,docNo:doc.no,docDate:doc.date,
+    txKey:ewDraft.txKey,supplyType:ewDraft.supplyType,subSupplyType:ewDraft.subSupplyType,subSupplyDesc:ewDraft.subSupplyDesc,docType:ewDraft.docType,
+    party:doc.party||"",fromGstin:(company||{}).gstin||"",toGstin:doc.gstin||"URP",fromPlace:(company||{}).place||"",fromStateCode:Number(stateCode((company||{}).gstin))||0,
+    toPlace:ewDraft.toPlace||doc.toPlace||"",toStateCode:Number(stateCode(doc.gstin)||stateCode((company||{}).gstin))||0,
+    totInvValue:money(doc.total||doc.approxTotal||0),transMode:ewDraft.transMode,vehicleNo:ewDraft.vehicleNo,distance:Number(ewDraft.distance)||0,
+    transporterName:ewDraft.transporterName,transporterId:ewDraft.transporterId,transDocNo:ewDraft.transDocNo,
+    generatedAt:now,validUpto,status:"active",partBLogs:[],multiVehicles:[],extLogs:[],createdBy:me.name};
+  try{
+    const ref=await O("eway_bills").add(rec);
+    if(ewDraft.docKind==="challan")await D("challans/"+doc.id).update({ewayNo:ewDraft.ewbNo,ewayId:ref.id,toPincode:ewDraft.toPincode||doc.toPincode||""});
+    else await D("bills/"+doc.id).update({eway:{...(doc.eway||{}),ewbNo:ewDraft.ewbNo,ewbDate:today(),vehicleNo:ewDraft.vehicleNo,distance:Number(ewDraft.distance)||0,transMode:ewDraft.transMode}});
+    await audit("Generated","E-Way Bill",ewDraft.ewbNo,`${doc.no} · ${ewDraft.vehicleNo||"Transporter"} · ₹${fmt(rec.totInvValue)}`);
+    ewDraft=null;await loadAll();say(`E-Way Bill ${rec.ewbNo} linked 1:1 to ${doc.no}.`);
+  }catch(e){err(e)}
+};
+
+function ewLifecycleView(){
+  const docOpts=[
+    ...challans.filter(c=>c.status!=="cancelled"&&!c.ewayNo).map(c=>`<option value="challan|${esc(c.id)}" ${ewDraft&&ewDraft.docKind==="challan"&&ewDraft.docId===c.id?"selected":""}>Challan: ${esc(c.no)} – ${esc(c.party)} (₹${fmt(c.approxTotal||0)})</option>`),
+    ...bills.filter(b=>!b.cancelled&&!b.ewbSuppressed&&!b.goodsAlreadyMovedViaRule55&&!(b.eway&&b.eway.ewbNo)).map(b=>`<option value="bill|${esc(b.id)}" ${ewDraft&&ewDraft.docKind==="bill"&&ewDraft.docId===b.id?"selected":""}>Invoice: ${esc(b.no)} – ${esc(b.party)} (₹${fmt(b.total)})</option>`)
+  ].join("");
+  const curDoc=ewResolveDraftDoc();
+  const vRes=ewDraft&&curDoc?validateEwayPayload(curDoc,company||{},ewDraft,ewayBills,ewayConfig.stateThresholds):null;
+  const draftCard=ewDraft?`<div class="card" style="border:2px solid var(--pri)"><h2>Generate E-Way Bill (NIC v1.03 + Multi-Industry Matrix)</h2>
+    <div class="g">
+      <div><label>Document (1:1 link)</label><select id="ewd_doc" onchange="ewDraftSync();draw()"><option value="">Choose challan or invoice…</option>${docOpts}</select></div>
+      <div><label>Industry / Transaction Mode</label><select id="ewd_tx" onchange="ewPickTx(this.value)">${Object.entries(EWAY_TX_MATRIX).map(([k,v])=>`<option value="${k}" ${ewDraft.txKey===k?"selected":""}>${esc(v.label)}</option>`).join("")}</select></div>
+      <div><label>Sub-type remarks</label><input id="ewd_sub" value="${esc(ewDraft.subSupplyDesc)}"></div>
+      <div><label>Transport mode</label><select id="ewd_m"><option value="1" ${ewDraft.transMode==="1"?"selected":""}>Road</option><option value="2" ${ewDraft.transMode==="2"?"selected":""}>Rail</option><option value="3" ${ewDraft.transMode==="3"?"selected":""}>Air</option><option value="4" ${ewDraft.transMode==="4"?"selected":""}>Ship</option></select></div>
+      <div><label>Vehicle number</label><input id="ewd_v" value="${esc(ewDraft.vehicleNo)}" placeholder="e.g. CG04LX0862"></div>
+      <div><label>Distance (km)</label><input id="ewd_km" type="number" min="0" value="${esc(ewDraft.distance)}"></div>
+      <div><label>Ship-to PIN code</label><input id="ewd_pin" inputmode="numeric" value="${esc(ewDraft.toPincode)}"></div>
+      <div><label>Ship-to city</label><input id="ewd_pl" value="${esc(ewDraft.toPlace)}"></div>
+      <div><label>Transporter name</label><input id="ewd_tn" value="${esc(ewDraft.transporterName)}"></div>
+      <div><label>Transporter ID (GSTIN)</label><input id="ewd_ti" value="${esc(ewDraft.transporterId)}"></div>
+      <div><label>Trans Doc / LR No.</label><input id="ewd_td" value="${esc(ewDraft.transDocNo)}"></div>
+      <div><label>12-digit EWB No. (from portal)</label><input id="ewd_no" inputmode="numeric" value="${esc(ewDraft.ewbNo)}"></div>
+      <div><label>Validity (days)</label><input id="ewd_vd" type="number" min="1" value="${esc(ewDraft.validDays||1)}"></div>
+    </div>
+    ${vRes?`<div class="msg ${vRes.ok?"":"e"}" style="margin-top:8px;white-space:normal">${vRes.ok?`Pre-validation passed (NIC v1.03 · Threshold ₹${vRes.threshold}). Ready to download JSON or save EWB No.`:vRes.errors.map(esc).join("<br>")}</div>`:""}
+    <div class="row"><button class="b s" onclick="downloadNicEwayDraft()">Download NIC v1.03 JSON</button><button class="b" onclick="saveEwayRecord()">Save &amp; Link E-Way Bill</button><button class="b s" onclick="ewDraft=null;draw()">Cancel</button></div>
+  </div>`:`<div class="card"><div class="row" style="margin:0"><button class="b" onclick="openEwayGeneral()">+ Generate E-Way Bill (General / Rule 55)</button></div></div>`;
+
+  const actEwb=ewActionId?ewayBills.find(x=>x.id===ewActionId):null;
+  const actCard=actEwb?ewActionCard(actEwb):"";
+  const now=Date.now();
+  return draftCard+actCard+`<div class="card"><h2>Active &amp; Historical E-Way Bills (${ewayBills.length})</h2>
+    <div class="tw"><table><tr><th>EWB No.</th><th>Document</th><th>Mode / Type</th><th>Vehicle</th><th>Value (₹)</th><th>Valid Upto</th><th>Status</th><th>Lifecycle Actions</th></tr>
+    ${ewayBills.map(e=>`<tr><td><b>${esc(e.ewbNo)}</b></td><td>${esc(e.docNo)}<div class="mut">${esc(e.party)}</div></td>
+      <td>${esc(e.supplyType==="I"?"Inward":"Outward")} · ${esc(e.docType)}</td><td>${esc(e.vehicleNo||"-")}${(e.multiVehicles||[]).length?`<div class="mut">+${e.multiVehicles.length} multi-veh</div>`:""}</td>
+      <td>${fmt(e.totInvValue||0)}</td><td>${e.validUpto?new Date(e.validUpto).toLocaleString():"-"}</td>
+      <td><span class="badge ${e.status==="cancelled"?"x":"ok"}">${esc(e.status||"active")}</span></td>
+      <td style="white-space:normal">${e.status!=="cancelled"?`
+        <button class="b s" style="padding:4px 7px;font-size:12px" onclick="ewActionId='${esc(e.id)}';ewActionKind='partb';draw()">Part-B</button>
+        <button class="b s" style="padding:4px 7px;font-size:12px" onclick="ewActionId='${esc(e.id)}';ewActionKind='multi';draw()">Multi-Veh</button>
+        ${canExtendEway(e,now)?`<button class="b s" style="padding:4px 7px;font-size:12px" onclick="ewActionId='${esc(e.id)}';ewActionKind='extend';draw()">Extend</button>`:""}
+        ${canCancelEway(e,now)?`<button class="b d" style="padding:4px 7px;font-size:12px" onclick="ewActionId='${esc(e.id)}';ewActionKind='cancel';draw()">Cancel</button>`:""}`:"–"}
+      </td></tr>`).join("")||`<tr><td colspan="8">No E-Way Bills recorded yet.</td></tr>`}
+    </table></div></div>`;
+}
+
+function ewActionCard(e){
+  if(ewActionKind==="partb"){
+    return `<div class="card" style="border:2px solid var(--pri)"><h2>Part-B Vehicle Update — EWB ${esc(e.ewbNo)}</h2>
+      <div class="g"><div><label>New vehicle number</label><input id="ea_v" placeholder="e.g. CG04AB1234"></div>
+      <div><label>From place</label><input id="ea_pl" value="${esc(e.fromPlace||"")}"></div>
+      <div><label>Reason</label><input id="ea_rm" value="Vehicle breakdown / transshipment"></div></div>
+      <div class="row"><button class="b" onclick="runEwAction('partb')">Save Part-B &amp; Download NIC JSON</button><button class="b s" onclick="ewActionId=null;draw()">Close</button></div></div>`;
+  }
+  if(ewActionKind==="multi"){
+    return `<div class="card" style="border:2px solid var(--pri)"><h2>Add Multi-Vehicle Truck — EWB ${esc(e.ewbNo)}</h2>
+      <div class="g"><div><label>Vehicle number</label><input id="ea_v" placeholder="e.g. CG04XY9876"></div>
+      <div><label>LR / Trans Doc No.</label><input id="ea_td"></div>
+      <div><label>Quantity in this truck</label><input id="ea_q" type="number" min="0" step="any"></div></div>
+      <div class="row"><button class="b" onclick="runEwAction('multi')">Add Truck &amp; Download NIC JSON</button><button class="b s" onclick="ewActionId=null;draw()">Close</button></div></div>`;
+  }
+  if(ewActionKind==="extend"){
+    return `<div class="card" style="border:2px solid var(--pri)"><h2>Extend E-Way Bill Validity (±8h Window) — EWB ${esc(e.ewbNo)}</h2>
+      <div class="g"><div><label>Current place</label><input id="ea_pl" value="${esc(e.fromPlace||"")}"></div>
+      <div><label>Remaining distance (km)</label><input id="ea_km" type="number" min="1" value="100"></div>
+      <div><label>Remark</label><input id="ea_rm" value="Natural calamity / transit delay"></div></div>
+      <div class="row"><button class="b" onclick="runEwAction('extend')">Extend Validity &amp; Download NIC JSON</button><button class="b s" onclick="ewActionId=null;draw()">Close</button></div></div>`;
+  }
+  return `<div class="card" style="border:2px solid var(--bad)"><h2>Cancel E-Way Bill (≤24h Window) — EWB ${esc(e.ewbNo)}</h2>
+    <div class="g"><div><label>Reason code</label><select id="ea_rc"><option value="1">1 – Duplicate</option><option value="2">2 – Order Cancelled</option><option value="3">3 – Data Entry Mistake</option><option value="4">4 – Others</option></select></div>
+    <div><label>Cancellation remark</label><input id="ea_rm" value="Order cancelled"></div></div>
+    <div class="row"><button class="b d" onclick="runEwAction('cancel')">Cancel EWB &amp; Download NIC JSON</button><button class="b s" onclick="ewActionId=null;draw()">Close</button></div></div>`;
+}
+
+window.runEwAction=async kind=>{
+  const e=ewayBills.find(x=>x.id===ewActionId);if(!e)return;
+  const dlJson=(obj,name)=>{const b=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+  try{
+    if(kind==="partb"){
+      const veh=gv("ea_v").replace(/[\s-]+/g,"").toUpperCase();
+      if(!validateVehicleNo(veh))return say("Invalid vehicle number format.",true);
+      const upd={vehicleNo:veh,fromPlace:gv("ea_pl").trim(),fromState:e.fromStateCode||0,reasonRem:gv("ea_rm").trim(),at:Date.now(),by:me.name};
+      await D("eway_bills/"+e.id).update({vehicleNo:veh,partBLogs:[...(e.partBLogs||[]),upd]});
+      dlJson(nicPartBUpdateJson(e,upd),`NIC_PartB_${e.ewbNo}.json`);
+      await audit("Part-B Updated","E-Way Bill",e.ewbNo,veh);
+    }else if(kind==="multi"){
+      const veh=gv("ea_v").replace(/[\s-]+/g,"").toUpperCase(),qty=Number(gv("ea_q"))||0;
+      if(!validateVehicleNo(veh)||!(qty>0))return say("Enter a valid vehicle number and quantity.",true);
+      const mv=[...(e.multiVehicles||[]),{vehicleNo:veh,transDocNo:gv("ea_td").trim(),qty,at:Date.now(),by:me.name}];
+      await D("eway_bills/"+e.id).update({multiVehicles:mv});
+      dlJson(nicMultiVehicleJson(e,mv),`NIC_MultiVehicle_${e.ewbNo}.json`);
+      await audit("Multi-Vehicle Added","E-Way Bill",e.ewbNo,`${veh} (${qty})`);
+    }else if(kind==="extend"){
+      if(!canExtendEway(e,Date.now()))return say("E-Way Bill can only be extended within 8 hours before or after expiry.",true);
+      const km=Number(gv("ea_km"))||0;if(!(km>0))return say("Enter remaining distance in km.",true);
+      const ext={fromPlace:gv("ea_pl").trim(),fromState:e.fromStateCode||0,remainingDistance:km,remark:gv("ea_rm").trim(),at:Date.now(),by:me.name};
+      const addDays=Math.max(1,Math.ceil(km/200));
+      await D("eway_bills/"+e.id).update({validUpto:Number(e.validUpto)+addDays*24*3600*1000,extLogs:[...(e.extLogs||[]),ext]});
+      dlJson(nicExtendValidityJson(e,ext),`NIC_Extend_${e.ewbNo}.json`);
+      await audit("Validity Extended","E-Way Bill",e.ewbNo,`+${addDays}d (${km} km)`);
+    }else if(kind==="cancel"){
+      if(!canCancelEway(e,Date.now()))return say("E-Way Bill cancellation is only permitted within 24 hours of generation.",true);
+      const rc=gv("ea_rc")||"2",rm=gv("ea_rm").trim()||"Cancelled";
+      await D("eway_bills/"+e.id).update({status:"cancelled",cancelInfo:{reasonCode:rc,remark:rm,at:Date.now(),by:me.name}});
+      if(e.docKind==="challan"&&e.docId)await D("challans/"+e.docId).update({ewayNo:"",ewayId:""});
+      dlJson(nicCancelEwayJson(e,rc,rm),`NIC_Cancel_${e.ewbNo}.json`);
+      await audit("Cancelled","E-Way Bill",e.ewbNo,rm);
+    }
+    ewActionId=null;ewActionKind="";await loadAll();say("Lifecycle action saved and NIC JSON downloaded.");
+  }catch(err2){err(err2)}
+};
+
+function ewDashboardView(){
+  const alerts=expiringEwayAlerts(ewayBills,Date.now(),6);
+  const aging=pendingChallanAging(challans,Date.now());
+  const d30=aging.filter(r=>r.ageDays>=30&&r.ageDays<90).length;
+  const d90=aging.filter(r=>r.ageDays>=90&&r.ageDays<180).length;
+  const d180=aging.filter(r=>r.ageDays>=180).length;
+  const curSt=stateCode((company||{}).gstin)||"22";
+  const curThresh=ewayThresholdFor(curSt,curSt,ewayConfig.stateThresholds);
+  return `<div class="card"><h2>Expiring E-Way Bills Alert (Next 6 Hours)</h2>
+    ${alerts.length?`<div class="tw"><table><tr><th>EWB No.</th><th>Document</th><th>Party</th><th>Vehicle</th><th>Countdown</th><th></th></tr>
+      ${alerts.map(a=>`<tr style="background:var(--badbg)"><td><b>${esc(a.ewbNo)}</b></td><td>${esc(a.docNo)}</td><td>${esc(a.party)}</td><td>${esc(a.vehicleNo||"-")}</td><td><b>${esc(a.countdown)}</b></td>
+        <td><button class="b s" onclick="ewSub='eways';ewActionId='${esc(a.id)}';ewActionKind='extend';draw()">Extend</button></td></tr>`).join("")}</table></div>`
+      :`<div class="msg">No active E-Way Bills expiring within the next 6 hours.</div>`}
+  </div>
+  <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Pending Delivery Challan Reconciliation (${aging.length})</h2>
+    <button class="b s" onclick="exportPendingChallansCsv()">Download CSV</button></div>
+    <div class="row" style="gap:20px;margin-bottom:8px">
+      <div><span class="mut">30–89 days:</span> <b>${d30}</b></div>
+      <div><span class="mut">90–179 days:</span> <b class="pay">${d90}</b></div>
+      <div><span class="mut">180+ days (GST audit risk):</span> <b style="color:var(--bad)">${d180}</b></div>
+    </div>
+    <div class="tw"><table><tr><th>Challan No.</th><th>Date</th><th>Age</th><th>Bucket</th><th>Type</th><th>Party / Project</th><th>Open Qty</th><th>Approx. Value</th></tr>
+    ${aging.map(r=>`<tr style="${r.ageDays>=180?"background:var(--badbg)":(r.ageDays>=90?"background:var(--warnbg)":"")}">
+      <td style="cursor:pointer" onclick="tab='challans';viewing='${esc(r.id)}';draw()"><b>${esc(r.no)}</b></td><td>${dfmt(r.date)}</td><td>${r.ageDays}d</td><td><b>${esc(r.bucket)}</b></td>
+      <td>${esc(r.kind)}</td><td>${esc(r.party)}${r.projectName?" · "+esc(r.projectName):""}</td><td>${r.openQty}</td><td>₹${fmt(r.approxTotal)}</td></tr>`).join("")||`<tr><td colspan="8">All Delivery Challans are reconciled!</td></tr>`}
+    </table></div>
+  </div>
+  ${canEdit()?`<div class="card"><h2>State-Wise Intra-State E-Way Bill Threshold</h2>
+    <p class="mut">Inter-state movements always enforce ₹50,000. Configure your home state (${esc(curSt)}) intra-state threshold below (currently ₹${curThresh}).</p>
+    <div class="g">
+      <div><label>State code (2 digits)</label><input id="ec_st" value="${esc(curSt)}" maxlength="2"></div>
+      <div><label>Intra-state threshold (₹)</label><input id="ec_th" type="number" min="10000" step="1000" value="${curThresh}"></div>
+      <div style="align-self:end"><button class="b" onclick="saveStateThreshold()">Save threshold</button></div>
+    </div>
+  </div>`:""}`;
+}
+window.exportPendingChallansCsv=()=>{
+  const rows=pendingChallanAging(challans,Date.now()).map(r=>[r.no,r.date,r.ageDays,r.bucket,r.kind,r.party,r.projectName,r.openQty,r.approxTotal]);
+  csvDownload("pending_challan_reconciliation.csv",["Challan No","Date","Age (Days)","Bucket","Type","Party","Project","Open Qty","Approx Value"],rows);
+};
+window.saveStateThreshold=async()=>{
+  const st=gv("ec_st").replace(/\D/g,"").padStart(2,"0"),th=Math.max(10000,Math.floor(Number(gv("ec_th"))||50000));
+  if(st.length!==2)return say("Enter a 2-digit Indian state code (e.g. 22, 27, 29).",true);
+  const next={...(ewayConfig.stateThresholds||{}),[st]:th};
+  try{
+    await D("settings/ewayConfig").set({stateThresholds:next,updatedBy:me.name,updatedAt:Date.now()},{merge:true});
+    await audit("Updated","E-Way Threshold","State "+st,"₹"+th);
+    await loadAll();say(`Intra-state E-Way Bill threshold for State ${st} saved as ₹${th}.`);
+  }catch(e){err(e)}
 };
 
 </script></body></html>

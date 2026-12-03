@@ -26,7 +26,7 @@ purchases=[{id:'p1',no:'PUR-0001',supplier:'Gopal',date:'2026-11-01',status:'rec
 offers=[];itemLabels=null;backupStatus={lastAt:Date.now()-86400000*10,lastOk:false,lastError:'test'};
 `);
 const screens=[['admin','admin',false],['keeper','keeper',false],['ca','ca',false],['platform owner','admin',true]];
-const tabsToTry=['items','compliance','parties','whs','stock','products','challans','bills','offers','purchases','reports','setup','backup','users','audit','company','access'];
+const tabsToTry=['items','compliance','parties','whs','stock','products','challans','ewayHub','bills','offers','purchases','reports','setup','backup','users','audit','company','access'];
 let errors=0;
 for(const [label,role,sup] of screens){
   run(`me={name:'Tester',uid:'u1',role:'${role}',super:${sup}};`);
