@@ -1,0 +1,50 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const js=fs.readFileSync('app.js','utf8');
+const html=fs.readFileSync('index.html','utf8');
+const grab=(a,b)=>{const i=js.indexOf(a),j=js.indexOf(b,i);if(i<0||j<0)throw new Error('marker '+a);return js.slice(i,j)};
+const helpers=grab('const rnd=n=>','const canCreateCh=');
+const billing=grab('const money=n=>','const billBadge=');
+const pure4=grab('/*PURE4-BEGIN*/','/*PURE4-END*/');
+const pure20=grab('/*PURE20-BEGIN*/','/*PURE20-END*/');
+const pure25=grab('/*PURE25-BEGIN*/','/*PURE25-END*/');
+const pure26=grab('/*PURE26-BEGIN*/','/*PURE26-END*/');
+const pure27=grab('/*PURE27-BEGIN*/','/*PURE27-END*/');
+const pure29=grab('/*PURE29-BEGIN*/','/*PURE29-END*/');
+const availFn=js.slice(js.indexOf('const avail='),js.indexOf('\n',js.indexOf('const avail='))+1);
+const fyFn=js.slice(js.indexOf('function fyOf('),js.indexOf('\n',js.indexOf('function fyOf('))+1);
+const ctx={};vm.createContext(ctx);
+vm.runInContext(`me={name:'Asha',uid:'u1',role:'admin'};${availFn}${fyFn}${helpers}\n${billing}\n${pure4}\n${pure20}\n${pure25}\n${pure26}\n${pure27}\n${pure29}\nglobalThis.T={tradingPnlSummary,dataQualityDiagnostics,stockBalId};`,ctx);
+const T=ctx.T;
+let pass=0;const t=(n,f)=>{f();pass++;console.log('ok  '+n)};
+
+t('tradingPnlSummary computes exact net sales, weighted-average COGS, gross profit, and margin %',()=>{
+  const pos=[{status:'received',lines:[{code:'P1',received:10,rate:100},{code:'P1',received:10,rate:200}]}];
+  const bs=[{date:'2026-12-02',cancelled:false,lines:[{code:'P1',name:'Panel',qty:4,taxable:1000}]}];
+  const ns=[{date:'2026-12-03',kind:'credit',cancelled:false,taxable:100}];
+  const pnl=T.tradingPnlSummary(bs,pos,ns,[{id:'P1',code:'P1',name:'Panel'}],'2026-12-01','2026-12-31');
+  assert.strictEqual(pnl.netSales,900);
+  assert.strictEqual(pnl.cogs,600);
+  assert.strictEqual(pnl.grossProfit,300);
+  assert.strictEqual(pnl.marginPct,33.3);
+  assert.strictEqual(pnl.items[0].avgCost,150);
+});
+t('dataQualityDiagnostics scores 100 when clean and flags missing GSTIN, PIN, HSN, stock drift, and stale backup',()=>{
+  const now=1700000000000;
+  const cleanCo={gstin:'22BSTPM3817R1ZY',pincode:'492001'};
+  const cleanItems=[{id:'P1',code:'P1',hsn:'85414300'}];
+  const cleanParties=[{name:'Acme',gstin:'22AEOPJ4470R3ZV'}];
+  const ledger={'w1|P1':{in:10,out:0,return:0,damage:0}};
+  const cloud={[T.stockBalId('w1','P1')]:{wh:'w1',item:'P1',avail:10}};
+  const okRes=T.dataQualityDiagnostics(cleanCo,cleanItems,cleanParties,ledger,cloud,{lastAt:now-3600000,lastOk:true},now);
+  assert.strictEqual(okRes.score,100);assert.strictEqual(okRes.ok,true);
+  const badRes=T.dataQualityDiagnostics({gstin:'BAD',pincode:''},[{id:'P1',hsn:'12'}],[{name:'X',gstin:'22AEOPJ4470R3ZZ'}],ledger,{},null,now);
+  assert.strictEqual(badRes.ok,false);assert.strictEqual(badRes.issues.length,6);assert.ok(badRes.score<50);
+});
+t('Phase 5 UI wires Trading P&L export, Party Statement CSV/WhatsApp, System Health card, and offline banner',()=>{
+  assert.ok(js.includes('function offlineBanner()'));
+  assert.ok(js.includes('function systemHealthCard()'));
+  assert.ok(js.includes('window.exportProfitabilityCsv='));
+  assert.ok(js.includes('window.exportPartyStatement='));
+  assert.ok(js.includes('window.sharePartyStatementWhatsApp='));
+});
+console.log(`\n${pass} round 29 Phase-5 Trading P&L, System Health, Party Statement & Offline Banner checks passed`);

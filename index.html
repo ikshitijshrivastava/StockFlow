@@ -521,7 +521,7 @@ function draw(){
     }).join("");
     sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
   }
-  const mainBody=`<main>${note}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+  const mainBody=`<main>${note}${offlineBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
   <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
@@ -2606,6 +2606,19 @@ function reportsView(){
   const wVal=stockValuationRows(items,balances(),purchases,wName);
   out+=`<div class="card"><div class="kpi-grid">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}${tile("Inventory Value (W-Avg)",fmt(wVal.totalValue),"")}</div></div>`;
   if(has("billing")){
+    const pnl=tradingPnlSummary(bills,purchases,creditNotes,items,d.from,d.to);
+    out+=`<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Profit &amp; Margin Analysis — Trading P&amp;L (${dfmt(d.from)} – ${dfmt(d.to)})</h2><button class="b s" onclick="exportProfitabilityCsv()">Download P&amp;L CSV</button></div>
+      <div class="kpi-grid" style="margin-bottom:10px">
+        <div><div class="mut">Net Sales (ex-GST)</div><b>₹${fmt(pnl.netSales)}</b></div>
+        <div><div class="mut">Est. COGS (W-Avg Cost)</div><b class="pay">₹${fmt(pnl.cogs)}</b></div>
+        <div><div class="mut">Gross Profit</div><b class="${pnl.grossProfit>=0?"recv":"pay"}">₹${fmt(pnl.grossProfit)}</b></div>
+        <div><div class="mut">Gross Margin</div><b>${pnl.marginPct}%</b></div>
+      </div>
+      <div class="tw"><table><tr><th>Item</th><th>Qty Sold</th><th>Sales (ex-GST)</th><th>W-Avg Cost</th><th>Est. COGS</th><th>Gross Profit</th><th>Margin %</th></tr>
+      ${pnl.items.slice(0,25).map(r=>`<tr><td><b>${esc(r.code)}</b><div class="mut">${esc(r.name)}</div></td><td>${r.qty}</td><td>${fmt(r.sales)}</td><td>${fmt(r.avgCost)}</td><td>${fmt(r.cogs)}</td><td class="${r.profit>=0?"recv":"pay"}"><b>${fmt(r.profit)}</b></td><td><b>${r.marginPct}%</b></td></tr>`).join("")||`<tr><td colspan="7">No sales in selected period.</td></tr>`}
+      </table></div></div>`;
+  }
+  if(has("billing")){
     out+=sec("Sales (bills in period)","","sales",tbl(["Bills","Taxable","Tax","Total","Paid","Balance"],[`<tr><td>${d.sales.count}</td><td>${fmt(d.sales.taxable)}</td><td>${fmt(d.sales.tax)}</td><td>${fmt(d.sales.total)}</td><td>${fmt(d.sales.paid)}</td><td class="recv">${fmt(d.sales.balance)}</td></tr>`]));
     out+=sec("Receivables – customers who owe you","recv","recv",tbl(["Party","Billed","Paid","Balance"],d.recv.map(r=>`<tr><td>${esc(r.party)}</td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`)));
   }
@@ -3329,7 +3342,7 @@ window.checkAndRefreshApp=async()=>{
 };
 function setupView(){
   const counts=[["Warehouses",whs.length],["Items",items.length],["Parties",parties.length],["Compliance",complianceRules.length],["Stock lines",stock.length],["Products",products.length],["Purchases",purchases.length]];
-  return `${setupUpdateBox()}
+  return `${setupUpdateBox()}${systemHealthCard()}
   <div class="card"><h2>Initial setup status</h2><div class="row" style="gap:20px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
   <div class="card"><h2>1. Bulk Upload Warehouses</h2><p class="mut">Columns: <b>warehouse name, location</b>. Existing warehouse names are skipped.</p>
   <div class="row"><button class="b s" onclick="csvDownload('warehouses_template.csv',['warehouse name','location'],[['Main godown','Raipur'],['Solar shed','Bhanpuri']])">Download template</button><input type="file" id="wfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upWarehouses()">Upload warehouses</button></div></div>
@@ -4449,7 +4462,7 @@ function partiesView(){
 function partyLedgerView(p){
   const rows=partyLedgerRows(p.name,bills,purchases,creditNotes);
   const endBal=rows.length?rows[rows.length-1].balance:0;
-  return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewingParty=null;draw()">← All parties</button><button class="b" onclick="window.print()">Print statement</button></div>
+  return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewingParty=null;draw()">← All parties</button><button class="b" onclick="window.print()">Print statement</button><button class="b s" onclick="exportPartyStatement('${esc(p.id)}')">Download CSV</button><button class="b s" onclick="sharePartyStatementWhatsApp('${esc(p.id)}')">Share on WhatsApp</button></div>
   <div class="card sheet">
     <div class="top"><div>${logoTag()}<h2 style="margin:0">Party Ledger Statement</h2><div class="mut">${esc((company||{}).name||"")}</div></div>
     <div style="text-align:right"><b>${esc(p.name)}</b>${p.gstin?"<br>GSTIN: "+esc(p.gstin):""}${p.phone?"<br>Ph: "+esc(p.phone):""}${p.addr?"<br>"+esc(p.addr):""}</div></div>
@@ -6145,5 +6158,106 @@ function gstReportsView(){
     </table></div>
   </div>`;
 }
+
+
+/*PURE29-BEGIN*/
+/* ---------- PHASE 5: TRADING P&L / MARGIN ANALYSIS & DATA QUALITY DIAGNOSTICS (pure, tested in tests/test_round29.js) ---------- */
+function tradingPnlSummary(billList,purchaseList,noteList,itemList,from,to){
+  const inWin=dt=>dt&&(!from||dt>=from)&&(!to||dt<=to);
+  const costMap=weightedAvgCostMap(purchaseList);
+  const im=Object.fromEntries((itemList||[]).map(i=>[i.id,i]));
+  const byItem=new Map();
+  let salesP=0,cogsP=0;
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled||!inWin(b.date))return;
+    (b.lines||[]).forEach(l=>{
+      const q=Number(l.qty)||0;if(!(q>0))return;
+      const lineSalesP=toPaise(l.taxable!==undefined?l.taxable:(q*(Number(l.rate)||0)));
+      const code=String(l.code||"").trim(),it=im[code]||{};
+      const avgCost=costMap[code]||costMap[it.id]||Number(it.rate)||0;
+      const lineCogsP=toPaise(q*avgCost);
+      salesP+=lineSalesP;cogsP+=lineCogsP;
+      const rec=byItem.get(code)||{code:code||"ITEM",name:l.name||it.name||code,qty:0,salesP:0,cogsP:0,avgCost};
+      rec.qty=rnd(rec.qty+q);rec.salesP+=lineSalesP;rec.cogsP+=lineCogsP;rec.avgCost=avgCost;
+      byItem.set(code,rec);
+    });
+  });
+  (noteList||[]).forEach(n=>{
+    if(!n||n.cancelled||!inWin(n.date))return;
+    const sign=n.kind==="debit"?1:-1;
+    salesP+=sign*toPaise(n.taxable);
+  });
+  const profitP=salesP-cogsP;
+  const marginPct=salesP>0?Math.round((profitP*1000)/salesP)/10:0;
+  const rows=[...byItem.values()].map(r=>{
+    const pP=r.salesP-r.cogsP;
+    const mPct=r.salesP>0?Math.round((pP*1000)/r.salesP)/10:0;
+    return {code:r.code,name:r.name,qty:r.qty,avgCost:money(r.avgCost),sales:Math.round(r.salesP)/100,cogs:Math.round(r.cogsP)/100,profit:Math.round(pP)/100,marginPct:mPct};
+  }).sort((a,b)=>b.profit-a.profit);
+  return {netSales:Math.round(salesP)/100,cogs:Math.round(cogsP)/100,grossProfit:Math.round(profitP)/100,marginPct,items:rows};
+}
+
+function dataQualityDiagnostics(co,itemList,partyList,ledgerBalMap,cloudBalances,bkStatus,nowMs){
+  const issues=[];
+  co=co||{};
+  if(!validateGstinChecksum(co.gstin||""))issues.push({sev:"high",area:"Company",msg:"Company GSTIN is missing or invalid (needed for GST & E-Way Bills).",tab:"company"});
+  if(!PIN_RE.test(String(co.pincode||"")))issues.push({sev:"high",area:"Company",msg:"Company 6-digit PIN code is missing (needed for E-Way Bills).",tab:"company"});
+  const badHsn=(itemList||[]).filter(it=>!validateHsn(it.hsn||""));
+  if(badHsn.length)issues.push({sev:"med",area:"Items",msg:`${badHsn.length} item(s) missing valid 4/6/8-digit HSN code.`,tab:"items"});
+  const badParties=(partyList||[]).filter(p=>p.gstin&&!validateGstinChecksum(p.gstin));
+  if(badParties.length)issues.push({sev:"med",area:"Parties",msg:`${badParties.length} party record(s) have an invalid GSTIN checksum.`,tab:"parties"});
+  const drifts=detectStockDrift(ledgerBalMap,cloudBalances);
+  if(drifts.length)issues.push({sev:"med",area:"Stock",msg:`${drifts.length} stock balance(s) need 1-tap sync with the ledger.`,tab:"stock"});
+  const now=nowMs||Date.now();
+  const bkAgeDays=bkStatus&&bkStatus.lastAt?(now-Number(bkStatus.lastAt))/86400000:Infinity;
+  if(!bkStatus||bkStatus.lastOk===false||bkAgeDays>7)issues.push({sev:"high",area:"Backup",msg:bkStatus&&bkStatus.lastOk===false?"Last backup failed — take a fresh full backup.":"No verified backup in the last 7 days.",tab:"backup"});
+  const score=Math.max(0,100-issues.reduce((a,x)=>a+(x.sev==="high"?20:10),0));
+  return {score,ok:!issues.length,issues};
+}
+/*PURE29-END*/
+
+/* ---------- PHASE 5 RUNTIME: OFFLINE BANNER, PARTY STATEMENT EXPORT/WA, P&L EXPORT & SYSTEM HEALTH ---------- */
+function offlineBanner(){
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){
+    return `<div class="msg e noprint" style="white-space:normal"><b>You are currently offline:</b> Viewing cached data. Saving new bills, challans, or stock entries requires an internet connection.</div>`;
+  }
+  return "";
+}
+if(typeof window!=="undefined"&&typeof window.addEventListener==="function"){
+  window.addEventListener("online",()=>{if(me)draw()});
+  window.addEventListener("offline",()=>{if(me)draw()});
+}
+
+function systemHealthCard(){
+  const res=dataQualityDiagnostics(company,items,parties,balances(),stockBalances,backupStatus,Date.now());
+  return `<div class="card" style="border-left:5px solid ${res.ok?"var(--ok)":(res.score>=70?"var(--pay)":"var(--bad)")}">
+    <div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">System Health &amp; Production Readiness</h2><span class="badge ${res.ok?"ok":(res.score>=70?"w":"x")}">Score: ${res.score}/100</span></div>
+    ${res.ok?`<div class="msg" style="margin:0">All production checks passed (Company GSTIN/PIN, Item HSNs, Party GSTINs, Atomic Stock Balances, and Backup freshness).</div>`
+      :`<div class="tw"><table><tr><th>Area</th><th>Check</th><th>Action</th></tr>
+        ${res.issues.map(x=>`<tr><td><b>${esc(x.area)}</b></td><td style="white-space:normal">${esc(x.msg)}</td><td><button class="b s" style="padding:5px 9px;font-size:12px" onclick="goTab('${esc(x.tab)}')">Fix</button></td></tr>`).join("")}
+      </table></div>`}
+  </div>`;
+}
+
+window.exportProfitabilityCsv=()=>{
+  const d=repData(),pnl=tradingPnlSummary(bills,purchases,creditNotes,items,d.from,d.to);
+  csvDownload(`Trading_PnL_${d.from}_to_${d.to}.csv`,["Code","Item","Qty Sold","W-Avg Cost","Sales (ex-GST)","Est. COGS","Gross Profit","Margin %"],
+    pnl.items.map(r=>[r.code,r.name,r.qty,r.avgCost,r.sales,r.cogs,r.profit,r.marginPct]));
+};
+window.exportPartyStatement=pid=>{
+  const p=parties.find(x=>x.id===pid);if(!p)return;
+  const rows=partyLedgerRows(p.name,bills,purchases,creditNotes);
+  csvDownload(`Statement_${String(p.name||"party").replace(/[^A-Za-z0-9_-]/g,"_")}.csv`,["Date","Voucher","Type","Details","Debit","Credit","Running Balance"],
+    rows.map(r=>[r.date,r.ref,r.type,r.detail,r.debit||0,r.credit||0,r.balance]));
+};
+window.sharePartyStatementWhatsApp=pid=>{
+  const p=parties.find(x=>x.id===pid);if(!p)return;
+  const rows=partyLedgerRows(p.name,bills,purchases,creditNotes);
+  const endBal=rows.length?rows[rows.length-1].balance:0;
+  const k=company||{},ph=String(p.phone||"").replace(/\D/g,""),fullPh=ph.length===10?"91"+ph:ph;
+  const side=endBal>=0?"Receivable (Dr)":"Payable (Cr)";
+  const msg=`Hello ${p.name},\nAccount Statement Summary from *${k.name||"StockBill"}*:\nTransactions recorded: *${rows.length}*\nClosing Balance: *₹${fmt(Math.abs(endBal))} ${side}*\nThank you!`;
+  window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
+};
 
 </script></body></html>

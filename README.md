@@ -26,3 +26,4 @@ See `HANDOVER.md`.
 - **Phase 2 Stock Engine & ERP Polish:** See `RELEASE-19.md` (Build 43).
 - **Phase 3 GST Intelligence, Stock Valuation & Aging:** See `RELEASE-20.md` (Build 47).
 - **Phase 4 Executive Dashboard, Segregated Reports & Tap Feedback:** See `RELEASE-21.md` (Build 48).
+- **Phase 5 (Final) Trading P&L, System Health & Offline Resilience:** See `RELEASE-22.md` (Build 49).
