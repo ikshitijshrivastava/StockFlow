@@ -220,9 +220,18 @@ th,td{vertical-align:top}
 .loading-st{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:9px;margin-bottom:10px;font-size:13px;color:var(--mut)}
 .spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:spn .7s linear infinite;flex-shrink:0}
 @keyframes spn{to{transform:rotate(360deg)}}
-.sb-grp{margin-bottom:4px}
-.sb-grp-btn{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:var(--bg);color:var(--ink);font:inherit;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:7px 9px;border-radius:7px;cursor:pointer;margin:4px 0 2px}
-.sb-grp-btn.cur{color:var(--pri-ink,var(--pri))}
+.sb-grp{margin-bottom:8px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:4px}
+.sb-grp.cur{border-color:var(--pri);box-shadow:0 1px 6px rgba(0,0,0,.07)}
+.sb-grp-btn{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:var(--head);color:var(--ink);font:inherit;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:9px 10px;border-radius:7px;cursor:pointer;margin:0}
+.sb-grp-btn.cur{background:var(--pri);color:#fff}
+.sidebar .sb-sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--pri-ink,var(--pri));background:var(--card);border-left:3px solid var(--pri);padding:5px 8px;margin:7px 2px 3px;border-radius:4px}
+.sidebar .sb-item{padding-left:16px!important;font-size:13.5px!important;margin:2px 0!important}
+.sb-ver{margin-top:12px;padding:10px;border-top:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:12px}
+.pathbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:10px;font-size:13px}
+.pathbar .crumb{color:var(--mut);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.crumb-btn{border:0;background:transparent;color:var(--pri-ink,var(--pri));font:inherit;font-size:13px;font-weight:600;padding:3px 6px;border-radius:6px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.crumb-btn:hover{background:var(--bg)}
+.crumb-cur{color:var(--ink);font-weight:700;padding:3px 4px}
 .sticky-acts{position:sticky;bottom:0;z-index:18;background:var(--card);border-top:1px solid var(--line);padding:10px 0 4px;margin-top:10px}
 @media (max-width:600px){
   .sticky-acts{bottom:58px;padding:8px;margin:10px -10px -10px;border-radius:0 0 9px 9px;box-shadow:0 -2px 8px rgba(0,0,0,.07)}
@@ -315,7 +324,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:true,purchase:true,reports:true,setup:true},isLoadingData=false,stockFullLoaded=false,serialSearchQ="",bankReconState={reconciled:{}},bankRows=[],bankFileName="",bankFilter="all",bankEditIdx=null,viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:false,purchase:false,reports:false,setup:false},navHistory=[],permPrompt=null,isLoadingData=false,stockFullLoaded=false,serialSearchQ="",bankReconState={reconciled:{}},bankRows=[],bankFileName="",bankFilter="all",bankEditIdx=null,viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -655,8 +664,14 @@ function tabsFor(){
   if(cardOn("help"))t.push({k:"help",l:"Help",on:allow("help",null,true)});
   return t;
 }
-window.goTab=(k,sub)=>{
-  if(k)recordRecentTab(k,sub);mobMoreOpen=false;
+window.goTab=(k,sub,fromBack)=>{
+  if(!fromBack&&tab&&(tab!==k||(sub&&((tab==="ewayHub"&&ewSub!==sub)||(tab==="purchases"&&purMode!==sub))))){
+    navHistory.push({tab,sub:tab==="ewayHub"?ewSub:(tab==="purchases"?purMode:"")});
+    if(navHistory.length>25)navHistory.shift();
+  }
+  const gHit=groupForTab(k,sub||"");
+  if(gHit)navOpenGroups={[gHit]:true};
+  if(k)recordRecentTab(k,sub);mobMoreOpen=false;permPrompt=null;
   tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;viewingProject=null;editingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;permEditingUid=null;sideOpen=false;restorePending=true;
   if(k==="ewayHub"&&sub)ewSub=sub;
   if(k==="purchases"&&sub){
@@ -671,7 +686,7 @@ window.goTab=(k,sub)=>{
   draw();
 };
 window.goGroup=gk=>{
-  navGroup=gk;sideOpen=true;
+  navGroup=gk;navOpenGroups={[gk]:true};sideOpen=true;
   const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
   const grp=MENU_GROUPS.find(g=>g.k===gk);
   if(grp){
@@ -703,17 +718,17 @@ function draw(){
         if(it.sec&&it.sec!==lastSec){lastSec=it.sec;hdr=`<div class="sb-sec">${esc(it.sec)}</div>`}
         const active=tab===it.tab&&(!it.sub||(it.tab==="ewayHub"&&ewSub===it.sub)||(it.tab==="purchases"&&purMode===it.sub));
         const allowed=info.on&&(!it.needIU||canIntelligentUpload());
-        if(!allowed)return hdr+`<button style="opacity:.5" onclick="say('${esc(it.l)} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${esc(it.l)}</button>`;
-        return hdr+`<button class="${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
+        if(!allowed)return hdr+`<button class="sb-item" style="opacity:.55" onclick="showAccessDeniedPrompt('${esc(it.l)}','${esc(it.tab)}')">🔒 ${esc(it.l)}</button>`;
+        return hdr+`<button class="sb-item ${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
       }).join("");
     };
     const allGroupsHtml=MENU_GROUPS.map(g=>{
-      const open=!!navOpenGroups[g.k];
-      return `<div class="sb-grp"><button type="button" class="sb-grp-btn ${curG===g.k?"cur":""}" onclick="toggleSidebarGroup('${g.k}')"><span>${esc(g.l)}</span><span>${open?"▾":"▸"}</span></button>${open?renderGrpItems(g):""}</div>`;
+      const open=!!navOpenGroups[g.k],isCur=curG===g.k;
+      return `<div class="sb-grp ${isCur?"cur":""}" id="sb_grp_${esc(g.k)}"><button type="button" class="sb-grp-btn ${isCur?"cur":""}" onclick="toggleSidebarGroup('${g.k}')"><span>${esc(g.l)}</span><span>${open?"▾":"▸"}</span></button>${open?renderGrpItems(g):""}</div>`;
     }).join("");
-    sideHtml=`<aside class="sidebar ${sideOpen?"open":""}">${allGroupsHtml}</aside>`;
+    sideHtml=`<aside class="sidebar ${sideOpen?"open":""}">${allGroupsHtml}${sidebarVersionBox()}</aside>`;
   }
-  const mainBody=`<main>${isLoadingData?`<div class="loading-st"><span class="spin"></span><span>Syncing workspace data…</span></div>`:""}${txRefBanner()}${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+  const mainBody=`<main>${pathBarHtml()}${permDeniedBanner()}${isLoadingData?`<div class="loading-st"><span class="spin"></span><span>Syncing workspace data…</span></div>`:""}${txRefBanner()}${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>StockFlow-ERP</b><small>${(company&&company.name)?esc(company.name)+" · ":(org?esc(org.name)+" · ":"")}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
   <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
@@ -721,6 +736,7 @@ function draw(){
   ${demoMode?`<div class="demo-bar noprint"><span>DEMO MODE — Sample Solar Business Data · Role: <b>${esc(ROLES[me.role]||me.role)}</b></span><div class="row" style="margin:0;gap:5px">${[["admin","Owner"],["manager","Manager"],["keeper","Keeper"],["billdesk","Billing"],["ca","CA"]].map(([rk,rl])=>`<button class="b ${me.role===rk?"":"s"}" style="padding:4px 8px;min-height:30px;font-size:11px" onclick="switchDemoRole('${rk}')">${rl}</button>`).join("")}<button class="b d" style="padding:4px 9px;min-height:30px;font-size:11px" onclick="exitDemoMode()">Exit Demo</button></div></div>`:""}
   ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>${mobileBottomNavHtml(tMap)}`:mainBody}`;
   syncScrollers();
+  scrollActiveSidebarIntoView();
   persistDrafts();
   if(restorePending){restorePending=false;restoreFm()}
 }
@@ -3564,7 +3580,7 @@ window.checkAndRefreshApp=async()=>{
 };
 function setupView(){
   const counts=[["Warehouses",whs.length],["Items",items.length],["Parties",parties.length],["Compliance",complianceRules.length],["Stock lines",stock.length],["Products",products.length],["Purchases",purchases.length]];
-  return `${setupUpdateBox()}${onboardingWizardCard()}${systemHealthCard()}
+  return `${onboardingWizardCard()}${systemHealthCard()}
   <div class="card"><h2>Initial setup status</h2><div class="row" style="gap:20px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
   <div class="card"><h2>1. Bulk Upload Warehouses</h2><p class="mut">Columns: <b>warehouse name, location</b>. Existing warehouse names are skipped.</p>
   <div class="row"><button class="b s" onclick="csvDownload('warehouses_template.csv',['warehouse name','location'],[['Main godown','Raipur'],['Solar shed','Bhanpuri']])">Download template</button><input type="file" id="wfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upWarehouses()">Upload warehouses</button></div></div>
@@ -7045,7 +7061,7 @@ window.scanBarcodeInto=async inputId=>{
       if(el){el.value=hits[0].rawValue;if(inputId==="gsearch")voucherFind(el.value)}
       say("Scanned: "+hits[0].rawValue);
     }else say("No barcode detected in frame. Hold steady and try again.",true);
-  }catch(e){say("Camera scan unavailable: "+(e.message||e),true)}
+  }catch(e){setPermDenied("camera","Camera scan unavailable: "+(e.message||e),()=>scanBarcodeInto(inputId))}
 };
 
 function workflowStepper(kind){
@@ -7923,7 +7939,7 @@ window.scanItemInto=async target=>{
       if(ex)ex.qty=rnd((Number(ex.qty)||0)+1);else bd.direct.push({kind:"item",ref:match.id,qty:1,rate:Number(match.rate)||0,dpct:0,dflat:0});
       draw();say(`Added ${match.code} – ${match.name} to bill.`);
     }
-  }catch(e){say("Camera scan unavailable: "+(e.message||e),true)}
+  }catch(e){setPermDenied("camera","Camera scan unavailable: "+(e.message||e),()=>scanItemInto(target))}
 };
 
 
@@ -8483,6 +8499,132 @@ function bankReconView(){
       <button class="b" ${selTotal?"":"disabled"} onclick="saveApprovedBankRecon()">Save Selected to StockFlow-ERP</button>
     </div>
   </div>`:""}`;
+}
+
+
+/* ---------- NAVIGATION UX: CLICKABLE PATH BAR, AUTO-SCROLL SIDEBAR SUBGROUP, SIDEBAR VERSION & PERMISSION RECOVERY ---------- */
+function scrollActiveSidebarIntoView(){
+  if(typeof document==="undefined")return;
+  const sb=document.querySelector(".sidebar");
+  if(!sb)return;
+  const target=sb.querySelector(".sb-item.on")||sb.querySelector(".sb-grp.cur");
+  if(target&&typeof target.scrollIntoView==="function"){
+    try{target.scrollIntoView({block:"nearest",behavior:"auto"})}catch(_){}
+  }
+}
+
+window.goBack=()=>{
+  if(viewing||viewingBill||viewingPO||viewingParty||viewingNote||viewingQuote||viewingProject||viewingSubInv){
+    viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;viewingQuote=null;viewingProject=null;viewingSubInv=null;
+    draw();return;
+  }
+  const prev=navHistory.pop();
+  if(prev&&prev.tab){goTab(prev.tab,prev.sub,true);return}
+  if(orgId&&tab!=="dashboard"){goTab("dashboard","",true);return}
+  say("Already at the start screen.",false);
+};
+
+window.clearDetailView=()=>{
+  viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;viewingQuote=null;viewingProject=null;viewingSubInv=null;
+  draw();
+};
+
+function currentBreadcrumbItems(){
+  if(!orgId){
+    const cur=tab==="saas"?"SaaS & Plans":(tab==="access"?"Access Report":(tab==="help"?"Help":"Organisations"));
+    const items=[{l:"Platform Owner",fn:"goTab('orgs')"}];
+    if(tab!=="orgs")items.push({l:cur,fn:""});
+    return items;
+  }
+  const sub=tab==="ewayHub"?ewSub:(tab==="purchases"?purMode:"");
+  const gk=groupForTab(tab,sub)||navGroup||"masters";
+  const grp=MENU_GROUPS.find(g=>g.k===gk);
+  const it=grp&&grp.items.find(x=>x.tab===tab&&(!x.sub||x.sub===sub));
+  const detailLbl=viewingBill?"Invoice Detail":(viewing?"Challan Detail":(viewingPO?"Purchase Detail":(viewingParty?"Party Statement":(viewingQuote?"Quotation Detail":(viewingSubInv?"Subscription Invoice":"")))));
+  const items=[{l:"Home",fn:"goTab('dashboard')"}];
+  if(grp)items.push({l:grp.l,fn:`goGroup('${grp.k}')`});
+  if(it&&it.sec){
+    const firstSec=grp.items.find(x=>x.sec===it.sec);
+    items.push({l:it.sec,fn:firstSec?`goTab('${firstSec.tab}'${firstSec.sub?`,'${firstSec.sub}'`:""})`:""});
+  }
+  const curLabel=(it&&it.l)||tab||"Home";
+  if(detailLbl){
+    items.push({l:curLabel,fn:"clearDetailView()"});
+    items.push({l:detailLbl,fn:""});
+  }else if(tab!=="dashboard"){
+    items.push({l:curLabel,fn:""});
+  }
+  return items;
+}
+
+function pathBarHtml(){
+  if(!me)return "";
+  const crumbs=currentBreadcrumbItems();
+  const canBack=navHistory.length>0||!!(viewing||viewingBill||viewingPO||viewingParty||viewingNote||viewingQuote||viewingProject||viewingSubInv)||(orgId&&tab!=="dashboard");
+  return `<div class="pathbar noprint">
+    <button type="button" class="b s" style="padding:5px 10px;min-height:34px;font-size:12px" ${canBack?"":"disabled"} onclick="goBack()">← Back</button>
+    <div class="crumb">${crumbs.map((c,i)=>{
+      const isLast=i===crumbs.length-1||!c.fn;
+      const node=isLast?`<span class="crumb-cur">${esc(c.l)}</span>`:`<button type="button" class="crumb-btn" onclick="${c.fn}">${esc(c.l)}</button>`;
+      return i===0?node:`<span>›</span>${node}`;
+    }).join("")}</div>
+  </div>`;
+}
+
+function sidebarVersionBox(){
+  const rm=rulesMeta||{},owner=!!(me&&me.super);
+  const eligible=orgCanReceiveUpdate(org,rm,owner,Date.now());
+  const hasNew=eligible&&!!(rm.build&&rm.build!==APP_BUILD);
+  return `<div class="sb-ver noprint">
+    <div style="font-weight:700;color:var(--ink);margin-bottom:3px">App Version &amp; Update</div>
+    <div class="mut">Installed: <b>v${esc(APP_BUILD)}</b>${eligible&&rm.build?` · Latest: <b>v${esc(rm.build)}</b>`:""}</div>
+    ${hasNew?`<div style="color:var(--pay);font-weight:600;margin-top:3px">Update available!</div>`:""}
+    <button type="button" class="b s" style="width:100%;margin-top:6px;padding:6px 8px;min-height:36px;font-size:12px" onclick="checkAndRefreshApp()">Check &amp; refresh</button>
+  </div>`;
+}
+
+function setPermDenied(kind,msg,retryFn){
+  permPrompt={kind,msg,retry:retryFn||null};
+  draw();
+}
+window.showAccessDeniedPrompt=(label,targetTab)=>{
+  permPrompt={kind:"module",msg:`"${label}" is currently locked for your role or organisation plan.`,canManage:isAdmin()||!!(me&&me.super),targetTab};
+  draw();
+};
+window.retryPermissionAccess=async()=>{
+  if(!permPrompt)return;
+  if(permPrompt.kind==="camera"){
+    const fn=permPrompt.retry;
+    try{
+      if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+        const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+        s.getTracks().forEach(t=>t.stop());
+        permPrompt=null;draw();
+        if(typeof fn==="function")return fn();
+        return say("Camera permission allowed!");
+      }
+    }catch(e){
+      permPrompt={...permPrompt,msg:"Camera is blocked in Chrome site settings. Tap the tune/lock icon next to the URL -> Permissions -> Camera -> Allow, then tap Allow & Retry Camera."};
+      draw();
+    }
+  }else if(permPrompt.kind==="module"){
+    permPrompt=null;
+    if(me&&me.super){leaveOrg();return}
+    if(isAdmin()){goTab("users");return}
+    draw();
+  }
+};
+function permDeniedBanner(){
+  if(!permPrompt)return "";
+  const isCam=permPrompt.kind==="camera";
+  return `<div class="msg e noprint" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;white-space:normal">
+    <div><b>Permission Required:</b> ${esc(permPrompt.msg)}</div>
+    <div class="row" style="margin:0;gap:6px">
+      ${isCam?`<button type="button" class="b" style="padding:6px 12px;min-height:36px;font-size:12px" onclick="retryPermissionAccess()">Allow &amp; Retry Camera</button>`:""}
+      ${!isCam&&permPrompt.canManage?`<button type="button" class="b" style="padding:6px 12px;min-height:36px;font-size:12px" onclick="retryPermissionAccess()">${me&&me.super?"Enable in Platform Orgs":"Open User Permissions"}</button>`:""}
+      <button type="button" class="b s" style="padding:6px 10px;min-height:36px;font-size:12px" onclick="permPrompt=null;draw()">Dismiss</button>
+    </div>
+  </div>`;
 }
 
 </script></body></html>

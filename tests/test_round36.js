@@ -72,4 +72,11 @@ t('Bank Reconciliation UI, PDF reader hook, and settings/bankRecon backup parity
   assert.ok(js.includes('window.saveApprovedBankRecon=')&&js.includes('withLock("saveBankRecon"'));
   assert.ok(html.includes('id="bank_file"'));
 });
+t('clickable top path bar, sidebar subgroup auto-scroll, sidebar version box, and 1-click permission recovery are wired',()=>{
+  assert.ok(js.includes('function scrollActiveSidebarIntoView()'));
+  assert.ok(js.includes('function pathBarHtml()')&&js.includes('class="crumb-btn"'));
+  assert.ok(js.includes('window.goBack=')&&js.includes('window.clearDetailView='));
+  assert.ok(js.includes('function sidebarVersionBox()')&&!js.includes('return `${setupUpdateBox()}'));
+  assert.ok(js.includes('function permDeniedBanner()')&&js.includes('window.retryPermissionAccess='));
+});
 console.log(`\n${pass} round 36 Bank Statement Upload & Reconciliation V1 checks passed`);
