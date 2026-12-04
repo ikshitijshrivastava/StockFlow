@@ -1,3 +1,5 @@
+> **Build 61:** See `BUILD61-RELEASE-REPORT.md` for verified hardening changes and launch operations. Automated online payments are disabled by default; use manual UTR verification.
+
 # StockBill (StockFlow)
 
 Stock, challans, billing, purchases, reports and backups for small businesses.
@@ -35,3 +37,4 @@ See `HANDOVER.md`.
 - **Bank Statement Upload & Reconciliation V1 (`StockFlow-ERP`):** See `RELEASE-28.md`.
 - **Build 57 GSTR-2B ITC Reconciliation & 30-Day e-Invoice IRN Watchdog (`StockFlow-ERP`):** See `RELEASE-29.md`.
 - **Build 58 Unified Complete Build — All 4 Prompts (`StockFlow-ERP`):** See `RELEASE-30.md`.
+- **Build 59 QA Hardening (Speed, Accuracy, Security & Concurrency):** See `RELEASE-31.md`.

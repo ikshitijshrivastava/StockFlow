@@ -276,6 +276,31 @@ th,td{vertical-align:top}
   .sign{grid-template-columns:repeat(3,1fr)!important}
   .tw table td:first-child,.tw table th:first-child{max-width:none!important;overflow:visible!important}
 }
+
+/* Build 59: Lenovo Tab P12 Portrait (601–960px, e.g. 800x1280) & Landscape (961–1280px, e.g. 1280x800) + Mobile Safe-Area */
+.mob-menu-btn{display:none}
+.sb-backdrop{display:none}
+@media (min-width:601px) and (max-width:960px){
+  .mob-menu-btn{display:inline-flex;align-items:center;gap:4px}
+  .layout{display:block}
+  .sidebar{position:fixed;top:0;left:0;bottom:0;width:270px;max-width:82vw;z-index:60;transform:translateX(-105%);transition:transform .2s ease;box-shadow:4px 0 22px rgba(0,0,0,.22);overflow-y:auto;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+  .sidebar.open{transform:translateX(0)}
+  .sb-backdrop.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:55}
+  main{max-width:100%;padding:12px 14px}
+  table{font-size:13.5px}
+  th,td{padding:8px 7px}
+}
+@media (min-width:961px) and (max-width:1280px){
+  .sidebar{width:232px;flex:0 0 232px}
+  main{padding:14px 16px}
+  table{font-size:13.5px}
+  th,td{padding:7px 8px}
+}
+@media (max-width:600px){
+  .mob-nav{padding-bottom:env(safe-area-inset-bottom,0px)}
+  .sticky-acts{bottom:calc(58px + env(safe-area-inset-bottom,0px))}
+  main{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+}
 </style></head><body>
 <div id="act-bar"></div><div id="act-ind"><span class="dot"></span><span id="act-txt">Working…</span></div><div id="app"></div>
 
@@ -498,6 +523,7 @@ async function loginView(m,bad){
           <div><label>Email</label><input id="tr_em" type="email" placeholder="you@company.com"></div>
           <div><label>Preferred Plan</label><select id="tr_plan">${plans.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>
         </div>
+        <div style="position:absolute;left:-9999px;height:0;overflow:hidden" aria-hidden="true"><label>Leave blank</label><input id="tr_hp" tabindex="-1" autocomplete="off"></div>
         <div class="row"><button class="b" onclick="submitTrialInquiry()">Submit 14-Day Free Trial Request</button><button class="b s" onclick="startDemoMode()">Or Try Live Demo First</button></div>
       </div>
     </div>`+publicFooterHtml();
@@ -624,6 +650,7 @@ async function reloadCollections(cols){
     if(set.has("quotes"))P.push((async()=>{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))})());
     if(set.has("bankRecon"))P.push((async()=>{try{const br=await D("settings/bankRecon").get();bankReconState=br.exists&&br.data()?br.data():{reconciled:{}}}catch(e){}})());
     if(set.has("expenses"))P.push((async()=>{const ex=await O("expenses").orderBy("at","desc").limit(1000).get();expenses=ex.docs.map(d=>({id:d.id,...d.data()}))})());
+    if(set.has("notes")&&has("billing"))P.push((async()=>{try{const cn=await O("notes").orderBy("at","desc").limit(500).get();creditNotes=cn.docs.map(d=>({id:d.id,...d.data()}))}catch(e){creditNotes=[]}})());
     await Promise.all(P);
   }finally{isLoadingData=false}
   draw();
@@ -737,11 +764,11 @@ function draw(){
   }
   const mainBody=`<main>${pathBarHtml()}${permDeniedBanner()}${isLoadingData?`<div class="loading-st"><span class="spin"></span><span>Syncing workspace data…</span></div>`:""}${txRefBanner()}${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>StockFlow-ERP</b><small>${(company&&company.name)?esc(company.name)+" · ":(org?esc(org.name)+" · ":"")}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
-  <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
+  <div class="hd-acts">${orgId?`<button type="button" class="b s mob-menu-btn" onclick="sideOpen=!sideOpen;draw()" aria-label="Toggle menu">☰ Menu</button>`:""}${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="logOut()">Log out</button></div></header>${navHtml}</div>
   ${demoMode?`<div class="demo-bar noprint"><span>DEMO MODE — Sample Solar Business Data · Role: <b>${esc(ROLES[me.role]||me.role)}</b></span><div class="row" style="margin:0;gap:5px">${[["admin","Owner"],["manager","Manager"],["keeper","Keeper"],["billdesk","Billing"],["ca","CA"]].map(([rk,rl])=>`<button class="b ${me.role===rk?"":"s"}" style="padding:4px 8px;min-height:30px;font-size:11px" onclick="switchDemoRole('${rk}')">${rl}</button>`).join("")}<button class="b d" style="padding:4px 9px;min-height:30px;font-size:11px" onclick="exitDemoMode()">Exit Demo</button></div></div>`:""}
-  ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>${mobileBottomNavHtml(tMap)}`:mainBody}`;
+  ${orgId?`<div class="sb-backdrop ${sideOpen?"open":""}" onclick="sideOpen=false;draw()"></div><div class="layout">${sideHtml}${mainBody}</div>${mobileBottomNavHtml(tMap)}`:mainBody}`;
   syncScrollers();
   scrollActiveSidebarIntoView();
   persistDrafts();
@@ -764,6 +791,7 @@ function whView(){
   </table></div></div>`;
 }
 window.addWh=async()=>{
+  if(guardDemoWrite("adding warehouses"))return;
   const name=$("#wn").value.trim();if(!name)return say("Warehouse name is required.",true);
   if(!(me&&me.super)){
     const ent=currentOrgEntitlements();
@@ -787,13 +815,13 @@ window.delWh=async id=>{
 const MT={in:"Stock in",out:"Stock out",return:"Returned",damage:"Damaged"};
 const iItemLabel=id=>(items.find(x=>x.id===id)||{}).code||id;
 const wName=id=>(allWhs.find(w=>w.id===id)||{}).name||id, iName=id=>(allItems.find(x=>x.id===id)||{}).name||id;
-function balances(){const m={};stock.forEach(s=>{const k=s.wh+"|"+s.item,o=m[k]||(m[k]={in:0,out:0,return:0,damage:0});o[s.type]+=s.qty});return m}
+function balances(){if(typeof effectiveBalances==="function"&&typeof stockBalances!=="undefined"&&typeof stockFullLoaded!=="undefined")return effectiveBalances(stock,stockBalances,stockFullLoaded);const m={};stock.forEach(s=>{const k=s.wh+"|"+s.item,o=m[k]||(m[k]={in:0,out:0,return:0,damage:0});o[s.type]+=s.qty});return m}
 const avail=o=>o?o.in+o.return-o.out-o.damage:0;
 function stockView(){
   const b=balances(),canPost=me.role!=="billdesk";
   const opt=(a,f)=>a.map(x=>`<option value="${esc(x.id)}">${esc(f(x))}</option>`).join("");
   const lows=lowStockAlerts(items,b);
-  const drifts=detectStockDrift(b,stockBalances);
+  const drifts=stockFullLoaded?detectStockDrift(b,stockBalances):[];
   const filteredMoves=filterStockMoves(stock,stockFilter,wName,iName);
   const shownMoves=filteredMoves.slice(0,stockLimit);
   const lowHtml=lows.length?`<div class="card" style="border-left:5px solid var(--pay)"><h2>Low Stock Alerts (${lows.length})</h2>
@@ -835,6 +863,7 @@ function stockView(){
   </div>`;
 }
 window.addMove=async()=>{
+  if(guardDemoWrite("recording stock movements"))return;
   const wh=$("#sw").value,item=$("#si").value,type=$("#st").value,qty=Number($("#sq").value);
   if(!wh||!item)return say("Add a warehouse and an item first.",true);
   if(!(qty>0))return say("Enter a quantity above zero.",true);
@@ -1114,6 +1143,7 @@ window.cdAdd=()=>{
 window.cdDel=i=>{cdSync();cd.lines.splice(i,1);draw()};
 const stockDoc=(wh,item,type,qty,ref,cid,ex)=>({wh,item,type,qty,ref,challan:cid,by:me.name,at:Date.now(),exception:ex||null});
 window.createChallan=async()=>{
+  if(guardDemoWrite("creating challans"))return;
   cdSync();
   if(!cd.wh)return say("Choose a warehouse.",true);
   if(!cd.party.trim())return say("Enter the party name.",true);
@@ -1198,16 +1228,6 @@ function challanDetail(){
   <div class="tw"><table><tr><th>Item</th><th>Pending</th>${showRet?"<th>Return now</th>":""}${showBill?"<th>Billed now</th>":""}</tr>
   ${c.lines.map((l,i)=>`<tr><td>${esc(l.name)}</td><td>${pend(l)}</td>${showRet?`<td><input id="rt${i}" type="number" min="0" step="any" style="width:90px"></td>`:""}${showBill?`<td><input id="bl${i}" type="number" min="0" step="any" style="width:90px"></td>`:""}</tr>`).join("")}</table></div>
   <div class="row">${showRet?`<button class="b" onclick="recQty('return')">Record return</button>`:""}${showBill?`<button class="b s" onclick="recQty('billed')">Record billed</button>`:""}</div></div>`:""}
-  ${b.irn?`<div class="card" style="margin-top:10px;border-left:5px solid var(--ok)"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>e-Invoice IRN Registered</b><div class="mut" style="word-break:break-all">IRN: <b>${esc(b.irn)}</b></div><div class="mut">Ack No.: <b>${esc(b.ackNo||"-")}</b> · Ack Date: <b>${esc(b.ackDate||"-")}</b></div></div>${b.signedQr?`<div style="background:#fff;padding:4px;border:1px solid var(--line);border-radius:6px">${qrSvgOf(String(b.signedQr).slice(0,220),84)}</div>`:""}</div></div>`:""}
-  ${live&&canEdit()?`<div class="card noprint"><h2>e-Invoice IRP Details (IRN &amp; Ack)</h2>
-    <div class="g">
-      <div><label>IRN (64-char hash)</label><input id="birn_${esc(b.id)}" value="${esc(b.irn||"")}" placeholder="Paste 64-character IRN from IRP"></div>
-      <div><label>Ack No.</label><input id="back_${esc(b.id)}" value="${esc(b.ackNo||"")}" placeholder="Acknowledgement number"></div>
-      <div><label>Ack Date</label><input id="badt_${esc(b.id)}" type="date" value="${esc(b.ackDate||today())}"></div>
-      <div><label>Signed QR Payload (optional)</label><input id="bqr_${esc(b.id)}" value="${esc(b.signedQr||"")}" placeholder="Signed QR string from IRP"></div>
-    </div>
-    <div class="row"><button class="b s" onclick="saveBillIrn('${esc(b.id)}')">Save IRN Details</button></div>
-  </div>`:""}
   <div class="card noprint"><h2>Activity</h2><div class="tw"><table><tr><th>When</th><th>By</th><th>What</th></tr>
   ${(c.log||[]).slice().reverse().map(e=>`<tr><td>${new Date(e.at).toLocaleString()}</td><td>${esc(e.by)}</td><td style="white-space:normal">${esc(e.t)}</td></tr>`).join("")}</table></div></div>`;
 }
@@ -1601,6 +1621,7 @@ function billDraftView(){
   ${prev}${payRow}</div>`;
 }
 window.saveBill=async()=>{
+  if(guardDemoWrite("saving GST bills"))return;
   bdSync();
   const items=itemsById(),direct=bd.mode==="direct",bdisc=billDiscOf(bd.billDisc);
   const pay=bd.pay?payFrom(bd.pay):null;
@@ -1684,40 +1705,53 @@ window.saveBill=async()=>{
 };
 
 window.addPay=async id=>{
+  if(guardDemoWrite("recording payments"))return;
   const amount=money(gv("pa_"+id)),mode=gv("pm_"+id)||"UPI",ref=gv("pr_"+id).trim(),date=gv("pd_"+id)||today();
   if(!(amount>0))return say("Enter an amount above zero.",true);
   try{
-    await db.runTransaction(async t=>{
-      const r=D("bills/"+id),b=(await t.get(r)).data();
-      if(!b)throw new Error("Bill not found.");
-      if(b.cancelled)throw new Error("This bill is cancelled.");
-      const bal=balanceOf(b);
-      if(amount>bal+0.005)throw new Error(`Amount is more than the balance of ${fmt(bal)}.`);
-      const payments=[...(b.payments||[]),{mode,amount,ref,date,by:me.name,at:Date.now()}];
-      const next={...b,payments};
-      t.update(r,{payments,paid:paidOf(next),status:payStatusOf(next),log:[...(b.log||[]),{t:"Payment: "+mode+" "+fmt(amount),by:me.name,at:Date.now()}]});
-      t.set(O("audit").doc(),auditRec("Payment","Bill",b.no,mode+" "+fmt(amount)+(ref?" · "+ref:"")));
+    const lk=await withLock("addPay_"+id,async()=>{
+      let billNo="";
+      await db.runTransaction(async t=>{
+        const r=D("bills/"+id),b=(await t.get(r)).data();
+        if(!b)throw new Error("Bill not found.");
+        if(b.cancelled)throw new Error("This bill is cancelled.");
+        const bal=balanceOf(b);
+        if(amount>bal+0.005)throw new Error(`Amount is more than the balance of ${fmt(bal)}.`);
+        billNo=b.no||id;
+        const payments=[...(b.payments||[]),{mode,amount,ref,date,by:me.name,at:Date.now()}];
+        const next={...b,payments};
+        t.update(r,{payments,paid:paidOf(next),status:payStatusOf(next),log:[...(b.log||[]),{t:"Payment: "+mode+" "+fmt(amount),by:me.name,at:Date.now()}]});
+        t.set(O("audit").doc(),auditRec("Payment","Bill",b.no,mode+" "+fmt(amount)+(ref?" · "+ref:"")));
+      });
+      lastTxRef=`Receipt ${billNo} · ₹${fmt(amount)} (${mode})`;
+      await reloadCollections(["bills"]);say("Payment recorded.");
     });
-    await loadAll();say("Payment recorded.");
+    if(lk.locked)return say("Payment save already in progress…",false);
   }catch(e){err(e)}
 };
 window.reversePay=async(id,idx)=>{
+  if(guardDemoWrite("reversing payments"))return;
   if(!confirm("Reverse this payment? It will be removed from the bill."))return;
   try{
-    await db.runTransaction(async t=>{
-      const r=D("bills/"+id),b=(await t.get(r)).data();
-      const p=(b.payments||[])[idx];
-      if(!p)throw new Error("Payment not found.");
-      const payments=b.payments.filter((_,i)=>i!==idx),next={...b,payments};
-      t.update(r,{payments,paid:paidOf(next),status:payStatusOf(next),log:[...(b.log||[]),{t:"Payment reversed: "+p.mode+" "+fmt(p.amount),by:me.name,at:Date.now()}]});
-      t.set(O("audit").doc(),auditRec("Payment reversed","Bill",b.no,p.mode+" "+fmt(p.amount)+(p.ref?" · "+p.ref:"")));
+    const lk=await withLock("reversePay_"+id+"_"+idx,async()=>{
+      await db.runTransaction(async t=>{
+        const r=D("bills/"+id),b=(await t.get(r)).data();
+        const p=(b.payments||[])[idx];
+        if(!p)throw new Error("Payment not found.");
+        const payments=b.payments.filter((_,i)=>i!==idx),next={...b,payments};
+        t.update(r,{payments,paid:paidOf(next),status:payStatusOf(next),log:[...(b.log||[]),{t:"Payment reversed: "+p.mode+" "+fmt(p.amount),by:me.name,at:Date.now()}]});
+        t.set(O("audit").doc(),auditRec("Payment reversed","Bill",b.no,p.mode+" "+fmt(p.amount)+(p.ref?" · "+p.ref:"")));
+      });
+      await reloadCollections(["bills"]);say("Payment reversed.");
     });
-    await loadAll();say("Payment reversed.");
+    if(lk.locked)return say("Reversal already in progress…",false);
   }catch(e){err(e)}
 };
 window.cancelBill=async id=>{
+  if(guardDemoWrite("cancelling bills"))return;
   if(!confirm("Cancel this bill? Its billed quantities go back to the challan so they can be billed again."))return;
   try{
+    const lk=await withLock("cancelBill_"+id,async()=>{
     await db.runTransaction(async t=>{
       const br=D("bills/"+id),b=(await t.get(br)).data();
       if(!b)throw new Error("Bill not found.");
@@ -1740,7 +1774,9 @@ window.cancelBill=async id=>{
       t.update(br,{cancelled:true,status:"cancelled",log:[...(b.log||[]),{t:"Cancelled",by:me.name,at:Date.now()}]});
       t.set(O("audit").doc(),auditRec("Cancelled","Bill",b.no,"billed qty restored on "+cids.length+" challan(s)"));
     });
-    await loadAll();say("Bill cancelled and billed quantities restored.");
+    await reloadCollections(["bills","challans"]);say("Bill cancelled and billed quantities restored.");
+    });
+    if(lk.locked)return say("Cancellation already in progress…",false);
   }catch(e){err(e)}
 };
 const payBlock=k=>[k.upi?`UPI: ${esc(k.upi)}`:"",k.bank?`Bank: ${esc(k.bank)}`:"",k.acct?`A/c: ${esc(k.acct)}`:"",k.ifsc?`IFSC: ${esc(k.ifsc)}`:""].filter(Boolean).join("<br>")||`<span class="mut">Add UPI and bank details under Company & plan.</span>`;
@@ -1778,6 +1814,16 @@ function billDetail(b){
   <div><label>UPI txn id / UTR / cheque no.</label><input id="pr_${b.id}"></div>
   <div><label>Date</label><input id="pd_${b.id}" type="date" value="${today()}"></div></div>
   <div class="row"><button class="b" onclick="addPay('${b.id}')">Record payment</button></div></div>`:""}
+  ${b.irn?`<div class="card" style="margin-top:10px;border-left:5px solid var(--ok)"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>e-Invoice IRN Registered</b><div class="mut" style="word-break:break-all">IRN: <b>${esc(b.irn)}</b></div><div class="mut">Ack No.: <b>${esc(b.ackNo||"-")}</b> · Ack Date: <b>${esc(b.ackDate||"-")}</b></div></div>${b.signedQr?`<div style="background:#fff;padding:4px;border:1px solid var(--line);border-radius:6px">${qrSvgOf(String(b.signedQr).slice(0,220),84)}</div>`:""}</div></div>`:""}
+  ${live&&canEdit()?`<div class="card noprint"><h2>e-Invoice IRP Details (IRN &amp; Ack)</h2>
+    <div class="g">
+      <div><label>IRN (64-char hash)</label><input id="birn_${esc(b.id)}" value="${esc(b.irn||"")}" placeholder="Paste 64-character IRN from IRP"></div>
+      <div><label>Ack No.</label><input id="back_${esc(b.id)}" value="${esc(b.ackNo||"")}" placeholder="Acknowledgement number"></div>
+      <div><label>Ack Date</label><input id="badt_${esc(b.id)}" type="date" value="${esc(b.ackDate||today())}"></div>
+      <div><label>Signed QR Payload (optional)</label><input id="bqr_${esc(b.id)}" value="${esc(b.signedQr||"")}" placeholder="Signed QR string from IRP"></div>
+    </div>
+    <div class="row"><button class="b s" onclick="saveBillIrn('${esc(b.id)}')">Save IRN Details</button></div>
+  </div>`:""}
   <div class="card noprint"><h2>Activity</h2><div class="tw"><table><tr><th>When</th><th>By</th><th>What</th></tr>
   ${(b.log||[]).slice().reverse().map(e=>`<tr><td>${new Date(e.at).toLocaleString()}</td><td>${esc(e.by)}</td><td style="white-space:normal">${esc(e.t)}</td></tr>`).join("")}</table></div></div>`;
 }
@@ -2571,6 +2617,7 @@ function dpView(){
   <div class="row sticky-acts"><button class="b" onclick="saveDirectPurchase()">Approve and save entry</button><button class="b s" onclick="discardDraft('dp')">Discard</button></div></div>`;
 }
 window.saveDirectPurchase=async()=>{
+  if(guardDemoWrite("saving purchases"))return;
   dpSync();
   const im=itemsById(),chk=checkDirectPurchase(dp,im);
   if(chk.blocking.length)return say(chk.blocking.join(" "),true);
@@ -2816,20 +2863,27 @@ function payableCard(p){
   </div>`;
 }
 window.addSupplierPay=async id=>{
+  if(guardDemoWrite("recording supplier payments"))return;
   const amount=money(gv("sp_a")),mode=gv("sp_m")||"NEFT/RTGS",ref=gv("sp_r").trim(),date=gv("sp_d")||today();
   if(!(amount>0))return say("Enter an amount above zero.",true);
   try{
-    await db.runTransaction(async t=>{
-      const r=D("purchases/"+id),d=(await t.get(r)).data();
-      if(!d)throw new Error("Purchase not found.");
-      if(d.status==="cancelled")throw new Error("This purchase is cancelled.");
-      const bal=payableOf(d);
-      if(amount>bal+0.005)throw new Error(`Amount is more than the balance payable of ${fmt(bal)}.`);
-      const payments=[...(d.payments||[]),{mode,amount,ref,date,by:me.name,at:Date.now()}];
-      t.update(r,{payments,log:[...(d.log||[]),{t:"Paid supplier "+mode+" "+fmt(amount),by:me.name,at:Date.now()}]});
-      t.set(O("audit").doc(),auditRec("Supplier payment","Purchase",d.no,mode+" "+fmt(amount)+(ref?" · "+ref:"")));
+    const lk=await withLock("addSupplierPay_"+id,async()=>{
+      let poNo="";
+      await db.runTransaction(async t=>{
+        const r=D("purchases/"+id),d=(await t.get(r)).data();
+        if(!d)throw new Error("Purchase not found.");
+        if(d.status==="cancelled")throw new Error("This purchase is cancelled.");
+        const bal=payableOf(d);
+        if(amount>bal+0.005)throw new Error(`Amount is more than the balance payable of ${fmt(bal)}.`);
+        poNo=d.no||id;
+        const payments=[...(d.payments||[]),{mode,amount,ref,date,by:me.name,at:Date.now()}];
+        t.update(r,{payments,log:[...(d.log||[]),{t:"Paid supplier "+mode+" "+fmt(amount),by:me.name,at:Date.now()}]});
+        t.set(O("audit").doc(),auditRec("Supplier payment","Purchase",d.no,mode+" "+fmt(amount)+(ref?" · "+ref:"")));
+      });
+      lastTxRef=`Supplier Pay ${poNo} · ₹${fmt(amount)} (${mode})`;
+      await reloadCollections(["purchases"]);say("Supplier payment recorded.");
     });
-    await loadAll();say("Supplier payment recorded.");
+    if(lk.locked)return say("Supplier payment already in progress…",false);
   }catch(e){err(e)}
 };
 
@@ -4645,6 +4699,7 @@ function companyView(){
   <div class="tw"><table>${Object.entries(MODS).map(([k,m])=>`<tr><td>${m.label}${m.soon?" <span class='mut'>(coming soon)</span>":""}</td><td class="mut" style="white-space:normal">${m.desc}</td><td>${has(k)?"<span class='badge ok'>Active</span>":"<span class='badge'>Not in plan</span>"}</td></tr>`).join("")}</table></div></div>`;
 }
 window.saveCompany=async()=>{
+  if(guardDemoWrite("updating company settings"))return;
   try{const nm=gv("kn").trim();await D("settings/company").set({name:nm,phone:gv("kph").trim(),gstin:gv("kg").trim(),addr:gv("ka").trim(),upi:gv("kupi").trim(),bank:gv("kbank").trim(),acct:gv("kacct").trim(),ifsc:gv("kifsc").trim(),pincode:gv("kpin").trim(),place:gv("kplace").trim(),einvoiceMode:gv("keinv")||"exempt",theme:curTheme(),logo:(logoDraft!==undefined?logoDraft:(company||{}).logo)||null});await audit("Saved","Company",nm,"company details");logoDraft=undefined;themeDraft=undefined;await loadAll();say("Company details saved.")}catch(e){err(e)}
 };
 
@@ -5261,14 +5316,7 @@ function expiringEwayBanner(){
   return `<div class="msg e noprint" style="white-space:normal"><b>Expiring E-Way Bill Alert (${alerts.length}):</b> ${alerts.slice(0,3).map(a=>`<b>${esc(a.ewbNo||a.docNo)}</b> (${esc(a.docNo)} · ${esc(a.countdown)})`).join(" · ")} <button class="b s" style="margin-left:8px" onclick="tab='ewayHub';ewSub='dashboard';draw()">Open Compliance Dashboard</button></div>`;
 }
 window.print3CopyChallan=()=>{print3Copies=true;draw();setTimeout(()=>{window.print()},120)};
-window.saveBillIrn=async id=>{
-  const irn=gv("bi_irn").trim(),ackNo=gv("bi_ack").trim(),ackDate=gv("bi_adt").trim();
-  try{
-    await D("bills/"+id).update({irn,ackNo,ackDate});
-    await audit("Saved e-Invoice IRN","Bill",id,irn?irn.slice(0,20)+"…":"cleared");
-    await loadAll();say("e-Invoice IRN details saved.");
-  }catch(e){err(e)}
-};
+/* saveBillIrn unified below in Build 59 */
 window.setEwSub=s=>{ewSub=s;viewingProject=null;ewActionId=null;ewActionKind="";draw()};
 
 function ewayHubView(){
@@ -6331,6 +6379,7 @@ async function readStockBalUpdatesTx(t,fallbackBalMap,deltas,ref,at){
   });
 }
 window.transferStock=async()=>{
+  if(guardDemoWrite("transferring stock"))return;
   const fromWh=gv("tf_from"),toWh=gv("tf_to"),item=gv("tf_it"),qty=Number(gv("tf_q")),ref=gv("tf_ref").trim()||"WAREHOUSE TRANSFER";
   if(!fromWh||!toWh||!item)return say("Choose source warehouse, destination warehouse, and item.",true);
   if(fromWh===toWh)return say("Source and destination warehouse must be different.",true);
@@ -6652,7 +6701,7 @@ function dashboardView(){
   const unpaidBills=bills.filter(b=>!b.cancelled&&b.status!=="paid");
   const expEwb=expiringEwayAlerts(ewayBills,now,6);
   const oldCh=pendingChallanAging(challans,now).filter(r=>r.ageDays>=30);
-  const drifts=detectStockDrift(balances(),stockBalances);
+  const drifts=stockFullLoaded?detectStockDrift(balances(),stockBalances):[];
 
   // ROLE: WAREHOUSE KEEPER — Zero financial P&L or sensitive billing totals exposed
   if(role==="keeper"){
@@ -7237,7 +7286,7 @@ function subscriptionView(){
       <div class="plan-price">₹${fmt(subCycle==="annual"?p.annualPrice:p.monthlyPrice)}<span class="mut" style="font-size:12px"> / ${subCycle==="annual"?"yr":"mo"}</span></div>
       <p class="mut">${esc(p.description)}</p></div>
       <div class="g" style="margin-top:6px"><div><label>Payment UTR / Ref (optional)</label><input id="pr_utr_${esc(p.id)}" placeholder="e.g. UTR123456789"></div></div>
-      <div class="row"><button class="b ${p.id===curPlan.id?"s":""}" style="flex:1" onclick="submitPaymentRequest('${esc(p.id)}')">${p.id===curPlan.id?"Renew (Manual UTR)":"Request Plan Change"}</button>${billingWorkerUrl?`<button class="b s" onclick="initiateGatewayCheckout('${esc(p.id)}')">Pay Online</button>`:""}</div>
+      <div class="row"><button class="b ${p.id===curPlan.id?"s":""}" style="flex:1" onclick="submitPaymentRequest('${esc(p.id)}')">${p.id===curPlan.id?"Renew (Manual UTR)":"Request Plan Change"}</button>${billingWorkerUrl?`<button class="b s" disabled title="Automated online checkout is disabled until live gateway verification is completed">Online Checkout (Not Activated)</button>`:""}</div>
     </div>`).join("")}</div>
   </div>
   <div class="card"><h2>Available Add-Ons</h2>
@@ -7412,7 +7461,7 @@ window.assignOrgPlan=async(oid,days)=>{
   const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
   const pid=gv("sp_"+oid)||"essentials";
   const plan=plans.find(p=>p.id===pid)||plans[0];
-  const now=Date.now(),validUntil=now+days*86400000;
+  const now=Date.now(),curOrg=orgsList.find(x=>x.id===oid)||{},baseMs=Math.max(now,Number(curOrg.validUntil||0),Number((curOrg.subscription&&curOrg.subscription.currentPeriodEnd)||0)),validUntil=baseMs+days*86400000;
   const sub={orgId:oid,planId:plan.id,planName:plan.name,status:"active",billingCycle:days>=360?"annual":"monthly",currentPeriodEnd:validUntil,graceDays:5,addons:[],updatedAt:now,updatedBy:me.name};
   const mods=fullMods(plan.modules||[]);
   try{
@@ -7445,7 +7494,7 @@ window.verifyManualPayment=async(oid,reqId)=>{
   try{
     await db.doc("orgs/"+oid+"/payment_requests/"+reqId).update({status:"verified",verifiedBy:me.name,verifiedAt:now});
     await db.collection("orgs/"+oid+"/subscription_payments").add({planId:req.planId,planName:req.planName,billingCycle:req.billingCycle,amount:req.amount,utr:req.utr,status:"paid",verifiedBy:me.name,at:now});
-    const invObj=buildSubscriptionInvoice(oid,req.orgName||oid,req.planName||req.planId,req.billingCycle||"monthly",req.amount||0,req.utr||"",today(),Math.floor((now/1000)%9000)+1000);
+    const invObj=buildSubscriptionInvoice(oid,req.orgName||oid,req.planName||req.planId,req.billingCycle||"monthly",req.amount||0,req.utr||"",today(),Math.floor((now/1000)%9000)+1000,{supplierGstin:(legalProfile&&legalProfile.gstin)||"",customerGstin:req.customerGstin||""});
     await db.collection("orgs/"+oid+"/subscription_invoices").add(invObj);
     if(req.kind==="plan"){
       const sel=document.getElementById("sp_"+oid);if(sel)sel.value=req.planId;
@@ -7459,23 +7508,39 @@ window.verifyManualPayment=async(oid,reqId)=>{
 
 /*PURE32-BEGIN*/
 /* ---------- BUILD 52: SUBSCRIPTION GST INVOICE MATH, REFUND/FAILED-PAYMENT & TRIAL INQUIRY (pure, tested in tests/test_round32.js) ---------- */
-function buildSubscriptionInvoice(orgId,orgName,planName,billingCycle,totalInclGst,utr,isoDate,seq){
+function gstStateCodeOf(gstin){
+  const s=String(gstin||"").trim().toUpperCase();
+  return /^[0-9]{2}[A-Z]{5}[0-9]{4}/.test(s)?s.slice(0,2):"";
+}
+function buildSubscriptionInvoice(orgId,orgName,planName,billingCycle,totalInclGst,utr,isoDate,seq,gstOpts){
+  const opts=gstOpts&&typeof gstOpts==="object"?gstOpts:{};
+  const supGstin=String(opts.supplierGstin||"").trim().toUpperCase();
+  const custGstin=String(opts.customerGstin||"").trim().toUpperCase();
+  const supSt=gstStateCodeOf(supGstin),custSt=gstStateCodeOf(custGstin);
+  const interState=!!(supSt&&custSt&&supSt!==custSt);
   const totalP=toPaise(totalInclGst);
   const subP=Math.round((totalP*100)/118);
   const taxP=totalP-subP;
-  const cgstP=Math.round(taxP/2),sgstP=taxP-cgstP;
+  const cgstP=interState?0:Math.round(taxP/2);
+  const sgstP=interState?0:(taxP-cgstP);
+  const igstP=interState?taxP:0;
   const dt=isoDate||"2026-12-04";
   return {
     no:fyDocNo("SUB-INV",dt,seq||1),
     date:dt,
     orgId:String(orgId||""),
     orgName:String(orgName||orgId||""),
+    supplierGstin:supGstin,
+    customerGstin:custGstin,
+    placeOfSupply:custSt||supSt||"",
+    interState,
     planName:String(planName||"Subscription"),
     billingCycle:String(billingCycle||"monthly"),
     utr:String(utr||""),
     subtotal:Math.round(subP)/100,
     cgst:Math.round(cgstP)/100,
     sgst:Math.round(sgstP)/100,
+    igst:Math.round(igstP)/100,
     tax:Math.round(taxP)/100,
     total:Math.round(totalP)/100,
     sac:"998314",
@@ -7483,10 +7548,11 @@ function buildSubscriptionInvoice(orgId,orgName,planName,billingCycle,totalInclG
     at:Date.now()
   };
 }
+const REFUND_LIFECYCLE=["requested","approved","submitted_to_gateway","completed","failed","manual_record"];
 function buildRefundRecord(orgId,amount,reason,refUtr,byName,nowMs){
   const amt=money(amount);
   if(!(amt>0))throw new Error("Refund amount must be above zero.");
-  return {orgId,amount:amt,status:"refunded",utr:String(refUtr||"REFUND"),note:"Refund: "+String(reason||"Customer refund").slice(0,180),verifiedBy:byName||"Owner",at:nowMs||Date.now()};
+  return {orgId,amount:amt,status:"refunded",refundLifecycle:"manual_record",isGatewayRefund:false,utr:String(refUtr||"MANUAL-REFUND"),note:"Manual Refund Record: "+String(reason||"Customer refund").slice(0,160),verifiedBy:byName||"Owner",at:nowMs||Date.now()};
 }
 function buildFailedPaymentRecord(orgId,amount,reason,refUtr,byName,nowMs){
   const amt=money(amount);
@@ -7524,13 +7590,17 @@ function subInvoiceDetailView(inv){
     <div class="top"><div><h2 style="margin:0">StockFlow-ERP</h2><div class="mut">SaaS Subscription Tax Invoice (SAC ${esc(inv.sac||"998314")})</div></div>
     <div style="text-align:right"><h2 style="margin:0">TAX INVOICE</h2><b>${esc(inv.no)}</b><br>Date: ${dfmt(inv.date)}</div></div>
     <div style="margin-bottom:10px"><label>Billed To</label><b>${esc(inv.orgName||inv.orgId)}</b><div class="mut">Org ID: ${esc(inv.orgId)}</div>${inv.utr?`<div class="mut">Payment UTR / Ref: <b>${esc(inv.utr)}</b></div>`:""}</div>
-    <div class="tw"><table class="pr"><tr><th>Description</th><th>SAC</th><th>Cycle</th><th>Taxable (₹)</th><th>CGST 9%</th><th>SGST 9%</th><th>Total (₹)</th></tr>
-    <tr><td><b>${esc(inv.planName)}</b></td><td>${esc(inv.sac||"998314")}</td><td>${esc(inv.billingCycle||"monthly")}</td><td>${fmt(inv.subtotal)}</td><td>${fmt(inv.cgst)}</td><td>${fmt(inv.sgst)}</td><td><b>₹${fmt(inv.total)}</b></td></tr></table></div>
+    <div class="mut" style="margin-bottom:8px">${inv.supplierGstin?`Supplier GSTIN: <b>${esc(inv.supplierGstin)}</b> · `:""}${inv.customerGstin?`Customer GSTIN: <b>${esc(inv.customerGstin)}</b> · `:""}${inv.placeOfSupply?`Place of Supply State: <b>${esc(inv.placeOfSupply)}</b>`:""}</div>
+    <div class="tw"><table class="pr"><tr><th>Description</th><th>SAC</th><th>Cycle</th><th>Taxable (₹)</th>${inv.interState?"<th>IGST 18%</th>":"<th>CGST 9%</th><th>SGST 9%</th>"}<th>Total (₹)</th></tr>
+    <tr><td><b>${esc(inv.planName)}</b></td><td>${esc(inv.sac||"998314")}</td><td>${esc(inv.billingCycle||"monthly")}</td><td>${fmt(inv.subtotal)}</td>${inv.interState?`<td>${fmt(inv.igst||inv.tax)}</td>`:`<td>${fmt(inv.cgst)}</td><td>${fmt(inv.sgst)}</td>`}<td><b>₹${fmt(inv.total)}</b></td></tr></table></div>
     <div class="sign"><div>System Generated Invoice</div><div></div><div>StockFlow-ERP Billing</div></div>
   </div>`;
 }
 
 window.submitTrialInquiry=async()=>{
+  if(gv("tr_hp").trim())return loginView("Thank you! Your inquiry has been received.",false);
+  const lastAt=Number(localStorage.getItem("sf:lastLeadAt")||0);
+  if(lastAt&&Date.now()-lastAt<120000)return loginView("You just submitted a trial inquiry. Please wait 2 minutes before submitting another.",true);
   const biz=gv("tr_biz").trim(),name=gv("tr_name").trim(),ph=gv("tr_ph").trim(),em=gv("tr_em").trim(),pid=gv("tr_plan")||"professional";
   let lead;
   try{
@@ -7540,6 +7610,7 @@ window.submitTrialInquiry=async()=>{
   let savedToQueue=false;
   try{
     await db.collection("public_leads").add(lead);
+    try{localStorage.setItem("sf:lastLeadAt",String(Date.now()))}catch(_){}
     savedToQueue=true;
   }catch(_){}
   const msg=encodeURIComponent(`Hello StockFlow-ERP Team,\nI would like to start a 14-Day Free Trial:\nBusiness: ${lead.businessName}\nName: ${lead.contactName}\nPhone: ${lead.phone}\nEmail: ${lead.email}\nPlan: ${lead.planName}`);
@@ -7561,16 +7632,7 @@ window.requestSubCancel=async()=>{
 };
 
 window.initiateGatewayCheckout=async planId=>{
-  if(demoMode)return say("Demo Mode: online checkout is disabled.",false);
-  if(!billingWorkerUrl)return say("Online gateway is not configured yet. Use Renew (Manual UTR) instead.",true);
-  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
-  const plan=plans.find(p=>p.id===planId);if(!plan)return;
-  try{
-    const res=await fetch(billingWorkerUrl.replace(/\/+$/,"")+"/v1/orders",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({orgId,plan,billingCycle:subCycle,addons:[]})});
-    const data=await res.json();
-    if(!res.ok||!data.ok)return say("Order creation failed: "+(data.error||res.status),true);
-    say(`Verified order ${data.orderId} created (₹${fmt(data.totalPaise/100)} incl. GST, mode: ${data.mode}). Complete payment via gateway or enter UTR.`);
-  }catch(e){err(e)}
+  return say("Automated online payment gateway checkout is disabled until live gateway credentials and persistent Cloudflare KV are independently validated. Please use Manual UPI/NEFT UTR verification.",false);
 };
 
 window.saveAddonRow=async idx=>{
@@ -7622,7 +7684,7 @@ function renderOwnerSubInspector(oid,addons){
       <div><label>Reference / UTR</label><input id="rf_utr" placeholder="e.g. RFND-101"></div>
       <div><label>Reason</label><input id="rf_rsn" placeholder="e.g. Duplicate charge / Card failed"></div>
     </div>
-    <div class="row"><button class="b d" onclick="recordSubRefund('${esc(oid)}')">Record Refund</button><button class="b s" onclick="recordSubFailedPayment('${esc(oid)}')">Record Failed Payment</button></div>
+    <div class="row"><button class="b d" onclick="recordSubRefund('${esc(oid)}')">Record Manual Refund</button><button class="b s" onclick="recordSubFailedPayment('${esc(oid)}')">Record Failed Payment</button></div>
     <h3 style="margin-top:12px">Subscription &amp; Payment Audit Trail (${inspectSubHist.length})</h3>
     <div class="tw"><table><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th><th>By</th></tr>
     ${inspectSubHist.map(x=>`<tr><td>${new Date(x.at||Date.now()).toLocaleString()}</td><td><span class="badge ${x.status==="refunded"||x.status==="failed"?"x":"ok"}">${esc(x.status||x.action||x.kind)}</span></td><td style="white-space:normal">${esc(x.note||x.planName||x.action||"-")}</td><td>${x.amount?"₹"+fmt(x.amount):"-"}</td><td>${esc(x.by||x.verifiedBy||"-")}</td></tr>`).join("")||`<tr><td colspan="5">No subscription events yet.</td></tr>`}</table></div>
@@ -8157,7 +8219,7 @@ function parseBankGridRows(grid){
     tx.fp=bankTxFingerprint(tx);
     out.push(tx);
   }
-  return out;
+  return disambiguateBankFingerprints(out);
 }
 
 function parseBankPlainTextLines(lines){
@@ -8188,7 +8250,7 @@ function parseBankPlainTextLines(lines){
     tx.fp=bankTxFingerprint(tx);
     out.push(tx);
   }
-  return out;
+  return disambiguateBankFingerprints(out);
 }
 
 function daysBetweenIso(a,b){
@@ -8286,6 +8348,16 @@ function matchBankTransactions(txList,billList,purchaseList,reconciledMap){
       ...tx,status:"suggest",decision:"pending",suggestion:null,
       plainMsg:`No automatic match found for ₹${fmt(tx.amount)}. Tap "Choose Bill / Purchase" to link manually, or tap Ignore.`
     };
+  });
+}
+
+function disambiguateBankFingerprints(txList){
+  const seen={};
+  return (txList||[]).map(tx=>{
+    const base=tx.fp||bankTxFingerprint(tx);
+    seen[base]=(seen[base]||0)+1;
+    const fp=seen[base]===1?base:`${base}_${seen[base]}`;
+    return {...tx,fp};
   });
 }
 /*PURE36-END*/
@@ -8482,11 +8554,20 @@ window.saveApprovedBankRecon=async()=>{
           }
         }
       }
-      // Save reconciled fingerprints (admin only under existing settings/{id} rule; gracefully ignore if non-admin)
+      // Transactional merge + automatic pruning (>2500 entries / >400 days) so concurrent sessions never overwrite each other
+      const addedKeys={};
+      Object.keys(nextRec).forEach(k=>{if(!((bankReconState&&bankReconState.reconciled)||{})[k])addedKeys[k]=nextRec[k]});
+      let mergedRec=pruneBankReconMap(nextRec,now,2500,400);
       if(isAdmin()){
-        await D("settings/bankRecon").set({reconciled:nextRec,lastFile:bankFileName,updatedAt:now,updatedBy:me.name},{merge:true});
+        await db.runTransaction(async t=>{
+          const brRef=D("settings/bankRecon");
+          const snap=await t.get(brRef);
+          const srv=(snap.exists&&snap.data()&&snap.data().reconciled)?snap.data().reconciled:{};
+          mergedRec=pruneBankReconMap({...srv,...addedKeys},now,2500,400);
+          t.set(brRef,{reconciled:mergedRec,lastFile:bankFileName,updatedAt:now,updatedBy:me.name},{merge:true});
+        });
       }
-      bankReconState={reconciled:nextRec,lastFile:bankFileName,updatedAt:now,updatedBy:me.name};
+      bankReconState={reconciled:mergedRec,lastFile:bankFileName,updatedAt:now,updatedBy:me.name};
       lastTxRef=`Bank Recon (${postedReceipts} receipts, ${postedPayments} supplier pays, ${linkedExisting} matched)`;
       await reloadCollections(["bills","purchases","bankRecon"]);
       bankRows=matchBankTransactions(bankRows.map(({date,desc,dir,amount,balance,utr,mode,fp})=>({date,desc,dir,amount,balance,utr,mode,fp})),bills,purchases,nextRec);
@@ -8645,7 +8726,7 @@ function sidebarVersionBox(){
   const hasNew=eligible&&!!(rm.build&&rm.build!==APP_BUILD);
   return `<div class="sb-ver noprint">
     <div style="font-weight:700;color:var(--ink);margin-bottom:3px">App Version &amp; Update</div>
-    <div class="mut">Installed: <b>v${esc(APP_BUILD)}</b>${eligible&&rm.build?` · Latest: <b>v${esc(rm.build)}</b>`:""}</div>
+    <div class="mut">Build <b>61</b> · Core <b>v${esc(APP_BUILD)}</b>${eligible&&rm.build?` · Latest: <b>v${esc(rm.build)}</b>`:""}</div>
     ${hasNew?`<div style="color:var(--pay);font-weight:600;margin-top:3px">Update available!</div>`:""}
     <button type="button" class="b s" style="width:100%;margin-top:6px;padding:6px 8px;min-height:36px;font-size:12px" onclick="checkAndRefreshApp()">Check &amp; refresh</button>
   </div>`;
@@ -8867,28 +8948,34 @@ function einvoiceIrnWatchdog(billList,noteList,einvoiceMode,nowMs){
 
 /* ---------- BUILD 57 RUNTIME: GSTR-2B UPLOADER, SUPPLIER WHATSAPP FOLLOW-UP & IRN SAVERS ---------- */
 window.saveBillIrn=async id=>{
-  if(demoMode)return say("Demo Mode: IRN details are not saved to live data.",false);
-  const irn=gv("birn_"+id).trim(),ackNo=gv("back_"+id).trim(),ackDate=gv("badt_"+id).trim(),signedQr=gv("bqr_"+id).trim();
+  if(guardDemoWrite("saving e-Invoice IRN"))return;
+  const irn=(gv("birn_"+id)||gv("bi_irn")).trim(),ackNo=(gv("back_"+id)||gv("bi_ack")).trim(),ackDate=(gv("badt_"+id)||gv("bi_adt")).trim(),signedQr=gv("bqr_"+id).trim();
   if(!irn)return say("Enter the 64-character IRN from the GST IRP portal.",true);
   try{
-    const b=bills.find(x=>x.id===id);
-    await D("bills/"+id).update({irn,ackNo,ackDate,signedQr,log:[...((b&&b.log)||[]),{t:"e-Invoice IRN recorded: "+irn.slice(0,16)+"…",by:me.name,at:Date.now()}]});
-    await audit("e-Invoice IRN","Bill",(b&&b.no)||id,`Ack ${ackNo||"-"} · ${irn.slice(0,20)}…`);
-    await reloadCollections(["bills"]);
-    say("e-Invoice IRN & Acknowledgement saved on bill.");
+    const lk=await withLock("saveBillIrn_"+id,async()=>{
+      const b=bills.find(x=>x.id===id);
+      await D("bills/"+id).update({irn,ackNo,ackDate,signedQr,log:[...((b&&b.log)||[]),{t:"e-Invoice IRN recorded: "+irn.slice(0,16)+"…",by:me.name,at:Date.now()}]});
+      await audit("e-Invoice IRN","Bill",(b&&b.no)||id,`Ack ${ackNo||"-"} · ${irn.slice(0,20)}…`);
+      await reloadCollections(["bills"]);
+      say("e-Invoice IRN & Acknowledgement saved on bill.");
+    });
+    if(lk.locked)return say("IRN save already in progress…",false);
   }catch(e){err(e)}
 };
 
 window.saveNoteIrn=async id=>{
-  if(demoMode)return say("Demo Mode: Note IRN is not saved to live data.",false);
+  if(guardDemoWrite("saving note IRN"))return;
   const irn=gv("nirn_"+id).trim(),ackNo=gv("nack_"+id).trim(),ackDate=gv("nadt_"+id).trim();
   if(!irn)return say("Enter the IRN from the GST IRP portal.",true);
   try{
-    const n=creditNotes.find(x=>x.id===id);
-    await D("notes/"+id).update({irn,ackNo,ackDate});
-    await audit("e-Invoice IRN","Note",(n&&n.no)||id,`Ack ${ackNo||"-"} · ${irn.slice(0,20)}…`);
-    await loadAll();
-    say("e-Invoice IRN saved on Credit/Debit Note.");
+    const lk=await withLock("saveNoteIrn_"+id,async()=>{
+      const n=creditNotes.find(x=>x.id===id);
+      await D("notes/"+id).update({irn,ackNo,ackDate});
+      await audit("e-Invoice IRN","Note",(n&&n.no)||id,`Ack ${ackNo||"-"} · ${irn.slice(0,20)}…`);
+      await reloadCollections(["notes"]);
+      say("e-Invoice IRN saved on Credit/Debit Note.");
+    });
+    if(lk.locked)return say("Note IRN save already in progress…",false);
   }catch(e){err(e)}
 };
 
@@ -9228,14 +9315,18 @@ window.saveExpense=async()=>{
 };
 
 window.cancelExpense=async id=>{
+  if(guardDemoWrite("cancelling expenses"))return;
   const ex=expenses.find(x=>x.id===id);if(!ex||ex.cancelled)return;
   const reason=prompt(`Cancel expense "${ex.category}" (₹${fmt(ex.amount)})? Enter reason:`);
   if(reason===null)return;
   try{
-    await D("expenses/"+id).update({cancelled:true,cancelReason:reason.trim()||"Cancelled by admin",cancelledAt:Date.now(),cancelledBy:me.name});
-    await audit("Cancelled","Expense",ex.ref||ex.category,`₹${fmt(ex.amount)} · ${reason.trim()||"Cancelled"}`,{reason:reason.trim()||"Cancelled"});
-    await reloadCollections(["expenses"]);
-    say("Expense cancelled cleanly (retained in audit history).");
+    const lk=await withLock("cancelExpense_"+id,async()=>{
+      await D("expenses/"+id).update({cancelled:true,cancelReason:reason.trim()||"Cancelled by admin",cancelledAt:Date.now(),cancelledBy:me.name});
+      await audit("Cancelled","Expense",ex.ref||ex.category,`₹${fmt(ex.amount)} · ${reason.trim()||"Cancelled"}`,{reason:reason.trim()||"Cancelled"});
+      await reloadCollections(["expenses"]);
+      say("Expense cancelled cleanly (retained in audit history).");
+    });
+    if(lk.locked)return say("Expense cancellation already in progress…",false);
   }catch(e){err(e)}
 };
 
@@ -9357,5 +9448,46 @@ window.dismissTrialLead=async id=>{
     await loadSaasData();draw();say("Trial inquiry dismissed.");
   }catch(e){err(e)}
 };
+
+
+/*PURE39-BEGIN*/
+/* ---------- BUILD 59: AUTHORITATIVE BOUNDED STOCK BALANCES, BANK RECON PRUNING & FINGERPRINT DISAMBIGUATION (pure, tested in tests/test_round39.js) ---------- */
+function effectiveBalances(stockList,stockBalMap,fullLoaded){
+  const hasSb=stockBalMap&&typeof stockBalMap==="object"&&Object.keys(stockBalMap).length>0;
+  if(!fullLoaded&&hasSb){
+    const m={};
+    Object.values(stockBalMap).forEach(s=>{
+      if(!s||!s.wh||!s.item)return;
+      const a=rnd(Number(s.avail)||0);
+      m[s.wh+"|"+s.item]=a>=0?{in:a,out:0,return:0,damage:0}:{in:0,out:Math.abs(a),return:0,damage:0};
+    });
+    return m;
+  }
+  const m={};
+  (stockList||[]).forEach(s=>{
+    if(!s||!s.wh||!s.item)return;
+    const k=s.wh+"|"+s.item,o=m[k]||(m[k]={in:0,out:0,return:0,damage:0});
+    o[s.type]=(o[s.type]||0)+(Number(s.qty)||0);
+  });
+  return m;
+}
+
+
+function pruneBankReconMap(map,nowMs,maxEntries,maxAgeDays){
+  const entries=Object.entries(map&&typeof map==="object"?map:{});
+  const limit=Math.max(100,Number(maxEntries)||2500);
+  const cutoff=(nowMs||Date.now())-(Math.max(30,Number(maxAgeDays)||400)*86400000);
+  if(entries.length<=limit)return Object.fromEntries(entries);
+  const fresh=entries.filter(([,v])=>!v||!v.at||Number(v.at)>=cutoff);
+  fresh.sort((a,b)=>(Number(b[1]&&b[1].at)||0)-(Number(a[1]&&a[1].at)||0));
+  return Object.fromEntries(fresh.slice(0,limit));
+}
+/*PURE39-END*/
+
+function guardDemoWrite(actionLabel){
+  if(!demoMode)return false;
+  say(`Demo Mode: ${actionLabel||"saving changes"} is simulated and never writes to live data.`,false);
+  return true;
+}
 
 </script></body></html>

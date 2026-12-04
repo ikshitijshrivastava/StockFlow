@@ -1,3 +1,5 @@
+> **Build 60-Gold Note:** See `BUILD60-RELEASE-REPORT.md` and `BACKUP-RECOVERY-GUIDE.md` for current architecture (29 collections + 6 settings, tablet-operable Drive restore, and manual UTR operations).
+
 # StockBill – Handover (state: multi-organisation + module switches)
 
 ## Stack

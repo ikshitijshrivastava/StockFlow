@@ -220,7 +220,10 @@ service cloud.firestore {
     // Credit and Debit notes linked to GST bills. Never deleted.
     match /orgs/{oid}/notes/{id} {
       allow read: if readable(oid) && modOn(oid, 'billing');
-      allow create, update: if staff(oid, ['admin', 'manager', 'billdesk']) && modOn(oid, 'billing');
+      allow create: if staff(oid, ['admin', 'manager', 'billdesk']) && modOn(oid, 'billing');
+      allow update: if (staff(oid, ['admin', 'manager']) && modOn(oid, 'billing'))
+        || (staff(oid, ['billdesk']) && modOn(oid, 'billing')
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['irn', 'ackNo', 'ackDate']));
       allow delete: if false;
     }
 
@@ -299,8 +302,11 @@ service cloud.firestore {
         && (modOn(oid, 'reports') || modOn(oid, 'billing') || modOn(oid, 'purchase'))
         && request.resource.data.amount is number
         && request.resource.data.amount > 0;
+      // Expenses are immutable once saved; admins/managers may only soft-cancel them.
       allow update: if staff(oid, ['admin', 'manager'])
-        && (modOn(oid, 'reports') || modOn(oid, 'billing') || modOn(oid, 'purchase'));
+        && (modOn(oid, 'reports') || modOn(oid, 'billing') || modOn(oid, 'purchase'))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelled', 'cancelReason', 'cancelledAt', 'cancelledBy'])
+        && request.resource.data.cancelled == true;
       allow delete: if false;
     }
 
@@ -449,12 +455,13 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(
           ['businessName', 'contactName', 'phone', 'email', 'planId', 'planName', 'status', 'at'])
         && request.resource.data.status == 'new'
-        && request.resource.data.businessName is string
-        && request.resource.data.businessName.size() >= 2
-        && request.resource.data.businessName.size() <= 120
-        && request.resource.data.contactName is string
-        && request.resource.data.contactName.size() >= 2
-        && request.resource.data.contactName.size() <= 100;
+        && request.resource.data.businessName is string && request.resource.data.businessName.size() >= 2 && request.resource.data.businessName.size() <= 120
+        && request.resource.data.contactName is string && request.resource.data.contactName.size() >= 2 && request.resource.data.contactName.size() <= 100
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.planId is string && request.resource.data.planId.size() <= 40
+        && request.resource.data.planName is string && request.resource.data.planName.size() <= 80
+        && request.resource.data.at is number;
       allow read, update, delete: if isPlatform();
     }
 

@@ -42,10 +42,13 @@ node tests/test_round35.js
 node tests/test_round36.js
 node tests/test_round37.js
 node tests/test_round38.js
+node tests/test_round39.js
+node tests/test_round40.js
 node tests/smoke-screens.js
 rm -f app.js
 echo "ALL CHECKS PASSED"
 node tests/test_backup_schedule.js
+node tests/test_backup_restore.js
 node workers/idp/test/idp.test.mjs
 node tests/test_invoice_template.js
 node tests/test_photo_reader.js
