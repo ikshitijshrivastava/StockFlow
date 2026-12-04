@@ -209,6 +209,14 @@ th,td{vertical-align:top}
 .pbar.warn>div{background:var(--pay)}
 .pbar.bad>div{background:var(--bad-solid,var(--bad))}
 .empty-st{text-align:center;padding:22px 14px;color:var(--mut);font-size:14px;background:var(--bg);border:1px dashed var(--line);border-radius:10px}
+.br-card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.br-card.st-exact{border-left-color:var(--ok)}
+.br-card.st-possible{border-left-color:var(--pay)}
+.br-card.st-suggest{border-left-color:var(--pri)}
+.br-card.st-done{border-left-color:var(--mut);opacity:.72}
+.br-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.br-sug{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13.5px}
+.br-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
 .loading-st{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:9px;margin-bottom:10px;font-size:13px;color:var(--mut)}
 .spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:spn .7s linear infinite;flex-shrink:0}
 @keyframes spn{to{transform:rotate(360deg)}}
@@ -307,7 +315,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:true,purchase:true,reports:true,setup:true},isLoadingData=false,stockFullLoaded=false,serialSearchQ="",viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:true,purchase:true,reports:true,setup:true},isLoadingData=false,stockFullLoaded=false,serialSearchQ="",bankReconState={reconciled:{}},bankRows=[],bankFileName="",bankFilter="all",bankEditIdx=null,viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -353,7 +361,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;stockFullLoaded=false;products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];viewingSubInv=null;inspectSubOrgId=null;inspectSubHist=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;stockFullLoaded=false;bankReconState={reconciled:{}};bankRows=[];bankFileName="";bankFilter="all";bankEditIdx=null;products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];viewingSubInv=null;inspectSubOrgId=null;inspectSubHist=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -566,6 +574,7 @@ async function loadAll(){
   P.push((async()=>{try{const pt=await O("parties").orderBy("name").get();allParties=pt.docs.map(d=>({id:d.id,...d.data()}));parties=allParties.filter(x=>x.active!==false)}catch(e){allParties=[];parties=[]}})());
   P.push((async()=>{const il=await D("settings/itemLabels").get();itemLabels=il.exists&&Array.isArray(il.data().labels)?il.data().labels:null})());
   P.push((async()=>{const bs=await D("settings/backupStatus").get();backupStatus=bs.exists?bs.data():null})());
+  P.push((async()=>{try{const br=await D("settings/bankRecon").get();bankReconState=br.exists&&br.data()?br.data():{reconciled:{}}}catch(e){bankReconState={reconciled:{}}}})());
   P.push((async()=>{const rm=await db.doc("meta/rules").get();rulesMeta=rm.exists?rm.data():null})());
   P.push((async()=>{const co=await D("settings/company").get();company=co.exists?co.data():{}})());
   P.push((async()=>{try{const cm=await D("settings/compliance").get();complianceRules=cm.exists&&Array.isArray(cm.data().rules)?cm.data().rules:[]}catch(e){complianceRules=[]}})());
@@ -599,6 +608,7 @@ async function reloadCollections(cols){
     if(set.has("bills")&&has("billing"))P.push((async()=>{const b=await O("bills").orderBy("at","desc").limit(1000).get();bills=b.docs.map(d=>({id:d.id,...d.data()}))})());
     if(set.has("purchases")&&has("purchase"))P.push((async()=>{const p=await O("purchases").orderBy("at","desc").limit(1000).get();purchases=p.docs.map(d=>({id:d.id,...d.data()}))})());
     if(set.has("quotes"))P.push((async()=>{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))})());
+    if(set.has("bankRecon"))P.push((async()=>{try{const br=await D("settings/bankRecon").get();bankReconState=br.exists&&br.data()?br.data():{reconciled:{}}}catch(e){}})());
     await Promise.all(P);
   }finally{isLoadingData=false}
   draw();
@@ -632,6 +642,7 @@ function tabsFor(){
   t.push({k:"subscription",l:"Subscription & Billing",on:isAdmin()||!!(me&&me.super)});
   t.push({k:"reports",l:"Business Reports",on:repOn});
   t.push({k:"payRecv",l:"Payments & Receivables",on:cardOn("payRecv")&&(repOn||allow("bills","billing",canBill())||purOn)});
+  t.push({k:"bankRecon",l:"Bank Reconciliation",on:repOn||allow("bills","billing",canBill())||purOn});
   t.push({k:"gstReports",l:"GST & Compliance Reports",on:repOn||allow("bills","billing",canBill())||isCA});
   const bOn=allow("backup",null,isAdmin());
   const uOn=allow("users","users",isAdmin());
@@ -674,7 +685,7 @@ function draw(){
   syncDrafts();applyLook();
   const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,gstReports:gstReportsView,subscription:subscriptionView,saas:saasOwnerView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,bankRecon:bankReconView,gstReports:gstReportsView,subscription:subscriptionView,saas:saasOwnerView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   let navHtml="",sideHtml="";
   if(!orgId){
     navHtml=`<nav>${ts.map(t=>`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`).join("")}</nav>`;
@@ -3247,7 +3258,7 @@ const BACKUP_ALL_COLLECTIONS=[
   "subscription","subscription_history","subscription_payments","subscription_invoices","payment_requests","usage"
 ];
 const BACKUP_ALL_SETTINGS=[
-  "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus"
+  "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus","settings/bankRecon"
 ];
 const BACKUP_EXCLUDED_META=[
   {item:"Firebase Auth passwords & tokens",reason:"Managed by Firebase Authentication; never stored in Firestore."},
@@ -5719,6 +5730,7 @@ const MENU_GROUPS=[
     {sec:"Business Reports",tab:"dashboard",l:"Executive Dashboard"},
     {sec:"Business Reports",tab:"reports",l:"Business Summary & Stock"},
     {sec:"Business Reports",tab:"payRecv",l:"Payments & Receivables"},
+    {sec:"Business Reports",tab:"bankRecon",l:"Bank Reconciliation"},
     {sec:"Compliance Reports",tab:"gstReports",l:"GST & Statutory (GSTR-1/3B)"},
     {sec:"Compliance Reports",tab:"ewayHub",sub:"dashboard",l:"E-Way & Challan Compliance"},
     {sec:"Compliance Reports",tab:"audit",l:"Audit Log"}
@@ -7913,5 +7925,564 @@ window.scanItemInto=async target=>{
     }
   }catch(e){say("Camera scan unavailable: "+(e.message||e),true)}
 };
+
+
+/*PURE36-BEGIN*/
+/* ---------- BUILD 56 (V1): FREE BANK STATEMENT PARSER, 4-LAYER DUPLICATE GUARD & PAYMENT RECONCILIATION (pure, tested in tests/test_round36.js) ---------- */
+const BANK_MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+
+function parseIndianBankDate(raw){
+  if(raw===null||raw===undefined||raw==="")return "";
+  if(typeof raw==="number"&&raw>25000&&raw<65000){
+    const d=new Date(Math.round((raw-25569)*86400000));
+    if(!isNaN(d.getTime()))return d.toISOString().slice(0,10);
+  }
+  const s=String(raw).trim();
+  if(!s)return "";
+  let m=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if(m)return `${m[1]}-${String(m[2]).padStart(2,"0")}-${String(m[3]).padStart(2,"0")}`;
+  m=s.match(/^(\d{1,2})[-/\s]([A-Za-z]{3,4})[-/\s,]?(\d{2,4})/);
+  if(m){
+    const mo=BANK_MONTHS[m[2].toLowerCase()];
+    if(mo){
+      const yr=m[3].length===2?(Number(m[3])>=70?"19"+m[3]:"20"+m[3]):m[3];
+      return `${yr}-${String(mo).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`;
+    }
+  }
+  m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+  if(m){
+    const yr=m[3].length===2?(Number(m[3])>=70?"19"+m[3]:"20"+m[3]):m[3];
+    const dd=Number(m[1]),mm=Number(m[2]);
+    if(mm>=1&&mm<=12&&dd>=1&&dd<=31)return `${yr}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
+  }
+  return "";
+}
+
+function parseIndianAmount(raw){
+  if(typeof raw==="number")return isFinite(raw)?money(Math.abs(raw)):0;
+  let s=String(raw??"").trim();
+  if(!s||s==="-"||s==="—"||s==="NIL")return 0;
+  s=s.replace(/₹|Rs\.?|INR|CR|DR|\(|\)/gi,"").replace(/,/g,"").trim();
+  const n=Number(s);
+  return isFinite(n)&&n!==0?money(Math.abs(n)):0;
+}
+
+function extractBankRefAndMode(desc,refCol){
+  const text=String(desc||"")+" "+String(refCol||"");
+  const up=text.toUpperCase();
+  let mode="Bank";
+  if(/\bUPI\b|UPI\/|UPI-/.test(up))mode="UPI";
+  else if(/\bIMPS\b/.test(up))mode="IMPS";
+  else if(/\bNEFT\b|\bRTGS\b/.test(up))mode="NEFT/RTGS";
+  else if(/\bCHQ\b|\bCHEQUE\b|\bCLG\b/.test(up))mode="Cheque";
+  else if(/\bCASH\b|\bATM\b/.test(up))mode="Cash";
+  let utr=String(refCol||"").trim();
+  if(!utr||utr==="-"||utr==="0"){
+    const m=text.match(/(?:UTR|RRN|UPI|IMPS|NEFT|RTGS|REF|TXN)[\/:\-\s]*([A-Z0-9]{8,22})/i)
+      ||text.match(/\b(\d{12,16})\b/)
+      ||text.match(/\b([A-Z]{4}[A-Z0-9]{10,18})\b/);
+    utr=m?m[1]:"";
+  }
+  return {utr:String(utr||"").trim().slice(0,32),mode};
+}
+
+function bankTxFingerprint(tx){
+  const dt=String(tx.date||"");
+  const dir=tx.dir==="cr"?"cr":"dr";
+  const amtP=toPaise(tx.amount);
+  const balP=tx.balance?toPaise(tx.balance):0;
+  const keyPart=tx.utr?fzNorm(tx.utr):fzNorm(tx.desc||"").slice(0,42);
+  const raw=`${dt}|${dir}|${amtP}|${keyPart}|${balP}`;
+  // Compact FNV-1a 32-bit hex + date/amount prefix for readable, collision-safe keys
+  let h=0x811c9dc5;
+  for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,0x01000193)}
+  return `bt_${dt.replace(/-/g,"")}_${dir}_${amtP}_${(h>>>0).toString(16).padStart(8,"0")}`;
+}
+
+function parseBankGridRows(grid){
+  if(!Array.isArray(grid)||!grid.length)return [];
+  // 1. Find the header row (first row matching Date + Narration/Description + Debit/Credit/Amount)
+  let hIdx=-1,cols={date:-1,desc:-1,ref:-1,debit:-1,credit:-1,amount:-1,drcr:-1,bal:-1};
+  for(let r=0;r<Math.min(grid.length,40);r++){
+    const row=(grid[r]||[]).map(c=>fzNorm(c));
+    const find=rx=>row.findIndex(c=>rx.test(c));
+    const di=find(/^(txn |trans |transaction |value |posting )?date$/);
+    const descI=find(/narration|description|particulars|remarks|details/);
+    const debI=find(/withdrawal|debit|\bdr\b/);
+    const credI=find(/deposit|credit|\bcr\b/);
+    const amtI=find(/^(txn |transaction )?amount$/);
+    if(di>=0&&(descI>=0||debI>=0||credI>=0||amtI>=0)){
+      hIdx=r;
+      cols={
+        date:di,
+        desc:descI>=0?descI:find(/narration|desc|partic|remark|detail/),
+        ref:find(/ref|chq|cheque|utr|instrument/),
+        debit:debI,
+        credit:credI,
+        amount:amtI,
+        drcr:find(/^(dr cr|cr dr|type|indicator)$/),
+        bal:find(/closing|balance/)
+      };
+      break;
+    }
+  }
+  const out=[];
+  const start=hIdx>=0?hIdx+1:0;
+  for(let r=start;r<grid.length;r++){
+    const row=grid[r]||[];
+    if(!row.length)continue;
+    let dt="",desc="",refRaw="",debit=0,credit=0,bal=0;
+    if(hIdx>=0){
+      dt=parseIndianBankDate(row[cols.date]);
+      if(!dt)continue;
+      desc=cols.desc>=0?String(row[cols.desc]??"").trim():"";
+      refRaw=cols.ref>=0?String(row[cols.ref]??"").trim():"";
+      bal=cols.bal>=0?parseIndianAmount(row[cols.bal]):0;
+      if(cols.debit>=0||cols.credit>=0){
+        debit=cols.debit>=0?parseIndianAmount(row[cols.debit]):0;
+        credit=cols.credit>=0?parseIndianAmount(row[cols.credit]):0;
+      }
+      if(!debit&&!credit&&cols.amount>=0){
+        const rawAmt=String(row[cols.amount]??"");
+        const val=parseIndianAmount(rawAmt);
+        const ind=cols.drcr>=0?String(row[cols.drcr]??"").toUpperCase():rawAmt.toUpperCase();
+        if(val>0){
+          if(/\bCR\b|CREDIT|\+/.test(ind))credit=val;
+          else debit=val;
+        }
+      }
+    }else{
+      // Fallback heuristic if headerless CSV/TXT: find first date cell & trailing amounts
+      const joined=row.map(c=>String(c??"").trim()).filter(Boolean);
+      if(joined.length<3)continue;
+      dt=parseIndianBankDate(joined[0]);
+      if(!dt)continue;
+      desc=joined[1];
+      const nums=joined.slice(2).map(x=>({raw:x,val:parseIndianAmount(x)})).filter(x=>x.val>0);
+      if(!nums.length)continue;
+      const up=joined.join(" ").toUpperCase();
+      if(/\bCR\b|CREDIT/.test(up))credit=nums[0].val;
+      else debit=nums[0].val;
+      if(nums.length>=2)bal=nums[nums.length-1].val;
+    }
+    const dir=credit>0?"cr":(debit>0?"dr":"");
+    const amount=dir==="cr"?credit:debit;
+    if(!dir||!(amount>0))continue;
+    const {utr,mode}=extractBankRefAndMode(desc,refRaw);
+    const tx={date:dt,desc:desc||"(No narration)",dir,amount,balance:bal,utr,mode};
+    tx.fp=bankTxFingerprint(tx);
+    out.push(tx);
+  }
+  return out;
+}
+
+function parseBankPlainTextLines(lines){
+  const out=[];
+  for(const rawLine of (lines||[])){
+    const line=String(rawLine||"").trim();
+    if(!line)continue;
+    // Match lines beginning with an Indian bank date
+    const dm=line.match(/^(\d{1,2}[-/\.](?:\d{1,2}|[A-Za-z]{3,4})[-/\.]\d{2,4}|\d{4}-\d{2}-\d{2})\s+(.+)$/);
+    if(!dm)continue;
+    const dt=parseIndianBankDate(dm[1]);
+    if(!dt)continue;
+    const rest=dm[2].trim();
+    // Extract decimal/comma Indian currency tokens from the line
+    const amtMatches=[...rest.matchAll(/(?:₹|Rs\.?\s*)?(\d{1,3}(?:,\d{2,3})*\.\d{2})\s*(CR|DR)?/gi)];
+    if(!amtMatches.length)continue;
+    const firstAmtIdx=amtMatches[0].index;
+    const desc=rest.slice(0,firstAmtIdx).replace(/\s+/g," ").trim()||rest.slice(0,60);
+    let amount=parseIndianAmount(amtMatches[0][1]);
+    let bal=amtMatches.length>=2?parseIndianAmount(amtMatches[amtMatches.length-1][1]):0;
+    const tag=(amtMatches[0][2]||"").toUpperCase();
+    const up=rest.toUpperCase();
+    let dir="dr";
+    if(tag==="CR"||(!tag&&/\bCR\b|CREDIT|DEPOSIT|BY TRANSFER|UPI\/CR|NEFT CR|IMPS CR/.test(up)))dir="cr";
+    if(!(amount>0))continue;
+    const {utr,mode}=extractBankRefAndMode(desc,"");
+    const tx={date:dt,desc,dir,amount,balance:bal,utr,mode};
+    tx.fp=bankTxFingerprint(tx);
+    out.push(tx);
+  }
+  return out;
+}
+
+function daysBetweenIso(a,b){
+  if(!a||!b)return 999;
+  const t1=new Date(a+"T00:00:00Z").getTime(),t2=new Date(b+"T00:00:00Z").getTime();
+  if(isNaN(t1)||isNaN(t2))return 999;
+  return Math.abs(Math.round((t1-t2)/86400000));
+}
+
+function isLikelyBankCharge(desc){
+  return /\b(SMS CHRG|SMS CHARGE|BANK CHRG|BANK CHARGE|IMPS CHG|NEFT CHG|ATM WDL|CASH WDL|MIN BAL|FOLIO CHG|INTEREST PAID|SERVICE CHG)\b/i.test(String(desc||""));
+}
+
+function matchBankTransactions(txList,billList,purchaseList,reconciledMap){
+  const recMap=reconciledMap||{};
+  // Build flat lists of existing recorded payments
+  const existingIn=[],existingOut=[];
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled)return;
+    (b.payments||[]).forEach((p,pi)=>{
+      existingIn.push({voucherId:b.id,voucherNo:b.no,party:b.party||"",amount:money(p.amount),date:p.date||b.date||"",ref:String(p.ref||"").trim(),mode:p.mode||"",pi});
+    });
+  });
+  (purchaseList||[]).forEach(po=>{
+    if(!po||po.status==="cancelled")return;
+    (po.payments||[]).forEach((p,pi)=>{
+      existingOut.push({voucherId:po.id,voucherNo:po.no,party:po.supplier||"",amount:money(p.amount),date:p.date||po.date||"",ref:String(p.ref||"").trim(),mode:p.mode||"",pi});
+    });
+  });
+
+  // Unpaid bills & purchases for smart new-entry suggestions
+  const unpaidBills=(billList||[]).filter(b=>b&&!b.cancelled&&balanceOf(b)>0.004).map(b=>({id:b.id,no:b.no,party:b.party||"",due:balanceOf(b),date:b.date||""}));
+  const unpaidPurchases=(purchaseList||[]).filter(po=>po&&po.status!=="cancelled"&&payableOf(po)>0.004).map(po=>({id:po.id,no:po.no,party:po.supplier||"",due:payableOf(po),date:po.invoiceDate||po.date||""}));
+
+  return (txList||[]).map(tx=>{
+    // Layer 1 & 2: Already reconciled previously
+    if(recMap[tx.fp]){
+      return {...tx,status:"done",decision:"done",matchInfo:recMap[tx.fp],plainMsg:"Already reconciled earlier — skipped automatically to prevent duplicates."};
+    }
+    const pool=tx.dir==="cr"?existingIn:existingOut;
+    const normUtr=tx.utr&&tx.utr.length>=6?fzNorm(tx.utr):"";
+    // Layer 3a: Exact Match (UTR + amount OR exact amount + <=3 days + party match)
+    let exact=null,possible=null;
+    for(const ex of pool){
+      const amtSame=Math.abs(ex.amount-tx.amount)<=0.01;
+      const exUtr=ex.ref&&ex.ref.length>=6?fzNorm(ex.ref):"";
+      const utrHit=!!(normUtr&&exUtr&&(normUtr===exUtr||exUtr.includes(normUtr)||normUtr.includes(exUtr)));
+      const dGap=daysBetweenIso(tx.date,ex.date);
+      const pSim=ex.party?fuzzyScore(ex.party,tx.desc):0;
+      if(utrHit&&amtSame){exact={...ex,why:"Exact UTR & amount match"};break}
+      if(amtSame&&dGap<=3&&pSim>=0.55){exact={...ex,why:"Exact amount, date & party match"};break}
+      if(!possible&&amtSame&&dGap<=7){possible={...ex,why:`Same amount within ${dGap} day(s)`}}
+    }
+    if(exact){
+      return {
+        ...tx,status:"exact",decision:"confirm_match",match:exact,
+        plainMsg:`Already recorded in StockFlow-ERP on ${exact.voucherNo} (${exact.party}) — ${exact.why}. Tap Save to mark reconciled.`
+      };
+    }
+    if(possible){
+      return {
+        ...tx,status:"possible",decision:"pending",match:possible,
+        plainMsg:`Possible match with ${possible.voucherNo} (${possible.party}, ₹${fmt(possible.amount)} on ${dfmt(possible.date)}). Confirm if same, or pick another bill.`
+      };
+    }
+    // Layer 4: Smart Suggestion for unmatched bank transaction
+    if(tx.dir==="dr"&&isLikelyBankCharge(tx.desc)){
+      return {
+        ...tx,status:"suggest",decision:"ignore",suggestion:null,
+        plainMsg:`Looks like a bank charge or ATM/cash withdrawal (₹${fmt(tx.amount)}). Suggested action: Ignore (not a supplier payment).`
+      };
+    }
+    const targets=tx.dir==="cr"?unpaidBills:unpaidPurchases;
+    let best=null,bestScore=0;
+    for(const tg of targets){
+      let sc=0;
+      const exactDue=Math.abs(tg.due-tx.amount)<=0.01;
+      if(exactDue)sc+=60;
+      else if(tx.amount<=tg.due+0.01)sc+=25;
+      const nameSim=tg.party?fuzzyScore(tg.party,tx.desc):0;
+      sc+=Math.round(nameSim*45);
+      if(tg.no&&fzNorm(tx.desc).includes(fzNorm(tg.no)))sc+=30;
+      if(sc>bestScore&&sc>=45){bestScore=sc;best={...tg,score:sc,exactDue}}
+    }
+    if(best){
+      const who=tx.dir==="cr"?"customer collection from":"supplier payment to";
+      const docLbl=tx.dir==="cr"?"Bill":"Purchase";
+      return {
+        ...tx,status:"suggest",decision:"pending",
+        suggestion:{kind:tx.dir==="cr"?"bill":"purchase",targetId:best.id,targetNo:best.no,party:best.party,due:best.due},
+        plainMsg:`This looks like a ${who} ${best.party} of ₹${fmt(tx.amount)} (matches unpaid ${docLbl} ${best.no} · Due ₹${fmt(best.due)}).`
+      };
+    }
+    return {
+      ...tx,status:"suggest",decision:"pending",suggestion:null,
+      plainMsg:`No automatic match found for ₹${fmt(tx.amount)}. Tap "Choose Bill / Purchase" to link manually, or tap Ignore.`
+    };
+  });
+}
+/*PURE36-END*/
+
+/* ---------- BUILD 56 (V1) RUNTIME: FREE MULTI-FORMAT UPLOADER (EXCEL/CSV/TXT/PDF) & REVIEW UI ---------- */
+let pdfJsReady=null;
+function ensurePdfJs(){
+  if(typeof pdfjsLib!=="undefined")return Promise.resolve(pdfjsLib);
+  if(pdfJsReady)return pdfJsReady;
+  pdfJsReady=new Promise((resolve,reject)=>{
+    const sc=document.createElement("script");
+    sc.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    sc.onload=()=>{
+      if(typeof pdfjsLib!=="undefined"){
+        pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        resolve(pdfjsLib);
+      }else reject(new Error("PDF reader failed to initialize."));
+    };
+    sc.onerror=()=>reject(new Error("Could not load free PDF reader (check internet connection)."));
+    document.head.appendChild(sc);
+  });
+  return pdfJsReady;
+}
+
+async function extractTextLinesFromPdf(file){
+  const lib=await ensurePdfJs();
+  const buf=await file.arrayBuffer();
+  let pdf=null,pwd="";
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      pdf=await lib.getDocument({data:new Uint8Array(buf.slice(0)),password:pwd||undefined}).promise;
+      break;
+    }catch(e){
+      if(e&&(e.name==="PasswordException"||String(e.message||"").toLowerCase().includes("password"))){
+        pwd=prompt(attempt===0?"This bank PDF is password-protected. Enter the PDF password (used once locally, never saved):":"Incorrect password. Try again:");
+        if(pwd===null)throw new Error("PDF password entry cancelled.");
+      }else throw e;
+    }
+  }
+  if(!pdf)throw new Error("Could not open PDF file.");
+  const allLines=[];
+  for(let p=1;p<=Math.min(pdf.numPages,40);p++){
+    const page=await pdf.getPage(p);
+    const tc=await page.getTextContent();
+    const byY=new Map();
+    (tc.items||[]).forEach(it=>{
+      const s=String(it.str||"").trim();if(!s)return;
+      const y=Math.round((it.transform&&it.transform[5])||0);
+      const x=Math.round((it.transform&&it.transform[4])||0);
+      // Bucket items within 3pt vertically into the same visual row
+      let yKey=y;
+      for(const k of byY.keys()){if(Math.abs(k-y)<=3){yKey=k;break}}
+      if(!byY.has(yKey))byY.set(yKey,[]);
+      byY.get(yKey).push({x,s});
+    });
+    const ys=[...byY.keys()].sort((a,b)=>b-a);
+    ys.forEach(y=>{
+      const row=byY.get(y).sort((a,b)=>a.x-b.x).map(it=>it.s).join(" ");
+      allLines.push(row);
+    });
+  }
+  return allLines;
+}
+
+window.uploadBankStatement=async()=>{
+  const inp=document.getElementById("bank_file");
+  const f=inp&&inp.files&&inp.files[0];
+  if(!f)return say("Choose a bank statement file (.xlsx, .xls, .csv, .txt, or .pdf) first.",true);
+  const name=f.name||"statement",ext=name.split(".").pop().toLowerCase();
+  isLoadingData=true;draw();
+  try{
+    let rawTxs=[];
+    if(["xlsx","xls","csv"].includes(ext)){
+      const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+      for(const sn of wb.SheetNames){
+        const grid=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:""});
+        const parsed=parseBankGridRows(grid);
+        if(parsed.length){rawTxs=parsed;break}
+      }
+    }else if(["txt","tsv"].includes(ext)){
+      const txt=await f.text();
+      const lines=txt.split(/\r?\n/);
+      const tabGrid=lines.map(l=>l.split(/\t|\|/).map(c=>c.trim()));
+      rawTxs=parseBankGridRows(tabGrid);
+      if(!rawTxs.length)rawTxs=parseBankPlainTextLines(lines);
+    }else if(ext==="pdf"){
+      const lines=await extractTextLinesFromPdf(f);
+      rawTxs=parseBankPlainTextLines(lines);
+    }else{
+      throw new Error("Unsupported format. Upload Excel (.xlsx, .xls), CSV, TXT, or Digital PDF.");
+    }
+    if(!rawTxs.length){
+      throw new Error("Could not find bank transaction rows in this file. If it is a scanned photo PDF, please download the Excel, CSV, or digital PDF from NetBanking.");
+    }
+    bankFileName=name;
+    bankRows=matchBankTransactions(rawTxs,bills,purchases,(bankReconState&&bankReconState.reconciled)||{});
+    bankFilter="all";bankEditIdx=null;
+    say(`Read ${bankRows.length} bank transaction(s) from "${name}". Review each item below before saving.`);
+  }catch(e){
+    err(e);
+  }finally{
+    isLoadingData=false;draw();
+  }
+};
+
+window.setBankRowDecision=(idx,dec)=>{
+  if(!bankRows[idx])return;
+  if(dec==="accept"&&!bankRows[idx].suggestion){
+    bankEditIdx=idx;draw();return say("Choose a Bill or Purchase first, then tap Accept.",false);
+  }
+  bankRows[idx].decision=dec;
+  bankEditIdx=null;
+  draw();
+};
+
+window.assignBankRowTarget=(idx,val)=>{
+  if(!bankRows[idx])return;
+  if(!val){bankRows[idx].suggestion=null;draw();return}
+  const [kind,id]=val.split(":");
+  if(kind==="bill"){
+    const b=bills.find(x=>x.id===id);
+    if(b){
+      bankRows[idx].suggestion={kind:"bill",targetId:b.id,targetNo:b.no,party:b.party,due:balanceOf(b)};
+      bankRows[idx].decision="accept";
+      bankRows[idx].plainMsg=`Selected customer collection of ₹${fmt(bankRows[idx].amount)} for Bill ${b.no} (${b.party} · Due ₹${fmt(balanceOf(b))}).`;
+    }
+  }else if(kind==="purchase"){
+    const po=purchases.find(x=>x.id===id);
+    if(po){
+      bankRows[idx].suggestion={kind:"purchase",targetId:po.id,targetNo:po.no,party:po.supplier,due:payableOf(po)};
+      bankRows[idx].decision="accept";
+      bankRows[idx].plainMsg=`Selected supplier payment of ₹${fmt(bankRows[idx].amount)} for Purchase ${po.no} (${po.supplier} · Due ₹${fmt(payableOf(po))}).`;
+    }
+  }
+  bankEditIdx=null;
+  draw();
+};
+
+window.saveApprovedBankRecon=async()=>{
+  if(demoMode)return say("Demo Mode: reconciliation is simulated and not written to live data.",false);
+  if(!isAdmin()&&!canBill())return say("Admin or Billing permission is required to post bank reconciliation entries.",true);
+  const toPost=bankRows.filter(r=>r.status!=="done"&&["accept","confirm_match","ignore"].includes(r.decision));
+  if(!toPost.length)return say("No actions selected yet. Tap ✓ Accept, Confirm Match, or ✕ Ignore on at least one row.",true);
+  if(!confirm(`Save ${toPost.length} reviewed bank transaction(s) to StockFlow-ERP?`))return;
+  try{
+    const lk=await withLock("saveBankRecon",async()=>{
+      let postedReceipts=0,postedPayments=0,linkedExisting=0,ignoredCnt=0,skippedErrors=[];
+      const nextRec={...((bankReconState&&bankReconState.reconciled)||{})};
+      const now=Date.now();
+      for(const row of toPost){
+        if(row.decision==="confirm_match"){
+          nextRec[row.fp]={at:now,action:"matched",ref:(row.match&&row.match.voucherNo)||row.utr||"",by:me.name};
+          linkedExisting++;continue;
+        }
+        if(row.decision==="ignore"){
+          nextRec[row.fp]={at:now,action:"ignored",ref:row.utr||"",by:me.name};
+          ignoredCnt++;continue;
+        }
+        if(row.decision==="accept"&&row.suggestion){
+          const sg=row.suggestion;
+          try{
+            if(sg.kind==="bill"){
+              await db.runTransaction(async t=>{
+                const r=D("bills/"+sg.targetId),snap=await t.get(r),b=snap.data();
+                if(!b||b.cancelled)throw new Error("Bill unavailable");
+                const bal=balanceOf(b);
+                if(row.amount>bal+0.005)throw new Error(`₹${fmt(row.amount)} exceeds remaining bill balance ₹${fmt(bal)}`);
+                const payRef=row.utr||("BANK-"+row.date);
+                if((b.payments||[]).some(p=>p.ref&&p.ref===payRef&&Math.abs(money(p.amount)-row.amount)<=0.01))throw new Error("Duplicate UTR already on bill");
+                const payments=[...(b.payments||[]),{mode:row.mode||"Bank",amount:row.amount,ref:payRef,date:row.date,by:me.name,at:now}];
+                const next={...b,payments};
+                t.update(r,{payments,paid:paidOf(next),status:payStatusOf(next),log:[...(b.log||[]),{t:"Bank Recon Receipt: "+row.mode+" "+fmt(row.amount),by:me.name,at:now}]});
+                t.set(O("audit").doc(),auditRec("Bank Recon Receipt","Bill",b.no,`${row.mode} ₹${fmt(row.amount)} · ${payRef}`));
+              });
+              nextRec[row.fp]={at:now,action:"posted_receipt",ref:sg.targetNo,by:me.name};
+              postedReceipts++;
+            }else if(sg.kind==="purchase"){
+              await db.runTransaction(async t=>{
+                const r=D("purchases/"+sg.targetId),snap=await t.get(r),d=snap.data();
+                if(!d||d.status==="cancelled")throw new Error("Purchase unavailable");
+                const bal=payableOf(d);
+                if(row.amount>bal+0.005)throw new Error(`₹${fmt(row.amount)} exceeds remaining payable ₹${fmt(bal)}`);
+                const payRef=row.utr||("BANK-"+row.date);
+                if((d.payments||[]).some(p=>p.ref&&p.ref===payRef&&Math.abs(money(p.amount)-row.amount)<=0.01))throw new Error("Duplicate UTR already on purchase");
+                const payments=[...(d.payments||[]),{mode:row.mode||"Bank",amount:row.amount,ref:payRef,date:row.date,by:me.name,at:now}];
+                t.update(r,{payments,log:[...(d.log||[]),{t:"Bank Recon Supplier Pay: "+row.mode+" "+fmt(row.amount),by:me.name,at:now}]});
+                t.set(O("audit").doc(),auditRec("Bank Recon Payment","Purchase",d.no,`${row.mode} ₹${fmt(row.amount)} · ${payRef}`));
+              });
+              nextRec[row.fp]={at:now,action:"posted_payment",ref:sg.targetNo,by:me.name};
+              postedPayments++;
+            }
+          }catch(rowErr){
+            skippedErrors.push(`${row.date} ₹${fmt(row.amount)}: ${rowErr.message||rowErr}`);
+          }
+        }
+      }
+      // Save reconciled fingerprints (admin only under existing settings/{id} rule; gracefully ignore if non-admin)
+      if(isAdmin()){
+        await D("settings/bankRecon").set({reconciled:nextRec,lastFile:bankFileName,updatedAt:now,updatedBy:me.name},{merge:true});
+      }
+      bankReconState={reconciled:nextRec,lastFile:bankFileName,updatedAt:now,updatedBy:me.name};
+      lastTxRef=`Bank Recon (${postedReceipts} receipts, ${postedPayments} supplier pays, ${linkedExisting} matched)`;
+      await reloadCollections(["bills","purchases","bankRecon"]);
+      bankRows=matchBankTransactions(bankRows.map(({date,desc,dir,amount,balance,utr,mode,fp})=>({date,desc,dir,amount,balance,utr,mode,fp})),bills,purchases,nextRec);
+      const summary=`Saved! ${postedReceipts} receipt(s), ${postedPayments} supplier payment(s), ${linkedExisting} matched, ${ignoredCnt} ignored.`+(skippedErrors.length?` Skipped ${skippedErrors.length}: `+skippedErrors.slice(0,2).join("; "):"");
+      say(summary,skippedErrors.length>0);
+    });
+    if(lk.locked)return say("Bank reconciliation save already in progress…",false);
+  }catch(e){err(e)}
+};
+
+window.exportBankReconCsv=()=>{
+  if(!bankRows.length)return say("Upload a bank statement first.",true);
+  csvDownload(`Bank_Reconciliation_${today()}.csv`,
+    ["Date","Direction","Amount (INR)","Mode","UTR/Ref","Narration","Status","Decision","Linked Voucher","Note"],
+    bankRows.map(r=>[r.date,r.dir==="cr"?"Money In (Cr)":"Money Out (Dr)",r.amount,r.mode,r.utr,r.desc,r.status,r.decision,(r.match&&r.match.voucherNo)||(r.suggestion&&r.suggestion.targetNo)||"",r.plainMsg]));
+};
+
+function bankReconView(){
+  const counts={
+    all:bankRows.length,
+    exact:bankRows.filter(r=>r.status==="exact").length,
+    possible:bankRows.filter(r=>r.status==="possible").length,
+    suggest:bankRows.filter(r=>r.status==="suggest").length,
+    done:bankRows.filter(r=>r.status==="done").length
+  };
+  const filtered=bankRows.map((r,idx)=>({...r,_idx:idx})).filter(r=>bankFilter==="all"||r.status===bankFilter);
+  const selAccept=bankRows.filter(r=>r.status!=="done"&&r.decision==="accept").length;
+  const selMatch=bankRows.filter(r=>r.status!=="done"&&r.decision==="confirm_match").length;
+  const selIgnore=bankRows.filter(r=>r.status!=="done"&&r.decision==="ignore").length;
+  const selTotal=selAccept+selMatch+selIgnore;
+  const unpaidBills=(bills||[]).filter(b=>b&&!b.cancelled&&balanceOf(b)>0.004);
+  const unpaidPos=(purchases||[]).filter(po=>po&&po.status!=="cancelled"&&payableOf(po)>0.004);
+  const badgeFor=st=>st==="exact"?'<span class="badge ok">Matched ✓</span>':(st==="possible"?'<span class="badge w">Possible Match</span>':(st==="done"?'<span class="badge">Already Done</span>':'<span class="badge" style="background:var(--head);color:var(--pri-ink,var(--pri))">Needs Review</span>'));
+
+  return `<div class="card"><h2>Bank Statement Upload &amp; Reconciliation (100% Free &amp; Private)</h2>
+    <p class="mut">Upload your Indian bank statement in <b>Excel (.xlsx, .xls)</b>, <b>CSV</b>, <b>TXT</b>, or <b>Digital PDF</b> (password-locked PDFs supported). Everything is read privately right on your tablet — nothing is saved until you review and confirm.</p>
+    <div class="row">
+      <input type="file" id="bank_file" accept=".xlsx,.xls,.csv,.txt,.tsv,.pdf" style="max-width:310px">
+      <button class="b" onclick="uploadBankStatement()">Upload &amp; Read Statement</button>
+      ${bankRows.length?`<button class="b s" onclick="exportBankReconCsv()">Download CSV Report</button><button class="b s" onclick="bankRows=[];bankFileName='';draw()">Clear List</button>`:""}
+    </div>
+    ${bankFileName?`<p class="mut" style="margin-top:8px">Loaded file: <b>${esc(bankFileName)}</b> · <b>${bankRows.length}</b> transaction(s) read · Reconciled history: <b>${Object.keys((bankReconState&&bankReconState.reconciled)||{}).length}</b> saved fingerprint(s).</p>`:""}
+    ${bankRows.length?`<div class="row" style="margin-top:10px;gap:6px">
+      <button class="b ${bankFilter==="all"?"":"s"}" style="padding:6px 11px;min-height:38px;font-size:13px" onclick="bankFilter='all';draw()">All (${counts.all})</button>
+      <button class="b ${bankFilter==="exact"?"":"s"}" style="padding:6px 11px;min-height:38px;font-size:13px" onclick="bankFilter='exact';draw()">Matched (${counts.exact})</button>
+      <button class="b ${bankFilter==="possible"?"":"s"}" style="padding:6px 11px;min-height:38px;font-size:13px" onclick="bankFilter='possible';draw()">Possible (${counts.possible})</button>
+      <button class="b ${bankFilter==="suggest"?"":"s"}" style="padding:6px 11px;min-height:38px;font-size:13px" onclick="bankFilter='suggest';draw()">Needs Review (${counts.suggest})</button>
+      <button class="b ${bankFilter==="done"?"":"s"}" style="padding:6px 11px;min-height:38px;font-size:13px" onclick="bankFilter='done';draw()">Already Done (${counts.done})</button>
+    </div>`:""}
+  </div>
+  ${bankRows.length?filtered.map(r=>{
+    const i=r._idx;
+    const isCr=r.dir==="cr";
+    const optsHtml=isCr
+      ?unpaidBills.map(b=>`<option value="bill:${esc(b.id)}" ${r.suggestion&&r.suggestion.targetId===b.id?"selected":""}>${esc(b.no)} · ${esc(b.party)} (Due ₹${fmt(balanceOf(b))})</option>`).join("")
+      :unpaidPos.map(po=>`<option value="purchase:${esc(po.id)}" ${r.suggestion&&r.suggestion.targetId===po.id?"selected":""}>${esc(po.no)} · ${esc(po.supplier)} (Due ₹${fmt(payableOf(po))})</option>`).join("");
+    return `<div class="br-card st-${esc(r.status)}">
+      <div class="br-top">
+        <div><b>${dfmt(r.date)}</b> · <span class="${isCr?"recv":"pay"}" style="font-size:17px;font-weight:800">${isCr?"+":"−"}₹${fmt(r.amount)} ${isCr?"(Money In)":"(Money Out)"}</span></div>
+        <div>${badgeFor(r.status)} ${r.decision==="accept"?'<span class="badge ok">Will Save Entry</span>':(r.decision==="confirm_match"?'<span class="badge ok">Will Link Match</span>':(r.decision==="ignore"?'<span class="badge">Will Ignore</span>':""))}</div>
+      </div>
+      <div style="font-size:13.5px;margin-bottom:4px"><b>${esc(r.desc)}</b></div>
+      <div class="mut" style="font-size:12px">Mode: <b>${esc(r.mode)}</b>${r.utr?` · Ref/UTR: <b>${esc(r.utr)}</b>`:""}${r.balance?` · Closing Bal: ₹${fmt(r.balance)}`:""}</div>
+      <div class="br-sug">${esc(r.plainMsg)}</div>
+      ${bankEditIdx===i?`<div class="g" style="margin:8px 0"><div><label>Link to ${isCr?"Unpaid Customer Bill":"Unpaid Supplier Purchase"}</label><select onchange="assignBankRowTarget(${i},this.value)"><option value="">— Choose ${isCr?"Bill":"Purchase"} —</option>${optsHtml}</select></div></div>`:""}
+      ${r.status!=="done"?`<div class="br-acts">
+        ${r.status==="exact"||r.status==="possible"?`<button class="b ${r.decision==="confirm_match"?"":"s"}" style="padding:7px 12px;font-size:13px" onclick="setBankRowDecision(${i},'confirm_match')">✓ Confirm Already Recorded</button>`:""}
+        ${r.suggestion?`<button class="b ${r.decision==="accept"?"":"s"}" style="padding:7px 12px;font-size:13px" onclick="setBankRowDecision(${i},'accept')">✓ Accept &amp; Post Payment</button>`:""}
+        <button class="b s" style="padding:7px 12px;font-size:13px" onclick="bankEditIdx=bankEditIdx===${i}?null:${i};draw()">✎ ${r.suggestion?"Change":"Choose"} ${isCr?"Bill":"Purchase"}</button>
+        <button class="b ${r.decision==="ignore"?"":"s"}" style="padding:7px 12px;font-size:13px" onclick="setBankRowDecision(${i},'ignore')">✕ Ignore</button>
+      </div>`:""}
+    </div>`;
+  }).join("")
+  :`<div class="card"><div class="empty-st"><b>No bank statement loaded yet.</b><br>Tap <b>Upload &amp; Read Statement</b> above to pick an Excel, CSV, TXT, or PDF file from your tablet's Downloads folder.</div></div>`}
+  ${bankRows.length?`<div class="card sticky-acts" style="border:2px solid var(--pri)">
+    <div class="row" style="margin:0;justify-content:space-between">
+      <div><b>${selTotal} action(s) ready to save</b><div class="mut">${selAccept} new payment(s) · ${selMatch} confirmed match(es) · ${selIgnore} ignored</div></div>
+      <button class="b" ${selTotal?"":"disabled"} onclick="saveApprovedBankRecon()">Save Selected to StockFlow-ERP</button>
+    </div>
+  </div>`:""}`;
+}
 
 </script></body></html>

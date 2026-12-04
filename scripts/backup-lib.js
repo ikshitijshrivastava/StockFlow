@@ -8,7 +8,7 @@ const BACKUP_ALL_COLLECTIONS=[
   "subscription","subscription_history","subscription_payments","subscription_invoices","payment_requests","usage"
 ];
 const BACKUP_ALL_SETTINGS=[
-  "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus"
+  "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus","settings/bankRecon"
 ];
 const BACKUP_EXCLUDED_META=[
   {item:"Firebase Auth passwords & tokens",reason:"Managed by Firebase Authentication; never stored in Firestore."},
