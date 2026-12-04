@@ -24,3 +24,4 @@ See `HANDOVER.md`.
 
 - **Backup & Disaster Recovery:** See `BACKUP-RECOVERY-GUIDE.md` and `RELEASE-18.md` (Build 42).
 - **Phase 2 Stock Engine & ERP Polish:** See `RELEASE-19.md` (Build 43).
+- **Phase 3 GST Intelligence, Stock Valuation & Aging:** See `RELEASE-20.md` (Build 47).

@@ -2581,8 +2581,18 @@ function reportsView(){
   const tbl=(head,rows)=>`<div class="tw"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")||`<tr><td colspan="${head.length}">Nothing to show.</td></tr>`}</table></div>`;
   const tile=(label,val,cls)=>`<div style="flex:1;min-width:150px"><div class="mut">${label}</div><div class="${cls}" style="font-size:22px;font-weight:700">${val}</div></div>`;
   const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0)),payTotal=money(d.pay.reduce((a,r)=>a+r.balance,0));
-  let out=`<div class="card"><h2>Period</h2><div class="g"><div><label>From</label><input id="rf" type="date" value="${esc(d.from)}"></div><div><label>To</label><input id="rt" type="date" value="${esc(d.to)}"></div></div><div class="row"><button class="b" onclick="repApply()">Apply</button><button class="b s" onclick="exportGstr1()">Download GSTR-1 CSV</button><button class="b s" onclick="exportTallyXml()">Download Tally XML</button></div></div>`;
-  out+=`<div class="card"><div class="kpi-grid">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}</div></div>`;
+  let out=`<div class="card"><h2>Period</h2><div class="g"><div><label>From</label><input id="rf" type="date" value="${esc(d.from)}"></div><div><label>To</label><input id="rt" type="date" value="${esc(d.to)}"></div></div><div class="row"><button class="b" onclick="repApply()">Apply</button><button class="b s" onclick="exportGstr1()">Download GSTR-1 CSV</button><button class="b s" onclick="exportGstr3b()">Download GSTR-3B CSV</button><button class="b s" onclick="exportTallyXml()">Download Tally XML</button></div></div>`;
+  const g3b=gstr3bSummary(bills,purchases,creditNotes,d.from,d.to,(company||{}).gstin||"");
+  const wVal=stockValuationRows(items,balances(),purchases,wName);
+  out+=`<div class="card"><div class="kpi-grid">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}${tile("Inventory Value (W-Avg)",fmt(wVal.totalValue),"")}</div></div>`;
+  if(has("billing")||has("purchase")){
+    out+=`<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">GSTR-3B Monthly Tax &amp; ITC Summary (${dfmt(d.from)} – ${dfmt(d.to)})</h2><button class="b s" onclick="exportGstr3b()">Download GSTR-3B CSV</button></div>
+      <div class="tw"><table><tr><th>Section</th><th>Taxable (₹)</th><th>CGST (₹)</th><th>SGST (₹)</th><th>IGST (₹)</th><th>Total Tax (₹)</th></tr>
+      <tr><td><b>3.1 Outward Supplies (Net of CN/DN)</b></td><td>${fmt(g3b.out.taxable)}</td><td>${fmt(g3b.out.cgst)}</td><td>${fmt(g3b.out.sgst)}</td><td>${fmt(g3b.out.igst)}</td><td><b>${fmt(g3b.out.totalTax)}</b></td></tr>
+      <tr><td><b>4.A Eligible Input Tax Credit (Purchases)</b></td><td>${fmt(g3b.itc.taxable)}</td><td>${fmt(g3b.itc.cgst)}</td><td>${fmt(g3b.itc.sgst)}</td><td>${fmt(g3b.itc.igst)}</td><td><b>${fmt(g3b.itc.totalTax)}</b></td></tr>
+      <tr style="background:var(--head)"><td><b>Net GST Payable / (Excess ITC)</b></td><td>–</td><td>${fmt(g3b.net.cgst)}</td><td>${fmt(g3b.net.sgst)}</td><td>${fmt(g3b.net.igst)}</td><td><b>${fmt(g3b.net.totalTax)}</b></td></tr>
+      </table></div></div>`;
+  }
   if(has("billing")){
     out+=sec("Sales (bills in period)","","sales",tbl(["Bills","Taxable","Tax","Total","Paid","Balance"],[`<tr><td>${d.sales.count}</td><td>${fmt(d.sales.taxable)}</td><td>${fmt(d.sales.tax)}</td><td>${fmt(d.sales.total)}</td><td>${fmt(d.sales.paid)}</td><td class="recv">${fmt(d.sales.balance)}</td></tr>`]));
     out+=sec("Receivables – customers who owe you","recv","recv",tbl(["Party","Billed","Paid","Balance"],d.recv.map(r=>`<tr><td>${esc(r.party)}</td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`)));
@@ -2592,7 +2602,8 @@ function reportsView(){
     out+=sec("Purchases in period","","purch",tbl(["Orders","Ordered value","Received value"],[`<tr><td>${d.purch.count}</td><td>${fmt(d.purch.ordered)}</td><td>${fmt(d.purch.received)}</td></tr>`]));
   }
   if(has("inventory")){
-    out+=sec("Stock value","","stock",tbl(["Warehouse","Item","Qty","Rate","Value"],d.stockRows.map(r=>`<tr><td>${esc(r.wh)}</td><td>${esc(r.item+" – "+r.name)}</td><td>${r.qty}</td><td>${fmt(r.rate)}</td><td>${fmt(r.value)}</td></tr>`)));
+    out+=`<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Stock Valuation — Weighted Average Purchase Cost (₹${fmt(wVal.totalValue)})</h2><button class="b s" onclick="exportStockValuation()">Download CSV</button></div>`+
+      tbl(["Warehouse","Item","Closing Qty","W-Avg Cost (₹)","Asset Value (₹)"],wVal.rows.map(r=>`<tr><td>${esc(r.wh)}</td><td>${esc(r.code+" – "+r.name)}</td><td>${r.qty} ${esc(r.unit)}</td><td>${fmt(r.avgCost)}</td><td><b>${fmt(r.value)}</b></td></tr>`))+`</div>`;
   }
   if(has("sales")){
     out+=sec("Challans with quantity still to bill","","pend",tbl(["Challan","Date","Party","Pending qty"],d.pend.map(r=>`<tr><td>${esc(r.no)}</td><td>${dfmt(r.date)}</td><td>${esc(r.party)}</td><td>${r.pending}</td></tr>`)));
@@ -3107,7 +3118,7 @@ function bkRestore(full,incrementals){
 
 const iid=c=>itemIdOf(c);
 /* ---------- ITEM NAME CAPTIONS (Name 1 to Name 8) ---------- */
-let itemLabels=null,backupStatus=null;
+let itemLabels=null,backupStatus=null,backupVerifyRes=null;
 const curItemLabels=()=>itemLabelsOrDefault(itemLabels);
 window.saveItemLabels=async()=>{
   const incoming=[1,2,3,4,5,6,7,8].map(n=>gv("il"+n).trim()||null),next=mergeLabels(curItemLabels(),incoming);
@@ -3332,7 +3343,12 @@ function backupView(){
     <div class="row"><button class="b s" onclick="backupRun('full','drive')">Save full backup to a drive</button><button class="b s" onclick="backupRun('incremental','drive')">Save changes to a drive</button></div>
     <p class="mut">"Save to a drive" lets you choose a USB or external drive (desktop Chrome or Edge). On a tablet, use Download and move the file to your drive with the Files app.</p>
     <p class="mut">Automatic: when an admin opens StockBill, a backup is downloaded if the last one is more than 24 hours old (a full backup every 7 days, incremental in between). No passwords or secrets are stored.</p>
-    <p class="mut">Keep the files somewhere safe (for example a Google Drive folder you control). A full backup contains everything; an incremental one holds only what changed since the last backup taken on this device. Scheduled backups run automatically; see HANDOVER.md.</p></div>`;
+    <p class="mut">Keep the files somewhere safe (for example a Google Drive folder you control). A full backup contains everything; an incremental one holds only what changed since the last backup taken on this device. Scheduled backups run automatically; see BACKUP-RECOVERY-GUIDE.md.</p></div>
+  <div class="card"><h2>Verify a Backup File (Read-Only Integrity Check)</h2>
+    <p class="mut">Select any downloaded StockBill backup JSON file to verify its SHA-256 checksum, collection counts, and organisation ID right on your tablet. Nothing is written or changed.</p>
+    <div class="row"><input type="file" id="bkvfile" accept=".json,application/json" style="max-width:280px"><button class="b s" onclick="verifyBackupFileUpload()">Verify backup file</button></div>
+    ${backupVerifyRes?`<div class="msg ${backupVerifyRes.ok?"":"e"}" style="margin-top:10px;white-space:normal"><b>${backupVerifyRes.ok?"Backup Integrity VERIFIED":"Backup Verification FAILED"}</b><br>${esc(backupVerifyRes.summary)}${backupVerifyRes.countsHtml||""}</div>`:""}
+  </div>`;
 }
 window.upStock=async()=>{
   const f=$("#sfile").files[0];if(!f)return say("Choose a file first.",true);
@@ -5403,6 +5419,16 @@ function payRecvView(){
       <div><div class="mut">Total Payable (Suppliers)</div><div class="pay" style="font-size:24px;font-weight:700">₹${fmt(payTotal)}</div></div>
       <div><div class="mut">Net Cash Position</div><div style="font-size:24px;font-weight:700">₹${fmt(money(recvTotal-payTotal))}</div></div>
     </div></div>
+  ${(()=>{const ag=receivablesAgingRows(bills,parties,Date.now());return `<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 class="recv" style="margin:0">Receivables Aging &amp; Payment Reminders (${ag.rows.length})</h2><button class="b s" onclick="exportReceivablesAging()">Download Aging CSV</button></div>
+    <div class="kpi-grid" style="margin-bottom:10px">
+      <div><div class="mut">0–30 days</div><b>₹${fmt(ag.totals.b30)}</b></div>
+      <div><div class="mut">31–60 days</div><b class="pay">₹${fmt(ag.totals.b60)}</b></div>
+      <div><div class="mut">61–90 days</div><b class="pay">₹${fmt(ag.totals.b90)}</b></div>
+      <div><div class="mut">90+ days (Overdue)</div><b style="color:var(--bad)">₹${fmt(ag.totals.b90p)}</b></div>
+    </div>
+    <div class="tw"><table><tr><th>Customer</th><th>0–30d</th><th>31–60d</th><th>61–90d</th><th>90+d</th><th>Total Due (₹)</th><th>Reminder</th></tr>
+    ${ag.rows.map(r=>`<tr style="${r.overdue?"background:var(--warnbg)":""}"><td><b>${esc(r.party)}</b>${r.overdue?` <span class="badge x">Overdue</span>`:""}</td><td>${fmt(r.b30)}</td><td>${fmt(r.b60)}</td><td>${fmt(r.b90)}</td><td>${fmt(r.b90p)}</td><td class="recv"><b>${fmt(r.total)}</b></td>
+      <td><button class="b s" style="padding:5px 9px;font-size:12px" onclick="sendPaymentReminderWhatsApp('${esc(r.party)}',${r.total},${r.billCount},'${esc(r.phone||"")}')">WhatsApp</button></td></tr>`).join("")||`<tr><td colspan="7">No pending customer receivables.</td></tr>`}</table></div></div>`})()}
   <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 class="recv" style="margin:0">Customer Receivables (${d.recv.length})</h2><button class="b s" onclick="exportRep('recv')">Download CSV</button></div>
     <div class="tw"><table><tr><th>Customer</th><th>Billed (₹)</th><th>Received (₹)</th><th>Balance Due (₹)</th></tr>
     ${d.recv.map(r=>`<tr><td><b>${esc(r.party)}</b></td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`).join("")||`<tr><td colspan="4">No outstanding customer receivables.</td></tr>`}</table></div></div>
@@ -5770,6 +5796,155 @@ window.setQuoteStatus=async(id,status)=>{
     await audit("Status -> "+next,"Quotation",q.no,q.party,{prev:q.status||"sent",next});
     await loadAll();say(`Quotation ${q.no} marked ${next}.`);
   }catch(e){err(e)}
+};
+
+
+/*PURE27-BEGIN*/
+/* ---------- PHASE 3: GSTR-3B SUMMARY, WEIGHTED-AVG STOCK VALUATION & RECEIVABLES AGING (pure, tested in tests/test_round27.js) ---------- */
+function gstr3bSummary(billList,purchaseList,noteList,from,to,coGstin){
+  const inWin=dt=>dt&&(!from||dt>=from)&&(!to||dt<=to);
+  let outTxP=0,outCgP=0,outSgP=0,outIgP=0;
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled||!inWin(b.date))return;
+    outTxP+=toPaise(b.taxable);outCgP+=toPaise(b.cgst);outSgP+=toPaise(b.sgst);outIgP+=toPaise(b.igst);
+  });
+  (noteList||[]).forEach(n=>{
+    if(!n||n.cancelled||!inWin(n.date))return;
+    const sign=n.kind==="debit"?1:-1;
+    outTxP+=sign*toPaise(n.taxable);outCgP+=sign*toPaise(n.cgst);outSgP+=sign*toPaise(n.sgst);outIgP+=sign*toPaise(n.igst);
+  });
+  let itcTxP=0,itcCgP=0,itcSgP=0,itcIgP=0;
+  (purchaseList||[]).forEach(po=>{
+    if(!po||po.status==="cancelled")return;
+    const dt=po.invoiceDate||po.date||"";
+    if(!inWin(dt))return;
+    const inter=isInterState(coGstin,po.gstin);
+    (po.lines||[]).forEach(l=>{
+      const q=Number(l.received)||0;if(!(q>0))return;
+      const lineTxP=toPaise(q*(Number(l.rate)||0));
+      const g=Number(l.gst)||0;
+      const taxP=Math.round(lineTxP*g/100);
+      itcTxP+=lineTxP;
+      if(inter)itcIgP+=taxP;
+      else{const half=Math.round(taxP/2);itcCgP+=half;itcSgP+=taxP-half}
+    });
+  });
+  const fromP=p=>Math.round(p)/100;
+  const out={taxable:fromP(outTxP),cgst:fromP(outCgP),sgst:fromP(outSgP),igst:fromP(outIgP),totalTax:fromP(outCgP+outSgP+outIgP)};
+  const itc={taxable:fromP(itcTxP),cgst:fromP(itcCgP),sgst:fromP(itcSgP),igst:fromP(itcIgP),totalTax:fromP(itcCgP+itcSgP+itcIgP)};
+  const net={cgst:fromP(outCgP-itcCgP),sgst:fromP(outSgP-itcSgP),igst:fromP(outIgP-itcIgP),totalTax:fromP((outCgP+outSgP+outIgP)-(itcCgP+itcSgP+itcIgP))};
+  return {out,itc,net};
+}
+
+function weightedAvgCostMap(purchaseList){
+  const acc={};
+  (purchaseList||[]).forEach(po=>{
+    if(!po||po.status==="cancelled")return;
+    (po.lines||[]).forEach(l=>{
+      const q=Number(l.received)||0,rt=Number(l.rate)||0;
+      if(!(q>0)||!(rt>0))return;
+      const k=String(l.code||"").trim();if(!k)return;
+      if(!acc[k])acc[k]={qty:0,val:0};
+      acc[k].qty+=q;acc[k].val+=q*rt;
+    });
+  });
+  const costs={};
+  Object.entries(acc).forEach(([k,v])=>{costs[k]=v.qty>0?money(v.val/v.qty):0});
+  return costs;
+}
+
+function stockValuationRows(itemList,ledgerBalMap,purchaseList,whNameFn){
+  const im=Object.fromEntries((itemList||[]).map(i=>[i.id,i]));
+  const costByItem=weightedAvgCostMap(purchaseList);
+  const rows=[];let totalP=0;
+  Object.entries(ledgerBalMap||{}).forEach(([k,o])=>{
+    const [wh,item]=k.split("|"),qty=avail(o);
+    if(!(qty>0))return;
+    const it=im[item]||{code:item,name:item,unit:"pcs"};
+    const avgCost=costByItem[item]||costByItem[it.code]||Number(it.rate)||0;
+    const valP=toPaise(qty*avgCost);
+    totalP+=valP;
+    rows.push({wh:whNameFn?whNameFn(wh):wh,item,code:it.code||item,name:it.name||item,unit:it.unit||"pcs",qty,avgCost:money(avgCost),value:Math.round(valP)/100});
+  });
+  rows.sort((a,b)=>b.value-a.value);
+  return {rows,totalValue:Math.round(totalP)/100};
+}
+
+function receivablesAgingRows(billList,partyList,nowMs){
+  const now=nowMs||Date.now();
+  const pMap=new Map();
+  (partyList||[]).forEach(p=>{if(p&&p.name)pMap.set(String(p.name).trim().toLowerCase(),p)});
+  const byParty=new Map();
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled)return;
+    const paid=money((b.payments||[]).reduce((a,p)=>a+(Number(p.amount)||0),0));
+    const bal=money(Number(b.total)-paid);
+    if(!(bal>0.005))return;
+    const key=String(b.party||"").trim().toLowerCase();
+    const pInfo=pMap.get(key)||{};
+    if(!byParty.has(key))byParty.set(key,{party:b.party||"Unknown",phone:pInfo.phone||b.phone||"",creditDays:Number(pInfo.creditDays)||30,b30:0,b60:0,b90:0,b90p:0,total:0,billCount:0,maxAge:0});
+    const rec=byParty.get(key);
+    const dtMs=b.date?new Date(b.date+"T00:00:00").getTime():(b.at||now);
+    const age=Math.max(0,Math.floor((now-dtMs)/86400000));
+    if(age<=30)rec.b30=money(rec.b30+bal);
+    else if(age<=60)rec.b60=money(rec.b60+bal);
+    else if(age<=90)rec.b90=money(rec.b90+bal);
+    else rec.b90p=money(rec.b90p+bal);
+    rec.total=money(rec.total+bal);
+    rec.billCount++;
+    if(age>rec.maxAge)rec.maxAge=age;
+  });
+  const rows=[...byParty.values()].map(r=>({...r,overdue:r.maxAge>r.creditDays})).sort((a,b)=>b.total-a.total);
+  const totals=rows.reduce((a,r)=>({b30:money(a.b30+r.b30),b60:money(a.b60+r.b60),b90:money(a.b90+r.b90),b90p:money(a.b90p+r.b90p),total:money(a.total+r.total)}),{b30:0,b60:0,b90:0,b90p:0,total:0});
+  return {rows,totals};
+}
+/*PURE27-END*/
+
+/* ---------- PHASE 3 RUNTIME: GSTR-3B EXPORT, STOCK VALUATION EXPORT, WHATSAPP REMINDER & BACKUP VERIFIER ---------- */
+window.exportGstr3b=()=>{
+  const d=repData(),g=gstr3bSummary(bills,purchases,creditNotes,d.from,d.to,(company||{}).gstin||"");
+  csvDownload(`GSTR3B_${d.from}_to_${d.to}.csv`,["Section","Taxable Value","CGST","SGST","IGST","Total Tax"],[
+    ["3.1 Outward Supplies (Net of CN/DN)",g.out.taxable,g.out.cgst,g.out.sgst,g.out.igst,g.out.totalTax],
+    ["4.A Eligible ITC (Purchases)",g.itc.taxable,g.itc.cgst,g.itc.sgst,g.itc.igst,g.itc.totalTax],
+    ["Net GST Payable / (Excess ITC)",0,g.net.cgst,g.net.sgst,g.net.igst,g.net.totalTax]
+  ]);
+};
+window.exportStockValuation=()=>{
+  const wVal=stockValuationRows(items,balances(),purchases,wName);
+  csvDownload("stock_valuation_weighted_avg.csv",["Warehouse","Code","Item","Unit","Closing Qty","Weighted Avg Cost","Asset Value"],
+    wVal.rows.map(r=>[r.wh,r.code,r.name,r.unit,r.qty,r.avgCost,r.value]));
+};
+window.exportReceivablesAging=()=>{
+  const ag=receivablesAgingRows(bills,parties,Date.now());
+  csvDownload("receivables_aging.csv",["Customer","Phone","Pending Bills","0-30 Days","31-60 Days","61-90 Days","90+ Days","Total Due","Overdue"],
+    ag.rows.map(r=>[r.party,r.phone,r.billCount,r.b30,r.b60,r.b90,r.b90p,r.total,r.overdue?"Yes":"No"]));
+};
+window.sendPaymentReminderWhatsApp=(party,amount,count,phone)=>{
+  const k=company||{},ph=String(phone||"").replace(/\D/g,""),fullPh=ph.length===10?"91"+ph:ph;
+  const msg=`Hello ${party},\nThis is a polite payment reminder from *${k.name||"StockBill"}*.\nPending bills: *${count}*\nTotal balance due: *₹${fmt(amount)}*\nKindly share the payment status / UTR at your earliest convenience. Thank you!`;
+  window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
+};
+window.verifyBackupFileUpload=async()=>{
+  const f=$("#bkvfile")&&$("#bkvfile").files[0];
+  if(!f)return say("Choose a StockBill backup .json file first.",true);
+  try{
+    const obj=JSON.parse(await f.text());
+    const calcSha=obj&&obj.docs?await sha256HexBrowser(bkStable(obj.docs)):"";
+    const ver=bkVerifyBackup(obj,calcSha);
+    const counts=(obj.manifest&&obj.manifest.counts)||{};
+    const cList=Object.entries(counts).map(([k,v])=>`${k}: ${v}`).join(" · ");
+    backupVerifyRes={
+      ok:ver.ok,
+      summary:ver.ok
+        ?`File "${f.name}" is valid (${obj.kind} backup for org "${obj.orgId}", ${obj.docCount} records, taken ${new Date(obj.createdAt).toLocaleString()}, SHA-256 ${calcSha.slice(0,12)}…).`
+        :`Errors: ${ver.errors.join(" ")}`,
+      countsHtml:cList?`<div class="mut" style="margin-top:6px">Collections: ${esc(cList)}</div>`:""
+    };
+    draw();
+  }catch(e){
+    backupVerifyRes={ok:false,summary:"Could not parse JSON file: "+(e.message||e),countsHtml:""};
+    draw();
+  }
 };
 
 </script></body></html>
