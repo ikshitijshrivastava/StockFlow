@@ -24,6 +24,22 @@ nav button.on{background:var(--pri);color:#fff}
 .layout{display:flex;align-items:flex-start;max-width:1280px;margin:0 auto;min-height:calc(100vh - 104px)}
 .sidebar{width:224px;flex-shrink:0;background:var(--card);border-right:1px solid var(--line);padding:10px 8px;position:sticky;top:102px;max-height:calc(100vh - 106px);overflow-y:auto}
 .sidebar .sb-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:4px 10px 8px}
+.sidebar .sb-sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--pri-ink,var(--pri));padding:10px 10px 4px;margin-top:6px;border-top:1px solid var(--line)}
+.sidebar .sb-sec:first-of-type{margin-top:2px;border-top:0;padding-top:4px}
+.card:focus-within{border-color:var(--pri-ink,var(--pri));box-shadow:0 0 0 2px rgba(20,89,74,.14)}
+.tap-hi{box-shadow:0 0 0 3px var(--pri-ink,var(--pri))!important;border-color:var(--pri-ink,var(--pri))!important;transition:box-shadow .18s ease,border-color .18s ease,transform .12s ease}
+.kpi-tap{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.kpi-tap:active{transform:scale(.99)}
+@media (hover:hover){.kpi-tap:hover{border-color:var(--pri-ink,var(--pri))}}
+#act-bar{position:fixed;top:0;left:0;height:3px;width:0;background:var(--pay);z-index:9999;pointer-events:none;transition:width .25s ease,opacity .25s ease;opacity:0}
+#act-bar.on{width:100%;opacity:1}
+#act-ind{position:fixed;bottom:16px;right:16px;z-index:9999;background:var(--pri);color:#fff;padding:8px 14px;border-radius:99px;font-size:13px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.22);display:none;align-items:center;gap:8px;pointer-events:none;max-width:85vw}
+#act-ind.on{display:inline-flex}
+#act-ind .dot{width:8px;height:8px;border-radius:50%;background:#fff;animation:actp .75s infinite alternate}
+@keyframes actp{from{opacity:.35;transform:scale(.85)}to{opacity:1;transform:scale(1.15)}}
+.bar-row{display:grid;grid-template-columns:64px 1fr 92px;gap:8px;align-items:center;margin-bottom:7px;font-size:13px}
+.bar-track{background:var(--bg);border-radius:6px;overflow:hidden;height:14px;border:1px solid var(--line)}
+.bar-fill{height:100%;border-radius:5px;min-width:2px}
 .sidebar button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;margin-bottom:3px}
 .sidebar button:hover{background:var(--bg)}
 .sidebar button.on{background:var(--pri);color:#fff;font-weight:600}
@@ -63,7 +79,7 @@ table.pr th,table.pr td{border:1px solid var(--ink)}
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:56px;text-align:center;font-size:13px}
 .sign div{border-top:1px solid var(--ink);padding-top:4px}
 .copy-break{page-break-after:always;break-after:page}.copy-break:last-child{page-break-after:auto;break-after:auto}.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.subtabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
-@media print{.topbar,header,nav,.sidebar,.sb-mob,.noprint,.msg,.subtabs{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;margin:0}}
+@media print{.topbar,header,nav,.sidebar,.sb-mob,.noprint,.msg,.subtabs,#act-bar,#act-ind{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;margin:0}}
 .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
 label.chk{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--ink);margin:0}
 input[type=checkbox]{width:auto}
@@ -182,7 +198,7 @@ th,td{vertical-align:top}
   .tw table td:first-child,.tw table th:first-child{max-width:none!important;overflow:visible!important}
 }
 </style></head><body>
-<div id="app"></div>
+<div id="act-bar"></div><div id="act-ind"><span class="dot"></span><span id="act-txt">Working…</span></div><div id="app"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">
 </script>
@@ -440,8 +456,10 @@ function tabsFor(){
     .map(([k,l,m])=>({k,l,on:allow(k,m,(k!=="setup"&&k!=="compliance")||canEdit()||(k==="compliance"&&isCA))}));
   t.push({k:"purchases",l:"Purchase",on:purOn});
   const repOn=allow("reports","reports",canEdit()||isCA);
-  t.push({k:"reports",l:"Reports",on:repOn});
+  t.push({k:"dashboard",l:"Executive Dashboard",on:repOn||allow("bills","billing",canBill())||purOn});
+  t.push({k:"reports",l:"Business Reports",on:repOn});
   t.push({k:"payRecv",l:"Payments & Receivables",on:cardOn("payRecv")&&(repOn||allow("bills","billing",canBill())||purOn)});
+  t.push({k:"gstReports",l:"GST & Compliance Reports",on:repOn||allow("bills","billing",canBill())||isCA});
   const bOn=allow("backup",null,isAdmin());
   const uOn=allow("users","users",isAdmin());
   const aOn=allow("audit",null,isAdmin()||isCA);
@@ -481,7 +499,7 @@ function draw(){
   syncDrafts();applyLook();
   const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,reports:reportsView,payRecv:payRecvView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,gstReports:gstReportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   let navHtml="",sideHtml="";
   if(!orgId){
     navHtml=`<nav>${ts.map(t=>`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`).join("")}</nav>`;
@@ -490,13 +508,16 @@ function draw(){
     navGroup=curG;
     navHtml=`<nav><button class="sb-mob" onclick="sideOpen=!sideOpen;draw()" title="Toggle submenu">☰</button>${MENU_GROUPS.map(g=>`<button class="${curG===g.k?"on":""}" onclick="goGroup('${g.k}')">${g.l}</button>`).join("")}</nav>`;
     const grp=MENU_GROUPS.find(g=>g.k===curG)||MENU_GROUPS[0];
+    let lastSec="";
     const sbItems=grp.items.map(it=>{
       const info=tMap[it.tab];
       if(!info)return "";
+      let hdr="";
+      if(it.sec&&it.sec!==lastSec){lastSec=it.sec;hdr=`<div class="sb-sec">${esc(it.sec)}</div>`}
       const active=tab===it.tab&&(!it.sub||(it.tab==="ewayHub"&&ewSub===it.sub)||(it.tab==="purchases"&&purMode===it.sub));
       const allowed=info.on&&(!it.needIU||canIntelligentUpload());
-      if(!allowed)return `<button style="opacity:.5" onclick="say('${esc(it.l)} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${esc(it.l)}</button>`;
-      return `<button class="${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
+      if(!allowed)return hdr+`<button style="opacity:.5" onclick="say('${esc(it.l)} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${esc(it.l)}</button>`;
+      return hdr+`<button class="${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
     }).join("");
     sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
   }
@@ -2581,18 +2602,9 @@ function reportsView(){
   const tbl=(head,rows)=>`<div class="tw"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")||`<tr><td colspan="${head.length}">Nothing to show.</td></tr>`}</table></div>`;
   const tile=(label,val,cls)=>`<div style="flex:1;min-width:150px"><div class="mut">${label}</div><div class="${cls}" style="font-size:22px;font-weight:700">${val}</div></div>`;
   const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0)),payTotal=money(d.pay.reduce((a,r)=>a+r.balance,0));
-  let out=`<div class="card"><h2>Period</h2><div class="g"><div><label>From</label><input id="rf" type="date" value="${esc(d.from)}"></div><div><label>To</label><input id="rt" type="date" value="${esc(d.to)}"></div></div><div class="row"><button class="b" onclick="repApply()">Apply</button><button class="b s" onclick="exportGstr1()">Download GSTR-1 CSV</button><button class="b s" onclick="exportGstr3b()">Download GSTR-3B CSV</button><button class="b s" onclick="exportTallyXml()">Download Tally XML</button></div></div>`;
-  const g3b=gstr3bSummary(bills,purchases,creditNotes,d.from,d.to,(company||{}).gstin||"");
+  let out=`<div class="card"><h2>Business Reports — Period</h2><div class="g"><div><label>From</label><input id="rf" type="date" value="${esc(d.from)}"></div><div><label>To</label><input id="rt" type="date" value="${esc(d.to)}"></div></div><div class="row"><button class="b" onclick="repApply()">Apply period</button><button class="b s" onclick="goTab('gstReports')">Open Compliance &amp; GST Reports →</button><button class="b s" onclick="goTab('payRecv')">Payments &amp; Receivables Aging →</button></div></div>`;
   const wVal=stockValuationRows(items,balances(),purchases,wName);
   out+=`<div class="card"><div class="kpi-grid">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}${tile("Inventory Value (W-Avg)",fmt(wVal.totalValue),"")}</div></div>`;
-  if(has("billing")||has("purchase")){
-    out+=`<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">GSTR-3B Monthly Tax &amp; ITC Summary (${dfmt(d.from)} – ${dfmt(d.to)})</h2><button class="b s" onclick="exportGstr3b()">Download GSTR-3B CSV</button></div>
-      <div class="tw"><table><tr><th>Section</th><th>Taxable (₹)</th><th>CGST (₹)</th><th>SGST (₹)</th><th>IGST (₹)</th><th>Total Tax (₹)</th></tr>
-      <tr><td><b>3.1 Outward Supplies (Net of CN/DN)</b></td><td>${fmt(g3b.out.taxable)}</td><td>${fmt(g3b.out.cgst)}</td><td>${fmt(g3b.out.sgst)}</td><td>${fmt(g3b.out.igst)}</td><td><b>${fmt(g3b.out.totalTax)}</b></td></tr>
-      <tr><td><b>4.A Eligible Input Tax Credit (Purchases)</b></td><td>${fmt(g3b.itc.taxable)}</td><td>${fmt(g3b.itc.cgst)}</td><td>${fmt(g3b.itc.sgst)}</td><td>${fmt(g3b.itc.igst)}</td><td><b>${fmt(g3b.itc.totalTax)}</b></td></tr>
-      <tr style="background:var(--head)"><td><b>Net GST Payable / (Excess ITC)</b></td><td>–</td><td>${fmt(g3b.net.cgst)}</td><td>${fmt(g3b.net.sgst)}</td><td>${fmt(g3b.net.igst)}</td><td><b>${fmt(g3b.net.totalTax)}</b></td></tr>
-      </table></div></div>`;
-  }
   if(has("billing")){
     out+=sec("Sales (bills in period)","","sales",tbl(["Bills","Taxable","Tax","Total","Paid","Balance"],[`<tr><td>${d.sales.count}</td><td>${fmt(d.sales.taxable)}</td><td>${fmt(d.sales.tax)}</td><td>${fmt(d.sales.total)}</td><td>${fmt(d.sales.paid)}</td><td class="recv">${fmt(d.sales.balance)}</td></tr>`]));
     out+=sec("Receivables – customers who owe you","recv","recv",tbl(["Party","Billed","Paid","Balance"],d.recv.map(r=>`<tr><td>${esc(r.party)}</td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`)));
@@ -5198,10 +5210,12 @@ const MENU_GROUPS=[
     {tab:"stock",l:"Stock Ledger"}
   ]},
   {k:"reports",l:"Reports & Audit",items:[
-    {tab:"reports",l:"Business & GST Reports"},
-    {tab:"payRecv",l:"Payments & Receivables"},
-    {tab:"ewayHub",sub:"dashboard",l:"Compliance Dashboard"},
-    {tab:"audit",l:"Audit Log"}
+    {sec:"Business Reports",tab:"dashboard",l:"Executive Dashboard"},
+    {sec:"Business Reports",tab:"reports",l:"Business Summary & Stock"},
+    {sec:"Business Reports",tab:"payRecv",l:"Payments & Receivables"},
+    {sec:"Compliance Reports",tab:"gstReports",l:"GST & Statutory (GSTR-1/3B)"},
+    {sec:"Compliance Reports",tab:"ewayHub",sub:"dashboard",l:"E-Way & Challan Compliance"},
+    {sec:"Compliance Reports",tab:"audit",l:"Audit Log"}
   ]},
   {k:"setup",l:"Setup & Admin",items:[
     {tab:"setup",l:"Initial Setup & Updates"},
@@ -5428,7 +5442,7 @@ function payRecvView(){
     </div>
     <div class="tw"><table><tr><th>Customer</th><th>0–30d</th><th>31–60d</th><th>61–90d</th><th>90+d</th><th>Total Due (₹)</th><th>Reminder</th></tr>
     ${ag.rows.map(r=>`<tr style="${r.overdue?"background:var(--warnbg)":""}"><td><b>${esc(r.party)}</b>${r.overdue?` <span class="badge x">Overdue</span>`:""}</td><td>${fmt(r.b30)}</td><td>${fmt(r.b60)}</td><td>${fmt(r.b90)}</td><td>${fmt(r.b90p)}</td><td class="recv"><b>${fmt(r.total)}</b></td>
-      <td><button class="b s" style="padding:5px 9px;font-size:12px" onclick="sendPaymentReminderWhatsApp('${esc(r.party)}',${r.total},${r.billCount},'${esc(r.phone||"")}')">WhatsApp</button></td></tr>`).join("")||`<tr><td colspan="7">No pending customer receivables.</td></tr>`}</table></div></div>`})()}
+      <td><button class="b s" style="padding:5px 9px;font-size:12px" data-party="${esc(r.party)}" data-amt="${r.total}" data-cnt="${r.billCount}" data-ph="${esc(r.phone||"")}" onclick="sendPaymentReminderBtn(this)">WhatsApp</button></td></tr>`).join("")||`<tr><td colspan="7">No pending customer receivables.</td></tr>`}</table></div></div>`})()}
   <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 class="recv" style="margin:0">Customer Receivables (${d.recv.length})</h2><button class="b s" onclick="exportRep('recv')">Download CSV</button></div>
     <div class="tw"><table><tr><th>Customer</th><th>Billed (₹)</th><th>Received (₹)</th><th>Balance Due (₹)</th></tr>
     ${d.recv.map(r=>`<tr><td><b>${esc(r.party)}</b></td><td>${fmt(r.billed)}</td><td>${fmt(r.paid)}</td><td class="recv"><b>${fmt(r.balance)}</b></td></tr>`).join("")||`<tr><td colspan="4">No outstanding customer receivables.</td></tr>`}</table></div></div>
@@ -5946,5 +5960,190 @@ window.verifyBackupFileUpload=async()=>{
     draw();
   }
 };
+
+
+/*PURE28-BEGIN*/
+/* ---------- PHASE 4: EXECUTIVE DASHBOARD ANALYTICS, MONTHLY TRENDS, TOP CUSTOMERS/ITEMS & HSN FILING SUMMARY (pure, tested in tests/test_round28.js) ---------- */
+function monthlySalesPurchases(billList,purchaseList,monthsCount,nowMs){
+  const n=Math.max(1,Math.min(12,Number(monthsCount)||6));
+  const now=new Date(nowMs||Date.now());
+  const keys=[];
+  for(let i=n-1;i>=0;i--){
+    const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-i,1));
+    keys.push(d.toISOString().slice(0,7));
+  }
+  const map=Object.fromEntries(keys.map(k=>[k,{ym:k,salesP:0,purchP:0}]));
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled||!b.date)return;
+    const ym=String(b.date).slice(0,7);
+    if(map[ym])map[ym].salesP+=toPaise(b.total);
+  });
+  (purchaseList||[]).forEach(po=>{
+    if(!po||po.status==="cancelled")return;
+    const ym=String(po.invoiceDate||po.date||"").slice(0,7);
+    if(!map[ym])return;
+    (po.lines||[]).forEach(l=>{
+      const q=Number(l.received)||0;if(!(q>0))return;
+      const baseP=toPaise(q*(Number(l.rate)||0));
+      map[ym].purchP+=baseP+Math.round(baseP*(Number(l.gst)||0)/100);
+    });
+  });
+  const rows=keys.map(k=>({ym:k,sales:Math.round(map[k].salesP)/100,purchases:Math.round(map[k].purchP)/100}));
+  const maxVal=Math.max(1,...rows.map(r=>Math.max(r.sales,r.purchases)));
+  return rows.map(r=>({...r,salesPct:Math.round(r.sales*100/maxVal),purchPct:Math.round(r.purchases*100/maxVal)}));
+}
+
+function topCustomersAndItems(billList,limit){
+  const lim=Math.max(1,Number(limit)||5);
+  const cust=new Map(),its=new Map();
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled)return;
+    const p=String(b.party||"Unknown").trim();
+    const c=cust.get(p)||{party:p,bills:0,totalP:0};
+    c.bills++;c.totalP+=toPaise(b.total);cust.set(p,c);
+    (b.lines||[]).forEach(l=>{
+      const k=String(l.code||l.name||"Item").trim();
+      const it=its.get(k)||{code:l.code||k,name:l.name||k,qty:0,valP:0};
+      it.qty=rnd(it.qty+(Number(l.qty)||0));it.valP+=toPaise(l.amount||l.taxable);its.set(k,it);
+    });
+  });
+  const topCustomers=[...cust.values()].map(c=>({party:c.party,bills:c.bills,total:Math.round(c.totalP)/100})).sort((a,b)=>b.total-a.total).slice(0,lim);
+  const topItems=[...its.values()].map(x=>({code:x.code,name:x.name,qty:x.qty,value:Math.round(x.valP)/100})).sort((a,b)=>b.value-a.value).slice(0,lim);
+  return {topCustomers,topItems};
+}
+
+function periodHsnOutwardSummary(billList,from,to){
+  const inWin=dt=>dt&&(!from||dt>=from)&&(!to||dt<=to);
+  const allLines=[];
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled||!inWin(b.date))return;
+    (b.lines||[]).forEach(l=>allLines.push({...l,inter:!!b.inter}));
+  });
+  return hsnSummary(allLines);
+}
+/*PURE28-END*/
+
+/* ---------- PHASE 4 RUNTIME: TAP HIGHLIGHT, ACTION INDICATOR, EXECUTIVE DASHBOARD & COMPLIANCE GST VIEW ---------- */
+let actTimer=null;
+function showActionIndicator(label){
+  const ind=$("#act-ind"),bar=$("#act-bar"),txt=$("#act-txt");
+  if(!ind||!bar)return;
+  if(txt)txt.textContent=label||"Working…";
+  ind.classList.add("on");bar.classList.add("on");
+  if(actTimer)clearTimeout(actTimer);
+  actTimer=setTimeout(()=>{ind.classList.remove("on");bar.classList.remove("on")},900);
+}
+function highlightTappedEl(el){
+  if(!el||!el.classList)return;
+  el.classList.add("tap-hi");
+  setTimeout(()=>{if(el&&el.classList)el.classList.remove("tap-hi")},380);
+}
+if(typeof document!=="undefined"&&typeof document.addEventListener==="function"){
+  document.addEventListener("click",e=>{
+    const t=e&&e.target;
+    if(!t||typeof t.closest!=="function")return;
+    const hit=t.closest("button,label.b,.kpi-tap,tr[onclick],td[onclick]");
+    if(!hit)return;
+    const card=hit.closest(".kpi-tap,.card");
+    highlightTappedEl(hit.classList.contains("kpi-tap")?hit:(hit.tagName==="BUTTON"||hit.tagName==="LABEL"?hit:(card||hit)));
+    if(card&&card!==hit)highlightTappedEl(card);
+    const raw=(hit.textContent||"").replace(/\s+/g," ").trim().slice(0,28);
+    showActionIndicator(raw?raw+"…":"Action initiated…");
+  },true);
+}
+
+window.sendPaymentReminderBtn=btn=>{
+  if(!btn||!btn.dataset)return;
+  sendPaymentReminderWhatsApp(btn.dataset.party||"",Number(btn.dataset.amt)||0,Number(btn.dataset.cnt)||1,btn.dataset.ph||"");
+};
+
+function dashboardView(){
+  const now=Date.now(),ym=today().slice(0,7);
+  const trend=monthlySalesPurchases(bills,purchases,6,now);
+  const curM=trend[trend.length-1]||{ym,sales:0,purchases:0};
+  const top=topCustomersAndItems(bills,5);
+  const d=repData();
+  const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0));
+  const payTotal=money(d.pay.reduce((a,r)=>a+r.balance,0));
+  const wVal=stockValuationRows(items,balances(),purchases,wName);
+  const lows=lowStockAlerts(items,balances());
+  const ag=receivablesAgingRows(bills,parties,now);
+  const overdueCnt=ag.rows.filter(r=>r.overdue).length;
+  const expEwb=expiringEwayAlerts(ewayBills,now,6);
+  const oldCh=pendingChallanAging(challans,now).filter(r=>r.ageDays>=30);
+  const alertPills=[
+    lows.length?`<button class="b s" onclick="goTab('stock')" style="border-color:var(--pay);color:var(--pay)">⚠ ${lows.length} Low Stock</button>`:"",
+    overdueCnt?`<button class="b s" onclick="goTab('payRecv')" style="border-color:var(--bad);color:var(--bad)">⚠ ${overdueCnt} Overdue Customers</button>`:"",
+    expEwb.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--bad);color:var(--bad)">⚠ ${expEwb.length} Expiring E-Way Bills</button>`:"",
+    oldCh.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--pay);color:var(--pay)">⚠ ${oldCh.length} Challans 30+ Days Open</button>`:""
+  ].filter(Boolean);
+
+  return `<div class="card"><h2>Executive Dashboard</h2>
+    <p class="mut">Tap any KPI card or quick action below — highlights immediately and jumps directly to the screen.</p>
+    <div class="kpi-grid">
+      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">This Month Sales (${esc(curM.ym)})</div><div class="recv" style="font-size:22px;font-weight:700">₹${fmt(curM.sales)}</div></div>
+      <div class="kpi-tap" onclick="goTab('purchases','po')"><div class="mut">This Month Purchases</div><div class="pay" style="font-size:22px;font-weight:700">₹${fmt(curM.purchases)}</div></div>
+      <div class="kpi-tap" onclick="goTab('payRecv')"><div class="mut">Net Receivables / Payables</div><div style="font-size:18px;font-weight:700"><span class="recv">₹${fmt(recvTotal)}</span> / <span class="pay">₹${fmt(payTotal)}</span></div></div>
+      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">Inventory Value (W-Avg)</div><div style="font-size:22px;font-weight:700">₹${fmt(wVal.totalValue)}</div></div>
+    </div>
+    ${alertPills.length?`<div class="row" style="margin-top:12px">${alertPills.join("")}</div>`:`<div class="msg" style="margin-top:12px;margin-bottom:0">All operational alerts are clear (no low stock, overdue receivables, or expiring E-Way bills).</div>`}
+  </div>
+  <div class="card"><h2>Quick Actions</h2>
+    <div class="row" style="margin-top:4px">
+      <button class="b" onclick="goTab('bills')">+ GST Bill</button>
+      <button class="b s" onclick="goTab('challans')">+ Delivery Challan</button>
+      <button class="b s" onclick="goTab('quotes')">+ Quotation</button>
+      <button class="b s" onclick="goTab('purchases','intelligent')">+ Purchase Upload</button>
+      <button class="b s" onclick="goTab('stock')">Stock &amp; Transfer</button>
+      <button class="b s" onclick="goTab('gstReports')">GST Filing (GSTR-1/3B)</button>
+    </div>
+  </div>
+  <div class="card"><h2>6-Month Sales vs. Purchases Trend</h2>
+    <div class="row" style="margin:0 0 10px;gap:14px"><span class="mut"><b class="recv">■</b> Sales (incl. GST)</span><span class="mut"><b class="pay">■</b> Purchases (incl. GST)</span></div>
+    ${trend.map(r=>`<div class="bar-row"><b>${esc(r.ym)}</b><div>
+      <div class="bar-track" style="margin-bottom:3px"><div class="bar-fill" style="width:${r.salesPct}%;background:var(--recv)"></div></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${r.purchPct}%;background:var(--pay)"></div></div>
+    </div><div style="text-align:right;font-size:12px"><div class="recv">₹${fmt(r.sales)}</div><div class="pay">₹${fmt(r.purchases)}</div></div></div>`).join("")}
+  </div>
+  <div class="g">
+    <div class="card"><h2>Top 5 Customers (Revenue)</h2>
+      <div class="tw"><table><tr><th>Customer</th><th>Bills</th><th>Total (₹)</th></tr>
+      ${top.topCustomers.map(c=>`<tr><td><b>${esc(c.party)}</b></td><td>${c.bills}</td><td class="recv"><b>${fmt(c.total)}</b></td></tr>`).join("")||`<tr><td colspan="3">No sales recorded yet.</td></tr>`}</table></div>
+    </div>
+    <div class="card"><h2>Top 5 Items (Sales Value)</h2>
+      <div class="tw"><table><tr><th>Item</th><th>Qty</th><th>Value (₹)</th></tr>
+      ${top.topItems.map(x=>`<tr><td><b>${esc(x.code)}</b><div class="mut">${esc(x.name)}</div></td><td>${x.qty}</td><td><b>${fmt(x.value)}</b></td></tr>`).join("")||`<tr><td colspan="3">No item sales yet.</td></tr>`}</table></div>
+    </div>
+  </div>`;
+}
+
+function gstReportsView(){
+  const d=repData();
+  const g3b=gstr3bSummary(bills,purchases,creditNotes,d.from,d.to,(company||{}).gstin||"");
+  const hsnRows=periodHsnOutwardSummary(bills,d.from,d.to);
+  return `<div class="card"><h2>Compliance &amp; GST Statutory Reports — Period</h2>
+    <p class="mut">Segregated statutory filing exports (GSTR-1, GSTR-3B, HSN Summary, and TallyPrime XML) for your CA and GST portal filing.</p>
+    <div class="g"><div><label>From</label><input id="rf" type="date" value="${esc(d.from)}"></div><div><label>To</label><input id="rt" type="date" value="${esc(d.to)}"></div></div>
+    <div class="row">
+      <button class="b" onclick="repApply()">Apply period</button>
+      <button class="b s" onclick="exportGstr1()">Download GSTR-1 CSV</button>
+      <button class="b s" onclick="exportGstr3b()">Download GSTR-3B CSV</button>
+      <button class="b s" onclick="exportTallyXml()">Download Tally XML</button>
+      <button class="b s" onclick="goTab('ewayHub','dashboard')">E-Way &amp; Challan Compliance →</button>
+    </div>
+  </div>
+  <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">GSTR-3B Monthly Tax &amp; ITC Summary (${dfmt(d.from)} – ${dfmt(d.to)})</h2><button class="b s" onclick="exportGstr3b()">Download GSTR-3B CSV</button></div>
+    <div class="tw"><table><tr><th>Section</th><th>Taxable (₹)</th><th>CGST (₹)</th><th>SGST (₹)</th><th>IGST (₹)</th><th>Total Tax (₹)</th></tr>
+    <tr><td><b>3.1 Outward Supplies (Net of CN/DN)</b></td><td>${fmt(g3b.out.taxable)}</td><td>${fmt(g3b.out.cgst)}</td><td>${fmt(g3b.out.sgst)}</td><td>${fmt(g3b.out.igst)}</td><td><b>${fmt(g3b.out.totalTax)}</b></td></tr>
+    <tr><td><b>4.A Eligible Input Tax Credit (Purchases)</b></td><td>${fmt(g3b.itc.taxable)}</td><td>${fmt(g3b.itc.cgst)}</td><td>${fmt(g3b.itc.sgst)}</td><td>${fmt(g3b.itc.igst)}</td><td><b>${fmt(g3b.itc.totalTax)}</b></td></tr>
+    <tr style="background:var(--head)"><td><b>Net GST Payable / (Excess ITC)</b></td><td>–</td><td>${fmt(g3b.net.cgst)}</td><td>${fmt(g3b.net.sgst)}</td><td>${fmt(g3b.net.igst)}</td><td><b>${fmt(g3b.net.totalTax)}</b></td></tr>
+    </table></div>
+  </div>
+  <div class="card"><h2>HSN-Wise Outward Tax Summary — GSTR-1 Table 12 (${hsnRows.length})</h2>
+    <div class="tw"><table><tr><th>HSN / SAC</th><th>GST %</th><th>Total Qty</th><th>Taxable (₹)</th><th>CGST (₹)</th><th>SGST (₹)</th><th>IGST (₹)</th><th>Total Tax (₹)</th></tr>
+    ${hsnRows.map(h=>`<tr><td><b>${esc(h.hsn)}</b></td><td>${pct(h.gst)}%</td><td>${rnd(h.qty)}</td><td>${fmt(h.taxable)}</td><td>${fmt(h.cgst)}</td><td>${fmt(h.sgst)}</td><td>${fmt(h.igst)}</td><td><b>${fmt(money(h.cgst+h.sgst+h.igst))}</b></td></tr>`).join("")||`<tr><td colspan="8">No GST bills in the selected period.</td></tr>`}
+    </table></div>
+  </div>`;
+}
 
 </script></body></html>
