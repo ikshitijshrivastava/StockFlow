@@ -38,6 +38,7 @@ node tests/test_round31.js
 node tests/test_round32.js
 node tests/test_round33.js
 node tests/test_round34.js
+node tests/test_round35.js
 node tests/smoke-screens.js
 rm -f app.js
 echo "ALL CHECKS PASSED"
