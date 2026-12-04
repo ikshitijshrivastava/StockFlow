@@ -5,3 +5,8 @@ compatibility_date = "2026-01-01"
 [vars]
 PROJECT_ID = "your-firebase-project-id"
 GATEWAY_MODE = "manual"
+
+# Optional free Cloudflare KV namespace for persistent webhook deduplication across cold starts:
+# [[kv_namespaces]]
+# binding = "BILLING_KV"
+# id = "your-kv-namespace-id"

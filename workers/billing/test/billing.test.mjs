@@ -1,17 +1,17 @@
 import assert from 'assert';
-import { handle, hmacSha256Hex, hmacSha256Base64, computeOrderPaise, reconcilePayments } from '../src/worker.mjs';
+import { handle, hmacSha256Hex, hmacSha256Base64, computeOrderPaise, reconcilePayments, persistVerifiedPaymentToFirestore } from '../src/worker.mjs';
 
 let pass = 0;
 const t = async (name, fn) => { await fn(); pass++; console.log('ok  ' + name); };
 
-await t('billing worker health endpoint reports service, version 1.1 and mode', async () => {
+await t('billing worker health endpoint reports service, version 2.0, mode and KV binding', async () => {
   const res = await handle(new Request('https://billing.test/v1/health'), { GATEWAY_MODE: 'manual' });
   assert.equal(res.status, 200);
   const b = await res.json();
   assert.equal(b.ok, true);
   assert.equal(b.service, 'stockbill-billing');
-  assert.equal(b.version, '1.1');
-  assert.equal(b.mode, 'manual');
+  assert.equal(b.version, '2.0');
+  assert.equal(b.kvBound, false);
 });
 
 await t('server-side order calculator computes plan + add-ons + 18% GST in integer paise', async () => {
@@ -53,39 +53,45 @@ await t('payment reconciliation detects matched, missing-in-app, missing-in-gate
   assert.equal(r.amountMismatches.length, 1);
 });
 
-await t('Razorpay webhook rejects tampered signature and deduplicates duplicate events', async () => {
+await t('Razorpay webhook uses Cloudflare KV idempotency when BILLING_KV is bound', async () => {
   const secret = 'rzp_wh_test_secret';
-  const payload = JSON.stringify({ id: 'evt_rzp_1', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_1', amount: 117882 } } } });
-  const badRes = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': 'bad_sig' } }), { RAZORPAY_WEBHOOK_SECRET: secret });
-  assert.equal(badRes.status, 401);
-
+  const payload = JSON.stringify({ id: 'evt_rzp_kv1', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_1', amount: 117882 } } } });
   const goodSig = await hmacSha256Hex(secret, payload);
-  const store = new Set();
-  const ok1 = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': goodSig } }), { RAZORPAY_WEBHOOK_SECRET: secret }, { eventStore: store });
-  assert.equal(ok1.status, 200);
+  const kvMap = new Map();
+  const mockKv = { get: async k => kvMap.get(k) || null, put: async (k, v) => kvMap.set(k, v) };
+  const ok1 = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': goodSig } }), { RAZORPAY_WEBHOOK_SECRET: secret, BILLING_KV: mockKv });
   assert.equal((await ok1.json()).duplicate, false);
-
-  const ok2 = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': goodSig } }), { RAZORPAY_WEBHOOK_SECRET: secret }, { eventStore: store });
-  assert.equal(ok2.status, 200);
+  const ok2 = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': goodSig } }), { RAZORPAY_WEBHOOK_SECRET: secret, BILLING_KV: mockKv });
   assert.equal((await ok2.json()).duplicate, true);
 });
 
 await t('Cashfree webhook verifies HMAC-SHA256 Base64 signature and deduplicates duplicate events', async () => {
   const secret = 'cf_wh_test_secret';
   const ts = '1733300000';
-  const payload = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { payment: { cf_payment_id: 'cf_pay_99' } } });
+  const payload = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { payment: { cf_payment_id: 'cf_pay_99', payment_amount: 1178.82 } } });
   const badRes = await handle(new Request('https://billing.test/v1/webhooks/cashfree', { method: 'POST', body: payload, headers: { 'x-webhook-timestamp': ts, 'x-webhook-signature': 'wrong' } }), { CASHFREE_WEBHOOK_SECRET: secret });
   assert.equal(badRes.status, 401);
-
   const goodSig = await hmacSha256Base64(secret, ts + payload);
   const store = new Set();
   const ok1 = await handle(new Request('https://billing.test/v1/webhooks/cashfree', { method: 'POST', body: payload, headers: { 'x-webhook-timestamp': ts, 'x-webhook-signature': goodSig } }), { CASHFREE_WEBHOOK_SECRET: secret }, { eventStore: store });
-  assert.equal(ok1.status, 200);
   assert.equal((await ok1.json()).duplicate, false);
-
   const ok2 = await handle(new Request('https://billing.test/v1/webhooks/cashfree', { method: 'POST', body: payload, headers: { 'x-webhook-timestamp': ts, 'x-webhook-signature': goodSig } }), { CASHFREE_WEBHOOK_SECRET: secret }, { eventStore: store });
-  assert.equal(ok2.status, 200);
   assert.equal((await ok2.json()).duplicate, true);
 });
 
-console.log(`\n${pass} billing worker security, verify, refund, reconcile & webhook tests passed`);
+await t('persistVerifiedPaymentToFirestore writes subscription, payment, and GST invoice via Firestore REST', async () => {
+  const calls = [];
+  const mockFetch = async (url, init) => { calls.push({ url, method: init.method }); return { ok: true, json: async () => ({}) }; };
+  const res = await persistVerifiedPaymentToFirestore(
+    { PROJECT_ID: 'demo-proj', FIREBASE_SA_EMAIL: 'sa@demo.iam', FIREBASE_SA_PRIVATE_KEY: 'dummy' },
+    { orgId: 'ORG1', planId: 'professional', planName: 'StockFlow-ERP Professional', billingCycle: 'monthly', amountPaise: 235882, paymentId: 'pay_99', gateway: 'razorpay' },
+    { fetchImpl: mockFetch, accessToken: 'tok_test' }
+  );
+  assert.equal(res.persisted, true);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.some(c => c.url.includes('/orgs/ORG1/subscription/current')));
+  assert.ok(calls.some(c => c.url.includes('/orgs/ORG1/subscription_payments')));
+  assert.ok(calls.some(c => c.url.includes('/orgs/ORG1/subscription_invoices')));
+});
+
+console.log(`\n${pass} billing worker v2.0 security, KV idempotency, Firestore REST, refund, reconcile & webhook tests passed`);

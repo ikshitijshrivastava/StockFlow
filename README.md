@@ -33,3 +33,5 @@ See `HANDOVER.md`.
 - **Build 54 Final Completion of Build 50 Roadmap (`StockFlow-ERP`):** See `RELEASE-26.md`.
 - **Build 55 Performance, UPI QR Invoices & Counter UX (`StockFlow-ERP`):** See `RELEASE-27.md`.
 - **Bank Statement Upload & Reconciliation V1 (`StockFlow-ERP`):** See `RELEASE-28.md`.
+- **Build 57 GSTR-2B ITC Reconciliation & 30-Day e-Invoice IRN Watchdog (`StockFlow-ERP`):** See `RELEASE-29.md`.
+- **Build 58 Unified Complete Build — All 4 Prompts (`StockFlow-ERP`):** See `RELEASE-30.md`.

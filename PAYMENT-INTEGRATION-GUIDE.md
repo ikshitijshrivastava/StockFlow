@@ -19,3 +19,7 @@ When you are ready for automated card/UPI/netbanking checkout, deploy `workers/b
 ## Security Architecture
 - Gateway API secrets (`RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `CASHFREE_SECRET_KEY`, `CASHFREE_WEBHOOK_SECRET`) are stored **only** in Cloudflare Worker Secrets—never in `index.html` or GitHub.
 - Subscriptions are **never** activated solely from a browser success callback; activation requires a cryptographically verified webhook or explicit Platform Owner verification.
+
+## Billing Worker v2.0 (Persistent KV + Automatic Firestore Activation)
+- Bind a free Cloudflare KV namespace as `BILLING_KV` in `workers/billing/wrangler.toml` so webhook event IDs persist across Worker cold starts (30-day TTL).
+- To enable automatic subscription activation on verified Razorpay/Cashfree webhooks (zero paid Firebase Blaze functions needed), add `FIREBASE_SA_EMAIL` and `FIREBASE_SA_PRIVATE_KEY` as Cloudflare Worker Secrets—`persistVerifiedPaymentToFirestore()` updates `subscription/current`, logs `subscription_payments`, and issues a GST `subscription_invoices` record automatically.

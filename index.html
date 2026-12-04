@@ -324,7 +324,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:false,purchase:false,reports:false,setup:false},navHistory=[],permPrompt=null,isLoadingData=false,stockFullLoaded=false,serialSearchQ="",bankReconState={reconciled:{}},bankRows=[],bankFileName="",bankFilter="all",bankEditIdx=null,viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:false,purchase:false,reports:false,setup:false},navHistory=[],permPrompt=null,isLoadingData=false,stockFullLoaded=false,serialSearchQ="",bankReconState={reconciled:{}},bankRows=[],bankFileName="",bankFilter="all",bankEditIdx=null,g2bRecon=null,g2bFileName="",g2bFilter="all",expenses=[],expFilter={cat:"",mode:"",q:""},cbTab="cash",legalProfile={},publicLeads=[],viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -370,7 +370,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;stockFullLoaded=false;bankReconState={reconciled:{}};bankRows=[];bankFileName="";bankFilter="all";bankEditIdx=null;products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];viewingSubInv=null;inspectSubOrgId=null;inspectSubHist=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;stockFullLoaded=false;bankReconState={reconciled:{}};bankRows=[];bankFileName="";bankFilter="all";bankEditIdx=null;g2bRecon=null;g2bFileName="";g2bFilter="all";expenses=[];expFilter={cat:"",mode:"",q:""};products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];viewingSubInv=null;inspectSubOrgId=null;inspectSubHist=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -431,7 +431,7 @@ async function loginView(m,bad){
   let first=false;
   try{first=!(await db.doc("meta/platform").get()).exists&&!(await db.doc("meta/setup").get()).exists}catch(e){}
   if(!plansCatalogue.length){
-    try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl}catch(e){plansCatalogue=DEFAULT_PLANS}
+    try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl;if(pl.exists&&pl.data().legalProfile)legalProfile=pl.data().legalProfile}catch(e){plansCatalogue=DEFAULT_PLANS}
   }
   const topNav=`<div class="topbar"><header><div class="hd-brand"><div class="hd-txt"><b>StockFlow-ERP</b><small>GST Billing · Inventory · Rule 55 E-Way · EPC</small></div></div>
     <div class="hd-acts">
@@ -440,6 +440,10 @@ async function loginView(m,bad){
       <button class="b s" onclick="publicPage='pricing';loginView()">Pricing</button>
       <button class="b" style="background:#fff;color:var(--pri);border-color:#fff" onclick="startDemoMode()">Try Demo</button>
     </div></header></div>`;
+  if(["privacy","terms","refund","contact"].includes(publicPage)){
+    $("#app").innerHTML=topNav+publicLegalPageHtml(publicPage)+publicFooterHtml();
+    return;
+  }
   if(publicPage==="landing"){
     $("#app").innerHTML=topNav+`<div class="hero">
       <div class="hero-box"><h1>Modern GST Billing, Inventory &amp; Rule 55 ERP for Indian Businesses</h1>
@@ -452,7 +456,7 @@ async function loginView(m,bad){
         <div class="card"><h3>Rule 55 EPC &amp; E-Way Bill Engine</h3><p class="mut">Multi-batch project dispatches, 3-copy Rule 55 challans, returnable site tools, and NIC v1.03 E-Way Bill lifecycle.</p></div>
         <div class="card"><h3>AI Purchase Invoice Reader</h3><p class="mut">Upload Tally, Busy, Zoho, or scanned PDF/photo supplier bills to auto-extract items, HSN, and GST into Purchase drafts.</p></div>
       </div>
-    </div>`;
+    </div>`+publicFooterHtml();
     return;
   }
   if(publicPage==="pricing"){
@@ -494,9 +498,9 @@ async function loginView(m,bad){
           <div><label>Email</label><input id="tr_em" type="email" placeholder="you@company.com"></div>
           <div><label>Preferred Plan</label><select id="tr_plan">${plans.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>
         </div>
-        <div class="row"><button class="b" onclick="submitTrialInquiry()">Request 14-Day Free Trial</button><button class="b s" onclick="startDemoMode()">Or Try Live Demo First</button></div>
+        <div class="row"><button class="b" onclick="submitTrialInquiry()">Submit 14-Day Free Trial Request</button><button class="b s" onclick="startDemoMode()">Or Try Live Demo First</button></div>
       </div>
-    </div>`;
+    </div>`+publicFooterHtml();
     return;
   }
   $("#app").innerHTML=topNav+`<div class="login card"><h2>Sign in to StockFlow-ERP</h2>
@@ -508,7 +512,7 @@ async function loginView(m,bad){
   ${first?`<button class="b s" onclick="setup()">Create platform owner</button>`:""}
   ${auth.currentUser?`<button class="b s" onclick="auth.signOut()">Log out</button>`:""}</div>
   <div class="row" style="margin-top:8px"><button class="b s" style="font-size:12px;padding:6px 10px;min-height:34px" onclick="publicPage='landing';loginView()">Product Overview</button><button class="b s" style="font-size:12px;padding:6px 10px;min-height:34px" onclick="publicPage='pricing';loginView()">View Pricing &amp; Plans</button></div>
-  ${first?`<p class="mut">Fresh install: this first account becomes the platform owner who creates organisations and switches modules on or off.</p>`:""}</div>`;
+  ${first?`<p class="mut">Fresh install: this first account becomes the platform owner who creates organisations and switches modules on or off.</p>`:""}</div>`+publicFooterHtml();
 }
 function claimView(l){
   $("#app").innerHTML=`<div class="login card"><h2>Upgrade to multi-organisation</h2>
@@ -591,7 +595,8 @@ async function loadAll(){
   P.push((async()=>{try{const ewb=await O("eway_bills").orderBy("generatedAt","desc").limit(500).get();ewayBills=ewb.docs.map(d=>({id:d.id,...d.data()}))}catch(e){ewayBills=[]}})());
   P.push((async()=>{try{const ec=await D("settings/ewayConfig").get();ewayConfig=ec.exists?ec.data():{}}catch(e){ewayConfig={}}})());
   P.push((async()=>{try{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))}catch(e){quotes=[]}})());
-  P.push((async()=>{try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl}catch(e){plansCatalogue=DEFAULT_PLANS}})());
+  P.push((async()=>{try{const ex=await O("expenses").orderBy("at","desc").limit(1000).get();expenses=ex.docs.map(d=>({id:d.id,...d.data()}))}catch(e){expenses=[]}})());
+  P.push((async()=>{try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl;if(pl.exists&&pl.data().legalProfile)legalProfile=pl.data().legalProfile}catch(e){plansCatalogue=DEFAULT_PLANS}})());
   P.push((async()=>{try{const ad=await db.doc("meta/addons").get();addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS}catch(e){addonsCatalogue=DEFAULT_ADDONS}})());
   P.push((async()=>{try{const sb=await D("subscription/current").get();orgSub=sb.exists?sb.data():null}catch(e){orgSub=null}})());
   P.push((async()=>{try{const sh=await O("subscription_history").orderBy("at","desc").limit(50).get();subHistory=sh.docs.map(d=>({id:d.id,...d.data()}))}catch(e){subHistory=[]}})());
@@ -618,6 +623,7 @@ async function reloadCollections(cols){
     if(set.has("purchases")&&has("purchase"))P.push((async()=>{const p=await O("purchases").orderBy("at","desc").limit(1000).get();purchases=p.docs.map(d=>({id:d.id,...d.data()}))})());
     if(set.has("quotes"))P.push((async()=>{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))})());
     if(set.has("bankRecon"))P.push((async()=>{try{const br=await D("settings/bankRecon").get();bankReconState=br.exists&&br.data()?br.data():{reconciled:{}}}catch(e){}})());
+    if(set.has("expenses"))P.push((async()=>{const ex=await O("expenses").orderBy("at","desc").limit(1000).get();expenses=ex.docs.map(d=>({id:d.id,...d.data()}))})());
     await Promise.all(P);
   }finally{isLoadingData=false}
   draw();
@@ -652,6 +658,7 @@ function tabsFor(){
   t.push({k:"reports",l:"Business Reports",on:repOn});
   t.push({k:"payRecv",l:"Payments & Receivables",on:cardOn("payRecv")&&(repOn||allow("bills","billing",canBill())||purOn)});
   t.push({k:"bankRecon",l:"Bank Reconciliation",on:repOn||allow("bills","billing",canBill())||purOn});
+  t.push({k:"expenses",l:"Expenses & Cash Book",on:repOn||allow("bills","billing",canBill())||purOn});
   t.push({k:"gstReports",l:"GST & Compliance Reports",on:repOn||allow("bills","billing",canBill())||isCA});
   const bOn=allow("backup",null,isAdmin());
   const uOn=allow("users","users",isAdmin());
@@ -700,7 +707,7 @@ function draw(){
   syncDrafts();applyLook();
   const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,bankRecon:bankReconView,gstReports:gstReportsView,subscription:subscriptionView,saas:saasOwnerView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,bankRecon:bankReconView,expenses:expensesView,gstReports:gstReportsView,subscription:subscriptionView,saas:saasOwnerView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   let navHtml="",sideHtml="";
   if(!orgId){
     navHtml=`<nav>${ts.map(t=>`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`).join("")}</nav>`;
@@ -1191,6 +1198,16 @@ function challanDetail(){
   <div class="tw"><table><tr><th>Item</th><th>Pending</th>${showRet?"<th>Return now</th>":""}${showBill?"<th>Billed now</th>":""}</tr>
   ${c.lines.map((l,i)=>`<tr><td>${esc(l.name)}</td><td>${pend(l)}</td>${showRet?`<td><input id="rt${i}" type="number" min="0" step="any" style="width:90px"></td>`:""}${showBill?`<td><input id="bl${i}" type="number" min="0" step="any" style="width:90px"></td>`:""}</tr>`).join("")}</table></div>
   <div class="row">${showRet?`<button class="b" onclick="recQty('return')">Record return</button>`:""}${showBill?`<button class="b s" onclick="recQty('billed')">Record billed</button>`:""}</div></div>`:""}
+  ${b.irn?`<div class="card" style="margin-top:10px;border-left:5px solid var(--ok)"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>e-Invoice IRN Registered</b><div class="mut" style="word-break:break-all">IRN: <b>${esc(b.irn)}</b></div><div class="mut">Ack No.: <b>${esc(b.ackNo||"-")}</b> · Ack Date: <b>${esc(b.ackDate||"-")}</b></div></div>${b.signedQr?`<div style="background:#fff;padding:4px;border:1px solid var(--line);border-radius:6px">${qrSvgOf(String(b.signedQr).slice(0,220),84)}</div>`:""}</div></div>`:""}
+  ${live&&canEdit()?`<div class="card noprint"><h2>e-Invoice IRP Details (IRN &amp; Ack)</h2>
+    <div class="g">
+      <div><label>IRN (64-char hash)</label><input id="birn_${esc(b.id)}" value="${esc(b.irn||"")}" placeholder="Paste 64-character IRN from IRP"></div>
+      <div><label>Ack No.</label><input id="back_${esc(b.id)}" value="${esc(b.ackNo||"")}" placeholder="Acknowledgement number"></div>
+      <div><label>Ack Date</label><input id="badt_${esc(b.id)}" type="date" value="${esc(b.ackDate||today())}"></div>
+      <div><label>Signed QR Payload (optional)</label><input id="bqr_${esc(b.id)}" value="${esc(b.signedQr||"")}" placeholder="Signed QR string from IRP"></div>
+    </div>
+    <div class="row"><button class="b s" onclick="saveBillIrn('${esc(b.id)}')">Save IRN Details</button></div>
+  </div>`:""}
   <div class="card noprint"><h2>Activity</h2><div class="tw"><table><tr><th>When</th><th>By</th><th>What</th></tr>
   ${(c.log||[]).slice().reverse().map(e=>`<tr><td>${new Date(e.at).toLocaleString()}</td><td>${esc(e.by)}</td><td style="white-space:normal">${esc(e.t)}</td></tr>`).join("")}</table></div></div>`;
 }
@@ -2843,14 +2860,18 @@ function reportsView(){
   const wVal=stockValuationRows(items,balances(),purchases,wName);
   out+=`<div class="card"><div class="kpi-grid">${tile("Receivable (customers owe you)",fmt(recvTotal),"recv")}${tile("Payable (you owe suppliers)",fmt(payTotal),"pay")}${tile("Net",fmt(money(recvTotal-payTotal)),"")}${tile("Inventory Value (W-Avg)",fmt(wVal.totalValue),"")}</div></div>`;
   if(has("billing")){
-    const pnl=tradingPnlSummary(bills,purchases,creditNotes,items,d.from,d.to);
-    out+=`<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Profit &amp; Margin Analysis — Trading P&amp;L (${dfmt(d.from)} – ${dfmt(d.to)})</h2><button class="b s" onclick="exportProfitabilityCsv()">Download P&amp;L CSV</button></div>
+    const pnl=fullPnlSummary(bills,purchases,creditNotes,items,expenses,d.from,d.to);
+    out+=`<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Full Profit &amp; Loss Statement — Gross &amp; Net Profit (${dfmt(d.from)} – ${dfmt(d.to)})</h2><div class="row" style="margin:0;gap:6px"><button class="b s" onclick="goTab('expenses')">+ Record Expense</button><button class="b s" onclick="exportProfitabilityCsv()">Download Full P&amp;L CSV</button></div></div>
       <div class="kpi-grid" style="margin-bottom:10px">
         <div><div class="mut">Net Sales (ex-GST)</div><b>₹${fmt(pnl.netSales)}</b></div>
         <div><div class="mut">Est. COGS (W-Avg Cost)</div><b class="pay">₹${fmt(pnl.cogs)}</b></div>
-        <div><div class="mut">Gross Profit</div><b class="${pnl.grossProfit>=0?"recv":"pay"}">₹${fmt(pnl.grossProfit)}</b></div>
-        <div><div class="mut">Gross Margin</div><b>${pnl.marginPct}%</b></div>
+        <div><div class="mut">Gross Profit (${pnl.marginPct}%)</div><b class="${pnl.grossProfit>=0?"recv":"pay"}">₹${fmt(pnl.grossProfit)}</b></div>
+        <div><div class="mut">Indirect Expenses</div><b class="pay">₹${fmt(pnl.indirectExpenses)}</b></div>
+        <div><div class="mut">Net Profit</div><b class="${pnl.netProfit>=0?"recv":"pay"}" style="font-size:19px">₹${fmt(pnl.netProfit)}</b></div>
+        <div><div class="mut">Net Margin</div><b>${pnl.netMarginPct}%</b></div>
       </div>
+      ${pnl.expenseByCat.length?`<h3 style="margin:8px 0 6px">Indirect Expenses by Category</h3><div class="tw" style="margin-bottom:10px"><table><tr><th>Category</th><th>Entries</th><th>Amount (₹)</th></tr>${pnl.expenseByCat.map(c=>`<tr><td><b>${esc(c.category)}</b></td><td>${c.count}</td><td class="pay"><b>₹${fmt(c.amount)}</b></td></tr>`).join("")}</table></div>`:""}
+      <h3 style="margin:8px 0 6px">Item-Wise Gross Margin</h3>
       <div class="tw"><table><tr><th>Item</th><th>Qty Sold</th><th>Sales (ex-GST)</th><th>W-Avg Cost</th><th>Est. COGS</th><th>Gross Profit</th><th>Margin %</th></tr>
       ${pnl.items.slice(0,25).map(r=>`<tr><td><b>${esc(r.code)}</b><div class="mut">${esc(r.name)}</div></td><td>${r.qty}</td><td>${fmt(r.sales)}</td><td>${fmt(r.avgCost)}</td><td>${fmt(r.cogs)}</td><td class="${r.profit>=0?"recv":"pay"}"><b>${fmt(r.profit)}</b></td><td><b>${r.marginPct}%</b></td></tr>`).join("")||`<tr><td colspan="7">No sales in selected period.</td></tr>`}
       </table></div></div>`;
@@ -3271,7 +3292,7 @@ const BACKUP_ALL_COLLECTIONS=[
   "challans","bills","notes","quotes","projects","eway_bills",
   "purchases","offers","counters","users","audit",
   "staging_vouchers","voucher_keys","vendor_sku_aliases","search_index","audit_logs",
-  "subscription","subscription_history","subscription_payments","subscription_invoices","payment_requests","usage"
+  "expenses","subscription","subscription_history","subscription_payments","subscription_invoices","payment_requests","usage"
 ];
 const BACKUP_ALL_SETTINGS=[
   "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus","settings/bankRecon"
@@ -4606,6 +4627,15 @@ function companyView(){
   <div style="margin-top:8px"><label>Address</label><input id="ka" value="${esc(k.addr)}"></div>
   <div class="g" style="margin-top:8px"><div><label>Pincode</label><input id="kpin" inputmode="numeric" value="${esc(k.pincode)}"></div><div><label>City / place</label><input id="kplace" value="${esc(k.place)}"></div><div style="grid-column:1/-1">${paletteGrid()}</div></div>
   <div class="g" style="margin-top:8px"><div><label>UPI ID</label><input id="kupi" value="${esc(k.upi)}"></div><div><label>Bank name</label><input id="kbank" value="${esc(k.bank)}"></div><div><label>Account no.</label><input id="kacct" value="${esc(k.acct)}"></div><div><label>IFSC</label><input id="kifsc" value="${esc(k.ifsc)}"></div></div>
+  <div class="g" style="margin-top:8px">
+    <div><label>E-Invoicing Applicability (2026 GST Rule)</label>
+      <select id="keinv">
+        <option value="exempt" ${!k.einvoiceMode||k.einvoiceMode==="exempt"?"selected":""}>Exempt (&lt; ₹5 Cr turnover)</option>
+        <option value="gt5cr" ${k.einvoiceMode==="gt5cr"?"selected":""}>Mandatory (₹5–10 Cr turnover)</option>
+        <option value="gt10cr" ${k.einvoiceMode==="gt10cr"?"selected":""}>Mandatory (₹10 Cr+ — Strict 30-Day IRP Limit)</option>
+      </select>
+    </div>
+  </div>
   <div style="margin-top:10px"><label>Company logo (PNG or JPG; it is resized to 256 px)</label>
   <div class="row">${(logoDraft!==undefined?logoDraft:k.logo)?`<img src="${logoDraft!==undefined?logoDraft:k.logo}" alt="logo" style="height:56px;border:1px solid #ddd;border-radius:6px;padding:4px;background:#fff">`:`<span class="mut">No logo yet</span>`}
   <label class="b s" style="cursor:pointer">Choose logo<input type="file" accept="image/png,image/jpeg" style="display:none" onchange="pickLogo(this.files[0])"></label>
@@ -4615,7 +4645,7 @@ function companyView(){
   <div class="tw"><table>${Object.entries(MODS).map(([k,m])=>`<tr><td>${m.label}${m.soon?" <span class='mut'>(coming soon)</span>":""}</td><td class="mut" style="white-space:normal">${m.desc}</td><td>${has(k)?"<span class='badge ok'>Active</span>":"<span class='badge'>Not in plan</span>"}</td></tr>`).join("")}</table></div></div>`;
 }
 window.saveCompany=async()=>{
-  try{const nm=gv("kn").trim();await D("settings/company").set({name:nm,phone:gv("kph").trim(),gstin:gv("kg").trim(),addr:gv("ka").trim(),upi:gv("kupi").trim(),bank:gv("kbank").trim(),acct:gv("kacct").trim(),ifsc:gv("kifsc").trim(),pincode:gv("kpin").trim(),place:gv("kplace").trim(),theme:curTheme(),logo:(logoDraft!==undefined?logoDraft:(company||{}).logo)||null});await audit("Saved","Company",nm,"company details");logoDraft=undefined;themeDraft=undefined;await loadAll();say("Company details saved.")}catch(e){err(e)}
+  try{const nm=gv("kn").trim();await D("settings/company").set({name:nm,phone:gv("kph").trim(),gstin:gv("kg").trim(),addr:gv("ka").trim(),upi:gv("kupi").trim(),bank:gv("kbank").trim(),acct:gv("kacct").trim(),ifsc:gv("kifsc").trim(),pincode:gv("kpin").trim(),place:gv("kplace").trim(),einvoiceMode:gv("keinv")||"exempt",theme:curTheme(),logo:(logoDraft!==undefined?logoDraft:(company||{}).logo)||null});await audit("Saved","Company",nm,"company details");logoDraft=undefined;themeDraft=undefined;await loadAll();say("Company details saved.")}catch(e){err(e)}
 };
 
 /* ---------- PLATFORM CONSOLE (platform owner only) ---------- */
@@ -4945,8 +4975,17 @@ function noteDetail(n){
     <div style="margin-bottom:10px"><label>Party</label><b>${esc(n.party)}</b>${n.gstin?"<br>GSTIN: "+esc(n.gstin):""}${n.addr?"<br>"+esc(n.addr):""}</div>
     <div class="tw"><table class="pr"><tr><th>Reason / Particulars</th><th>HSN</th><th>Taxable</th>${n.inter?"<th>IGST %</th><th>IGST</th>":"<th>CGST %</th><th>CGST</th><th>SGST %</th><th>SGST</th>"}<th>Total</th></tr>
     <tr><td style="white-space:normal">${esc(n.reason)}</td><td>${esc(n.hsn||"-")}</td><td>${fmt(n.taxable)}</td>${n.inter?`<td>${pct(n.gst)}%</td><td>${fmt(n.igst)}</td>`:`<td>${pct(n.gst/2)}%</td><td>${fmt(n.cgst)}</td><td>${pct(n.gst/2)}%</td><td>${fmt(n.sgst)}</td>`}<td><b>${fmt(n.total)}</b></td></tr></table></div>
+    ${n.irn?`<div style="margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:6px;font-size:12px"><b>e-Invoice IRN:</b> <span style="word-break:break-all">${esc(n.irn)}</span> · <b>Ack:</b> ${esc(n.ackNo||"-")} (${esc(n.ackDate||"-")})</div>`:""}
     <div class="sign"><div>Prepared by<br>${esc(n.createdBy)}</div><div></div><div>Authorised signatory</div></div>
-  </div>`;
+  </div>
+  ${(canEdit()||canBill())?`<div class="card noprint"><h2>e-Invoice IRP Details (Credit / Debit Note)</h2>
+    <div class="g">
+      <div><label>IRN (64-char hash)</label><input id="nirn_${esc(n.id)}" value="${esc(n.irn||"")}" placeholder="Paste IRN from IRP"></div>
+      <div><label>Ack No.</label><input id="nack_${esc(n.id)}" value="${esc(n.ackNo||"")}" placeholder="Acknowledgement number"></div>
+      <div><label>Ack Date</label><input id="nadt_${esc(n.id)}" type="date" value="${esc(n.ackDate||today())}"></div>
+    </div>
+    <div class="row"><button class="b s" onclick="saveNoteIrn('${esc(n.id)}')">Save Note IRN</button></div>
+  </div>`:""}`;
 }
 
 /* ---------- PARTY MASTER & PARTY LEDGER ---------- */
@@ -5747,6 +5786,7 @@ const MENU_GROUPS=[
     {sec:"Business Reports",tab:"reports",l:"Business Summary & Stock"},
     {sec:"Business Reports",tab:"payRecv",l:"Payments & Receivables"},
     {sec:"Business Reports",tab:"bankRecon",l:"Bank Reconciliation"},
+    {sec:"Business Reports",tab:"expenses",l:"Expenses & Cash Book"},
     {sec:"Compliance Reports",tab:"gstReports",l:"GST & Statutory (GSTR-1/3B)"},
     {sec:"Compliance Reports",tab:"ewayHub",sub:"dashboard",l:"E-Way & Challan Compliance"},
     {sec:"Compliance Reports",tab:"audit",l:"Audit Log"}
@@ -6718,6 +6758,7 @@ function dashboardView(){
     overdueCnt?`<button class="b s" onclick="goTab('payRecv')" style="border-color:var(--bad);color:var(--bad)">⚠ ${overdueCnt} Overdue Customers</button>`:"",
     expEwb.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--bad);color:var(--bad)">⚠ ${expEwb.length} Expiring E-Way Bills</button>`:"",
     oldCh.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--pay);color:var(--pay)">⚠ ${oldCh.length} Challans 30+ Days Open</button>`:"",
+    (()=>{const irnW=einvoiceIrnWatchdog(bills,creditNotes,(company||{}).einvoiceMode||"exempt",now);return irnW.alerts.length?`<button class="b s" onclick="goTab('gstReports')" style="border-color:${irnW.criticalCount?"var(--bad)":"var(--pay)"};color:${irnW.criticalCount?"var(--bad)":"var(--pay)"}">⚠ ${irnW.alerts.length} Unreported e-Invoice(s)${irnW.criticalCount?" ("+irnW.criticalCount+" Critical)":""}</button>`:""})(),
     !health.ok?`<button class="b s" onclick="goTab('setup')" style="border-color:var(--pay);color:var(--pay)">System Health: ${health.score}/100</button>`:""
   ].filter(Boolean);
 
@@ -6788,7 +6829,9 @@ function gstReportsView(){
     <div class="tw"><table><tr><th>HSN / SAC</th><th>GST %</th><th>Total Qty</th><th>Taxable (₹)</th><th>CGST (₹)</th><th>SGST (₹)</th><th>IGST (₹)</th><th>Total Tax (₹)</th></tr>
     ${hsnRows.map(h=>`<tr><td><b>${esc(h.hsn)}</b></td><td>${pct(h.gst)}%</td><td>${rnd(h.qty)}</td><td>${fmt(h.taxable)}</td><td>${fmt(h.cgst)}</td><td>${fmt(h.sgst)}</td><td>${fmt(h.igst)}</td><td><b>${fmt(money(h.cgst+h.sgst+h.igst))}</b></td></tr>`).join("")||`<tr><td colspan="8">No GST bills in the selected period.</td></tr>`}
     </table></div>
-  </div>`;
+  </div>
+  ${einvoiceWatchdogCardHtml()}
+  ${gstr2bReconCardHtml(d)}`;
 }
 
 
@@ -6872,9 +6915,17 @@ function systemHealthCard(){
 }
 
 window.exportProfitabilityCsv=()=>{
-  const d=repData(),pnl=tradingPnlSummary(bills,purchases,creditNotes,items,d.from,d.to);
-  csvDownload(`Trading_PnL_${d.from}_to_${d.to}.csv`,["Code","Item","Qty Sold","W-Avg Cost","Sales (ex-GST)","Est. COGS","Gross Profit","Margin %"],
-    pnl.items.map(r=>[r.code,r.name,r.qty,r.avgCost,r.sales,r.cogs,r.profit,r.marginPct]));
+  const d=repData(),pnl=fullPnlSummary(bills,purchases,creditNotes,items,expenses,d.from,d.to);
+  const rows=[
+    ["SUMMARY","Net Sales (ex-GST)","","",pnl.netSales,"","",""],
+    ["SUMMARY","Estimated COGS (W-Avg)","","","","",pnl.cogs,""],
+    ["SUMMARY","Gross Profit","","","","",pnl.grossProfit,pnl.marginPct+"%"],
+    ["SUMMARY","Indirect Expenses","","","","",pnl.indirectExpenses,""],
+    ["SUMMARY","Net Profit","","","","",pnl.netProfit,pnl.netMarginPct+"%"],
+    ...pnl.expenseByCat.map(c=>["EXPENSE",c.category,c.count,"","","",-c.amount,""]),
+    ...pnl.items.map(r=>[r.code,r.name,r.qty,r.avgCost,r.sales,r.cogs,r.profit,r.marginPct+"%"])
+  ];
+  csvDownload(`Full_PnL_${d.from}_to_${d.to}.csv`,["Code / Type","Item / Category","Qty / Count","W-Avg Cost","Sales (ex-GST)","Est. COGS","Profit / Amount","Margin %"],rows);
 };
 window.exportPartyStatement=pid=>{
   const p=parties.find(x=>x.id===pid);if(!p)return;
@@ -7237,7 +7288,7 @@ window.submitAddonRequest=async addonId=>{
 window.loadSaasData=async()=>{
   try{
     const [pl,ad]=await Promise.all([db.doc("meta/plans").get(),db.doc("meta/addons").get()]);
-    plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl;
+    plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl;if(pl.exists&&pl.data().legalProfile)legalProfile=pl.data().legalProfile;
     addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS;
     const reqs=[],pays=[];
     for(const o of (orgsList||[]).slice(0,40)){
@@ -7252,6 +7303,10 @@ window.loadSaasData=async()=>{
     }
     allPayRequests=reqs;
     allSubPayments=pays.sort((a,b)=>(b.at||0)-(a.at||0));
+    try{
+      const ld=await db.collection("public_leads").orderBy("at","desc").limit(50).get();
+      publicLeads=ld.docs.map(d=>({id:d.id,...d.data()}));
+    }catch(_){publicLeads=[]}
   }catch(e){console.warn("loadSaasData",e)}
 };
 
@@ -7324,6 +7379,8 @@ function saasOwnerView(){
     <p class="mut">Leave blank to use zero-fee <b>Manual UTR Verification</b>. When you deploy <code>workers/billing</code> on Cloudflare Workers with Razorpay or Cashfree secrets, enter its URL here to enable online checkout buttons.</p>
     <div class="fg-grid"><div class="fg-pair"><label>Billing Worker URL (https://stockbill-billing....workers.dev)</label><div class="fg-in"><input id="bw_url" value="${esc(billingWorkerUrl)}" placeholder="https://stockbill-billing.yourname.workers.dev"><button class="b s" onclick="saveBillingWorkerUrl()">Save URL</button></div></div></div>
   </div>
+  ${trialLeadQueueCardHtml()}
+  ${ownerLegalProfileCardHtml()}
   <div class="card"><h2>All-Organisation Subscription Payment History (${allSubPayments.length})</h2>
     <div class="tw"><table><tr><th>Date</th><th>Organisation</th><th>Plan / Note</th><th>UTR / Ref</th><th>Amount (₹)</th><th>Status</th></tr>
     ${allSubPayments.slice(0,30).map(p=>`<tr><td>${new Date(p.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(p.orgName||p.oid)}</b></td><td style="white-space:normal">${esc(p.planName||p.note||"-")}</td><td>${esc(p.utr||"-")}</td><td><b>₹${fmt(p.amount||0)}</b></td><td><span class="badge ${p.status==="paid"?"ok":"x"}">${esc(p.status||"paid")}</span></td></tr>`).join("")||`<tr><td colspan="6"><div class="empty-st">No subscription payments recorded yet across organisations.</div></td></tr>`}</table></div>
@@ -7473,13 +7530,24 @@ function subInvoiceDetailView(inv){
   </div>`;
 }
 
-window.submitTrialInquiry=()=>{
+window.submitTrialInquiry=async()=>{
   const biz=gv("tr_biz").trim(),name=gv("tr_name").trim(),ph=gv("tr_ph").trim(),em=gv("tr_em").trim(),pid=gv("tr_plan")||"professional";
-  if(!biz||!name||(!ph&&!em))return loginView("Enter Business Name, Your Name, and Phone or Email to start your 14-day trial.",true);
-  const plan=(plansCatalogue.find(p=>p.id===pid)||DEFAULT_PLANS[1]);
-  const msg=encodeURIComponent(`Hello StockFlow-ERP Team,\nI would like to start a 14-Day Free Trial:\nBusiness: ${biz}\nName: ${name}\nPhone: ${ph}\nEmail: ${em}\nPlan: ${plan.name}`);
-  window.open("https://wa.me/?text="+msg,"_blank");
-  loginView(`Trial request prepared for ${biz} (${plan.name}). Send the pre-filled WhatsApp message or try Demo Mode right now!`,false);
+  let lead;
+  try{
+    const plan=(plansCatalogue.find(p=>p.id===pid)||DEFAULT_PLANS[1]);
+    lead=buildTrialLeadRecord({businessName:biz,contactName:name,phone:ph,email:em,planId:plan.id,planName:plan.name},Date.now());
+  }catch(e){return loginView(e.message,true)}
+  let savedToQueue=false;
+  try{
+    await db.collection("public_leads").add(lead);
+    savedToQueue=true;
+  }catch(_){}
+  const msg=encodeURIComponent(`Hello StockFlow-ERP Team,\nI would like to start a 14-Day Free Trial:\nBusiness: ${lead.businessName}\nName: ${lead.contactName}\nPhone: ${lead.phone}\nEmail: ${lead.email}\nPlan: ${lead.planName}`);
+  if(!savedToQueue)window.open("https://wa.me/?text="+msg,"_blank");
+  publicPage="login";
+  loginView(savedToQueue
+    ?`Thank you! Your 14-day free trial request for ${lead.businessName} (${lead.planName}) has been submitted to the StockFlow-ERP team. You can also explore Live Demo Mode right now!`
+    :`Trial request prepared for ${lead.businessName} (${lead.planName}). Send the pre-filled WhatsApp message or try Demo Mode right now!`,false);
 };
 
 window.requestSubCancel=async()=>{
@@ -8626,5 +8694,668 @@ function permDeniedBanner(){
     </div>
   </div>`;
 }
+
+
+/*PURE37-BEGIN*/
+/* ---------- BUILD 57: 2026 GST COMPLIANCE PRO — GSTR-2B ITC RECONCILIATION & 30-DAY E-INVOICE IRN WATCHDOG (pure, tested in tests/test_round37.js) ---------- */
+function normGstInvNo(s){
+  return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/^0+/,"");
+}
+
+function parseGstr2bJson(obj){
+  const out=[];
+  const root=(obj&&obj.data&&obj.data.docdata)?obj.data.docdata:(obj&&obj.docdata?obj.docdata:obj);
+  const b2b=(root&&Array.isArray(root.b2b))?root.b2b:[];
+  b2b.forEach(sup=>{
+    const gstin=String(sup.ctin||sup.gstin||"").trim().toUpperCase();
+    const supplier=String(sup.trdnm||sup.name||gstin).trim();
+    (sup.inv||[]).forEach(inv=>{
+      const invNo=String(inv.inum||inv.invNo||"").trim();
+      const dt=parseIndianBankDate(inv.dt||inv.date||"");
+      let taxable=0,igst=0,cgst=0,sgst=0;
+      if(Array.isArray(inv.items)&&inv.items.length){
+        inv.items.forEach(it=>{
+          taxable+=Number(it.txval)||0;
+          igst+=Number(it.igst)||0;
+          cgst+=Number(it.cgst)||0;
+          sgst+=Number(it.sgst)||0;
+        });
+      }else{
+        taxable=Number(inv.txval||inv.taxable||0);
+        igst=Number(inv.igst||0);
+        cgst=Number(inv.cgst||0);
+        sgst=Number(inv.sgst||0);
+      }
+      const totalTax=money(igst+cgst+sgst);
+      if(gstin||invNo)out.push({gstin,supplier,invNo,date:dt,taxable:money(taxable),igst:money(igst),cgst:money(cgst),sgst:money(sgst),totalTax,total:money(taxable+totalTax)});
+    });
+  });
+  return out;
+}
+
+function parseGstr2bGrid(grid){
+  if(!Array.isArray(grid)||!grid.length)return [];
+  let hIdx=-1,c={gstin:-1,sup:-1,inv:-1,dt:-1,taxable:-1,igst:-1,cgst:-1,sgst:-1,tot:-1};
+  for(let r=0;r<Math.min(grid.length,25);r++){
+    const row=(grid[r]||[]).map(x=>fzNorm(x));
+    const fi=rx=>row.findIndex(x=>rx.test(x));
+    const gi=fi(/gstin|ctin/),ii=fi(/invoice.*num|inv.*no|inum|bill.*no/);
+    if(gi>=0&&ii>=0){
+      hIdx=r;
+      c={
+        gstin:gi,
+        sup:fi(/trade|legal|supplier|party|name/),
+        inv:ii,
+        dt:fi(/invoice.*date|inv.*date|date/),
+        taxable:fi(/taxable/),
+        igst:fi(/integrated|igst/),
+        cgst:fi(/central|cgst/),
+        sgst:fi(/state|ut|sgst/),
+        tot:fi(/invoice.*value|total/)
+      };
+      break;
+    }
+  }
+  if(hIdx<0)return [];
+  const out=[];
+  for(let r=hIdx+1;r<grid.length;r++){
+    const row=grid[r]||[];
+    const gstin=String(row[c.gstin]??"").trim().toUpperCase();
+    const invNo=String(row[c.inv]??"").trim();
+    if(!gstin&&!invNo)continue;
+    if(!/[0-9]{2}[A-Z]{5}[0-9]{4}/.test(gstin)&&!invNo)continue;
+    const supplier=c.sup>=0?String(row[c.sup]??"").trim():gstin;
+    const dt=c.dt>=0?parseIndianBankDate(row[c.dt]):"";
+    const taxable=c.taxable>=0?parseIndianAmount(row[c.taxable]):0;
+    const igst=c.igst>=0?parseIndianAmount(row[c.igst]):0;
+    const cgst=c.cgst>=0?parseIndianAmount(row[c.cgst]):0;
+    const sgst=c.sgst>=0?parseIndianAmount(row[c.sgst]):0;
+    const totalTax=money(igst+cgst+sgst);
+    const total=c.tot>=0&&parseIndianAmount(row[c.tot])>0?parseIndianAmount(row[c.tot]):money(taxable+totalTax);
+    out.push({gstin,supplier:supplier||gstin,invNo,date:dt,taxable,igst,cgst,sgst,totalTax,total});
+  }
+  return out;
+}
+
+function reconcileGstr2b(g2bRows,purchaseList,from,to){
+  const inWin=dt=>!dt||((!from||dt>=from)&&(!to||dt<=to));
+  const appRows=(purchaseList||[]).filter(p=>p&&p.status!=="cancelled"&&inWin(p.invoiceDate||p.date||"")).map(p=>{
+    let taxP=0,taxableP=0;
+    (p.lines||[]).forEach(l=>{
+      const q=Number(l.received||l.ordered||0),r=Number(l.rate||0),g=Number(l.gst||0);
+      const txb=toPaise(q*r);
+      taxableP+=txb;
+      taxP+=Math.round((txb*g)/100);
+    });
+    const taxable=Math.round(taxableP)/100,totalTax=Math.round(taxP)/100;
+    return {
+      id:p.id||"",no:p.no||"",invNo:String(p.invoiceNo||p.no||"").trim(),
+      date:p.invoiceDate||p.date||"",supplier:p.supplier||"",
+      gstin:String(p.gstin||"").trim().toUpperCase(),
+      taxable,totalTax,total:money(taxable+totalTax)
+    };
+  });
+  const keyOf=(gstin,inv)=>`${String(gstin||"").toUpperCase()}|${normGstInvNo(inv)}`;
+  const map2b=new Map();
+  (g2bRows||[]).forEach((r,idx)=>{
+    const k=keyOf(r.gstin,r.invNo);
+    if(!map2b.has(k))map2b.set(k,[]);
+    map2b.get(k).push({...r,_used:false,_idx:idx});
+  });
+  const matched=[],mismatch=[],onlyInApp=[],onlyIn2b=[];
+  appRows.forEach(a=>{
+    const k=keyOf(a.gstin,a.invNo);
+    const cand=(map2b.get(k)||[]).find(x=>!x._used);
+    if(!cand){
+      onlyInApp.push({bucket:"onlyInApp",gstin:a.gstin,supplier:a.supplier,invNo:a.invNo,date:a.date,appTaxable:a.taxable,appTax:a.totalTax,g2bTaxable:0,g2bTax:0,taxDiff:a.totalTax,poNo:a.no});
+      return;
+    }
+    cand._used=true;
+    const txbDiff=money(a.taxable-cand.taxable);
+    const taxDiff=money(a.totalTax-cand.totalTax);
+    if(Math.abs(txbDiff)<=1.0&&Math.abs(taxDiff)<=1.0){
+      matched.push({bucket:"matched",gstin:a.gstin,supplier:a.supplier||cand.supplier,invNo:a.invNo,date:a.date||cand.date,appTaxable:a.taxable,appTax:a.totalTax,g2bTaxable:cand.taxable,g2bTax:cand.totalTax,taxDiff,poNo:a.no});
+    }else{
+      mismatch.push({bucket:"mismatch",gstin:a.gstin,supplier:a.supplier||cand.supplier,invNo:a.invNo,date:a.date||cand.date,appTaxable:a.taxable,appTax:a.totalTax,g2bTaxable:cand.taxable,g2bTax:cand.totalTax,taxDiff,poNo:a.no});
+    }
+  });
+  map2b.forEach(list=>{
+    list.forEach(r=>{
+      if(!r._used){
+        onlyIn2b.push({bucket:"onlyIn2b",gstin:r.gstin,supplier:r.supplier,invNo:r.invNo,date:r.date,appTaxable:0,appTax:0,g2bTaxable:r.taxable,g2bTax:r.totalTax,taxDiff:money(-r.totalTax),poNo:""});
+      }
+    });
+  });
+  return {
+    matched,mismatch,onlyInApp,onlyIn2b,
+    all:[...mismatch,...onlyInApp,...onlyIn2b,...matched],
+    safeItc:money(matched.reduce((a,x)=>a+x.g2bTax,0)),
+    atRiskItc:money(onlyInApp.reduce((a,x)=>a+x.appTax,0)+mismatch.reduce((a,x)=>a+Math.abs(x.taxDiff),0))
+  };
+}
+
+function einvoiceIrnWatchdog(billList,noteList,einvoiceMode,nowMs){
+  const mode=String(einvoiceMode||"exempt");
+  if(mode==="exempt")return {mode,alerts:[],criticalCount:0,warningCount:0};
+  const now=nowMs||Date.now();
+  const isB2B=g=>/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i.test(String(g||"").trim());
+  const alerts=[];
+  const checkDoc=(kind,id,no,date,party,gstin,total,irn)=>{
+    if(String(irn||"").trim())return;
+    if(!isB2B(gstin))return;
+    const t=date?new Date(date+"T00:00:00Z").getTime():now;
+    const ageDays=Math.max(0,Math.floor((now-t)/86400000));
+    const daysLeft=30-ageDays;
+    let severity="pending";
+    if(mode==="gt10cr"){
+      if(ageDays>=25)severity="critical";
+      else if(ageDays>=20)severity="warning";
+    }
+    alerts.push({kind,id,no,date,party,gstin:String(gstin).toUpperCase(),total:money(total),ageDays,daysLeft,severity});
+  };
+  (billList||[]).forEach(b=>{if(b&&!b.cancelled)checkDoc("Bill",b.id,b.no,b.date,b.party,b.gstin,b.total,b.irn)});
+  (noteList||[]).forEach(n=>{if(n&&!n.cancelled)checkDoc(n.kind==="debit"?"Debit Note":"Credit Note",n.id,n.no,n.date,n.party,n.gstin,n.total,n.irn)});
+  alerts.sort((a,b)=>b.ageDays-a.ageDays);
+  return {
+    mode,
+    alerts,
+    criticalCount:alerts.filter(a=>a.severity==="critical").length,
+    warningCount:alerts.filter(a=>a.severity==="warning").length
+  };
+}
+/*PURE37-END*/
+
+/* ---------- BUILD 57 RUNTIME: GSTR-2B UPLOADER, SUPPLIER WHATSAPP FOLLOW-UP & IRN SAVERS ---------- */
+window.saveBillIrn=async id=>{
+  if(demoMode)return say("Demo Mode: IRN details are not saved to live data.",false);
+  const irn=gv("birn_"+id).trim(),ackNo=gv("back_"+id).trim(),ackDate=gv("badt_"+id).trim(),signedQr=gv("bqr_"+id).trim();
+  if(!irn)return say("Enter the 64-character IRN from the GST IRP portal.",true);
+  try{
+    const b=bills.find(x=>x.id===id);
+    await D("bills/"+id).update({irn,ackNo,ackDate,signedQr,log:[...((b&&b.log)||[]),{t:"e-Invoice IRN recorded: "+irn.slice(0,16)+"…",by:me.name,at:Date.now()}]});
+    await audit("e-Invoice IRN","Bill",(b&&b.no)||id,`Ack ${ackNo||"-"} · ${irn.slice(0,20)}…`);
+    await reloadCollections(["bills"]);
+    say("e-Invoice IRN & Acknowledgement saved on bill.");
+  }catch(e){err(e)}
+};
+
+window.saveNoteIrn=async id=>{
+  if(demoMode)return say("Demo Mode: Note IRN is not saved to live data.",false);
+  const irn=gv("nirn_"+id).trim(),ackNo=gv("nack_"+id).trim(),ackDate=gv("nadt_"+id).trim();
+  if(!irn)return say("Enter the IRN from the GST IRP portal.",true);
+  try{
+    const n=creditNotes.find(x=>x.id===id);
+    await D("notes/"+id).update({irn,ackNo,ackDate});
+    await audit("e-Invoice IRN","Note",(n&&n.no)||id,`Ack ${ackNo||"-"} · ${irn.slice(0,20)}…`);
+    await loadAll();
+    say("e-Invoice IRN saved on Credit/Debit Note.");
+  }catch(e){err(e)}
+};
+
+window.openUnreportedIrnDoc=(kind,id)=>{
+  tab="bills";
+  if(kind==="Bill"){viewingBill=id;viewingNote=null}
+  else{viewingNote=id;viewingBill=null}
+  draw();
+};
+
+function einvoiceWatchdogCardHtml(){
+  const mode=(company&&company.einvoiceMode)||"exempt";
+  const w=einvoiceIrnWatchdog(bills,creditNotes,mode,Date.now());
+  if(mode==="exempt"){
+    return `<div class="card"><h2>30-Day e-Invoice IRP Watchdog (2026 GST Rule)</h2>
+      <p class="mut">Currently set to <b>Exempt (&lt; ₹5 Cr turnover)</b>. If your aggregate turnover crosses ₹5 Cr or ₹10 Cr, update <b>E-Invoicing Applicability</b> under <button class="crumb-btn" onclick="goTab('company')">Company &amp; Plan</button> to activate automated 30-day IRP countdown alerts.</p>
+    </div>`;
+  }
+  return `<div class="card" style="border-left:5px solid ${w.criticalCount?"var(--bad)":(w.warningCount?"var(--pay)":"var(--ok)")}">
+    <div class="row" style="margin:0 0 8px;justify-content:space-between">
+      <h2 style="margin:0">Unreported e-Invoices — 30-Day IRP Watchdog (${w.alerts.length})</h2>
+      <span class="badge ${w.criticalCount?"x":(w.warningCount?"w":"ok")}">${mode==="gt10cr"?"₹10 Cr+ Strict 30-Day Limit":"₹5–10 Cr Mandatory"}</span>
+    </div>
+    <p class="mut">B2B GST Bills and Credit/Debit Notes missing an IRN. Under the 2026 ₹10 Cr+ rule, documents older than 30 days are rejected by the IRP.</p>
+    <div class="tw"><table><tr><th>Type</th><th>Doc No.</th><th>Date</th><th>Party &amp; GSTIN</th><th>Total (₹)</th><th>Age / Limit</th><th>Action</th></tr>
+    ${w.alerts.map(a=>{
+      const bCls=a.severity==="critical"?"x":(a.severity==="warning"?"w":"");
+      const statusTxt=mode==="gt10cr"?(a.daysLeft<0?`OVERDUE (${a.ageDays}d)`:`${a.ageDays}d old · ${a.daysLeft}d left`):`${a.ageDays}d old`;
+      return `<tr><td><b>${esc(a.kind)}</b></td><td><b>${esc(a.no)}</b></td><td>${dfmt(a.date)}</td><td>${esc(a.party)}<div class="mut">${esc(a.gstin)}</div></td><td>₹${fmt(a.total)}</td><td><span class="badge ${bCls}">${esc(statusTxt)}</span></td>
+        <td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="openUnreportedIrnDoc('${esc(a.kind)}','${esc(a.id)}')">Record IRN →</button></td></tr>`;
+    }).join("")||`<tr><td colspan="7"><div class="empty-st">All B2B Bills and Credit/Debit Notes have IRNs registered!</div></td></tr>`}</table></div>
+  </div>`;
+}
+
+window.uploadGstr2bFile=async()=>{
+  const inp=document.getElementById("g2b_file");
+  const f=inp&&inp.files&&inp.files[0];
+  if(!f)return say("Choose a GSTR-2B Excel (.xlsx/.xls), CSV, or JSON file first.",true);
+  const name=f.name||"GSTR2B",ext=name.split(".").pop().toLowerCase();
+  const d=repData();
+  isLoadingData=true;draw();
+  try{
+    let rows=[];
+    if(ext==="json"){
+      rows=parseGstr2bJson(JSON.parse(await f.text()));
+    }else if(["xlsx","xls","csv"].includes(ext)){
+      const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+      for(const sn of wb.SheetNames){
+        const grid=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:""});
+        const parsed=parseGstr2bGrid(grid);
+        if(parsed.length){rows=parsed;break}
+      }
+    }else throw new Error("Upload official GSTR-2B in Excel (.xlsx, .xls), CSV, or JSON format.");
+    if(!rows.length)throw new Error("Could not find B2B supplier invoice rows in this GSTR-2B file.");
+    g2bFileName=name;
+    g2bRecon=reconcileGstr2b(rows,purchases,d.from,d.to);
+    g2bFilter="all";
+    say(`Reconciled ${rows.length} GSTR-2B invoice(s) against StockFlow-ERP purchases.`);
+  }catch(e){err(e)}
+  finally{isLoadingData=false;draw()}
+};
+
+window.followUpSupplierGstr2b=(supplier,gstin,invNo,date,taxAmt)=>{
+  const k=company||{};
+  const msg=encodeURIComponent(`Hello ${supplier||"Supplier"},\nGentle GST ITC follow-up from *${k.name||"StockFlow-ERP"}*${k.gstin?" (GSTIN: "+k.gstin+")":""}:\nYour Invoice *${invNo}* dated ${dfmt(date)} (GST/ITC: ₹${fmt(taxAmt)}) is not yet reflecting in our GSTR-2B.\nKindly file your GSTR-1 / IFF at the earliest so ITC is not blocked. Thank you!`);
+  window.open("https://wa.me/?text="+msg,"_blank");
+};
+
+window.exportGstr2bReconCsv=()=>{
+  if(!g2bRecon)return say("Upload a GSTR-2B file first.",true);
+  csvDownload(`GSTR2B_ITC_Reconciliation_${today()}.csv`,
+    ["Bucket","Supplier","GSTIN","Invoice No","Date","App Taxable","App Tax","2B Taxable","2B Tax","Tax Diff (INR)"],
+    g2bRecon.all.map(r=>[r.bucket,r.supplier,r.gstin,r.invNo,r.date,r.appTaxable,r.appTax,r.g2bTaxable,r.g2bTax,r.taxDiff]));
+};
+
+function gstr2bReconCardHtml(d){
+  const r=g2bRecon;
+  const rows=r?(g2bFilter==="all"?r.all:(r[g2bFilter]||[])):[];
+  const bBadge=b=>b==="matched"?'<span class="badge ok">Matched (ITC Safe)</span>':(b==="mismatch"?'<span class="badge w">Amount Mismatch</span>':(b==="onlyInApp"?'<span class="badge x">Missing in 2B</span>':'<span class="badge">Only in 2B</span>'));
+  return `<div class="card"><h2>GSTR-2B Purchase &amp; ITC Reconciliation (Free, In-Browser)</h2>
+    <p class="mut">Upload your monthly GST portal <b>GSTR-2B Excel (.xlsx/.xls), CSV, or JSON</b> to verify ITC against StockFlow-ERP purchases (${dfmt(d.from)} – ${dfmt(d.to)}) with ₹1 rounding tolerance.</p>
+    <div class="row">
+      <input type="file" id="g2b_file" accept=".xlsx,.xls,.csv,.json" style="max-width:300px">
+      <button class="b" onclick="uploadGstr2bFile()">Upload &amp; Reconcile GSTR-2B</button>
+      ${r?`<button class="b s" onclick="exportGstr2bReconCsv()">Download Reconciliation CSV</button><button class="b s" onclick="g2bRecon=null;g2bFileName='';draw()">Clear</button>`:""}
+    </div>
+    ${r?`<div class="kpi-grid" style="margin-top:10px">
+      <div><div class="mut">Matched ITC (Safe)</div><div class="recv" style="font-size:20px;font-weight:700">₹${fmt(r.safeItc)}</div><div class="mut">${r.matched.length} invoice(s)</div></div>
+      <div><div class="mut">ITC At Risk / Unfiled</div><div class="pay" style="font-size:20px;font-weight:700">₹${fmt(r.atRiskItc)}</div><div class="mut">${r.onlyInApp.length} missing in 2B · ${r.mismatch.length} mismatch</div></div>
+      <div><div class="mut">Only in GSTR-2B (Unrecorded)</div><div style="font-size:20px;font-weight:700">${r.onlyIn2b.length}</div><div class="mut">File: ${esc(g2bFileName)}</div></div>
+    </div>
+    <div class="row" style="margin-top:10px;gap:6px">
+      <button class="b ${g2bFilter==="all"?"":"s"}" style="padding:6px 10px;min-height:36px;font-size:12px" onclick="g2bFilter='all';draw()">All (${r.all.length})</button>
+      <button class="b ${g2bFilter==="matched"?"":"s"}" style="padding:6px 10px;min-height:36px;font-size:12px" onclick="g2bFilter='matched';draw()">Matched (${r.matched.length})</button>
+      <button class="b ${g2bFilter==="mismatch"?"":"s"}" style="padding:6px 10px;min-height:36px;font-size:12px" onclick="g2bFilter='mismatch';draw()">Mismatch (${r.mismatch.length})</button>
+      <button class="b ${g2bFilter==="onlyInApp"?"":"s"}" style="padding:6px 10px;min-height:36px;font-size:12px" onclick="g2bFilter='onlyInApp';draw()">Missing in 2B (${r.onlyInApp.length})</button>
+      <button class="b ${g2bFilter==="onlyIn2b"?"":"s"}" style="padding:6px 10px;min-height:36px;font-size:12px" onclick="g2bFilter='onlyIn2b';draw()">Only in 2B (${r.onlyIn2b.length})</button>
+    </div>
+    <div class="tw" style="margin-top:8px"><table><tr><th>Status</th><th>Supplier &amp; GSTIN</th><th>Invoice No &amp; Date</th><th>App Tax (₹)</th><th>2B Tax (₹)</th><th>Diff (₹)</th><th>Action</th></tr>
+    ${rows.map(x=>`<tr><td>${bBadge(x.bucket)}</td><td><b>${esc(x.supplier)}</b><div class="mut">${esc(x.gstin)}</div></td><td><b>${esc(x.invNo)}</b><div class="mut">${dfmt(x.date)}</div></td><td>${fmt(x.appTax)}</td><td>${fmt(x.g2bTax)}</td><td class="${Math.abs(x.taxDiff)>1?"pay":"recv"}"><b>${fmt(x.taxDiff)}</b></td>
+      <td>${x.bucket==="onlyInApp"?`<button class="b s" style="padding:5px 9px;min-height:34px;font-size:12px" onclick="followUpSupplierGstr2b('${esc(x.supplier)}','${esc(x.gstin)}','${esc(x.invNo)}','${esc(x.date)}',${x.appTax})">WhatsApp Supplier</button>`:"-"}</td></tr>`).join("")||`<tr><td colspan="7">No records in this bucket.</td></tr>`}
+    </table></div>`:""}
+  </div>`;
+}
+
+
+/*PURE38-BEGIN*/
+/* ---------- BUILD 58: INDIRECT EXPENSES, CASH & BANK BOOK, FULL NET PROFIT P&L, PUBLIC LEGAL PROFILE & TRIAL LEAD QUEUE (pure, tested in tests/test_round38.js) ---------- */
+const EXPENSE_CATS=["Rent","Salaries","Freight & Transport","Electricity & Utilities","Marketing","Office & Misc","Bank Charges"];
+const EXPENSE_MODES=["Cash","UPI","Bank/NEFT","Cheque"];
+
+function isBankPaymentMode(mode){
+  const m=String(mode||"").trim().toLowerCase();
+  return m!==""&&m!=="cash";
+}
+
+function buildExpenseDoc(input,user,nowMs){
+  const amt=money(input&&input.amount);
+  if(!(amt>0))throw new Error("Expense amount must be above zero.");
+  const cat=String((input&&input.category)||"Office & Misc").trim();
+  const mode=String((input&&input.mode)||"Cash").trim();
+  const gstEligible=!!(input&&input.gstEligible);
+  const gstPct=gstEligible?Math.max(0,Math.min(28,Number(input.gstPct)||0)):0;
+  const totalP=toPaise(amt);
+  const taxableP=gstEligible&&gstPct>0?Math.round((totalP*100)/(100+gstPct)):totalP;
+  const gstP=totalP-taxableP;
+  return {
+    date:String((input&&input.date)||today()),
+    category:cat,
+    mode,
+    amount:Math.round(totalP)/100,
+    taxable:Math.round(taxableP)/100,
+    gstAmount:Math.round(gstP)/100,
+    gstPct,
+    gstEligible,
+    ref:String((input&&input.ref)||"").trim().slice(0,80),
+    notes:String((input&&input.notes)||"").trim().slice(0,250),
+    cancelled:false,
+    by:(user&&user.name)||"",
+    uid:(user&&user.uid)||"",
+    at:nowMs||Date.now()
+  };
+}
+
+function cashBankBookSummary(billList,purchaseList,expenseList,from,to){
+  const inWin=dt=>dt&&(!from||dt>=from)&&(!to||dt<=to);
+  const cashRaw=[],bankRaw=[];
+  const pushRow=(mode,row)=>{if(isBankPaymentMode(mode))bankRaw.push(row);else cashRaw.push(row)};
+  (billList||[]).forEach(b=>{
+    if(!b||b.cancelled)return;
+    (b.payments||[]).forEach(p=>{
+      const dt=p.date||b.date||"";if(!inWin(dt))return;
+      const amt=money(p.amount);if(!(amt>0))return;
+      pushRow(p.mode||"Cash",{date:dt,kind:"Receipt (In)",ref:b.no||"",party:b.party||"",mode:p.mode||"Cash",txRef:p.ref||"",inAmt:amt,outAmt:0});
+    });
+  });
+  (purchaseList||[]).forEach(po=>{
+    if(!po||po.status==="cancelled")return;
+    (po.payments||[]).forEach(p=>{
+      const dt=p.date||po.date||"";if(!inWin(dt))return;
+      const amt=money(p.amount);if(!(amt>0))return;
+      pushRow(p.mode||"Cash",{date:dt,kind:"Purchase Pay (Out)",ref:po.no||"",party:po.supplier||"",mode:p.mode||"Cash",txRef:p.ref||"",inAmt:0,outAmt:amt});
+    });
+  });
+  (expenseList||[]).forEach(ex=>{
+    if(!ex||ex.cancelled)return;
+    const dt=ex.date||"";if(!inWin(dt))return;
+    const amt=money(ex.amount);if(!(amt>0))return;
+    pushRow(ex.mode||"Cash",{date:dt,kind:"Expense (Out)",ref:ex.ref||ex.category||"EXP",party:ex.category||"Expense",mode:ex.mode||"Cash",txRef:ex.notes||"",inAmt:0,outAmt:amt});
+  });
+  const finalize=arr=>{
+    arr.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    let balP=0,inP=0,outP=0;
+    const rows=arr.map(r=>{
+      const ip=toPaise(r.inAmt),op=toPaise(r.outAmt);
+      inP+=ip;outP+=op;balP+=ip-op;
+      return {...r,balance:Math.round(balP)/100};
+    });
+    return {rows,totalIn:Math.round(inP)/100,totalOut:Math.round(outP)/100,net:Math.round(balP)/100};
+  };
+  return {cash:finalize(cashRaw),bank:finalize(bankRaw)};
+}
+
+function fullPnlSummary(billList,purchaseList,noteList,itemList,expenseList,from,to){
+  const base=tradingPnlSummary(billList,purchaseList,noteList,itemList,from,to);
+  const inWin=dt=>dt&&(!from||dt>=from)&&(!to||dt<=to);
+  let expP=0;
+  const catMap=new Map();
+  (expenseList||[]).forEach(ex=>{
+    if(!ex||ex.cancelled||!inWin(ex.date))return;
+    const p=toPaise(ex.gstEligible&&ex.taxable!==undefined?ex.taxable:ex.amount);
+    expP+=p;
+    const c=String(ex.category||"Office & Misc");
+    const cur=catMap.get(c)||{category:c,count:0,amtP:0};
+    cur.count++;cur.amtP+=p;catMap.set(c,cur);
+  });
+  const grossP=toPaise(base.grossProfit);
+  const netP=grossP-expP;
+  const salesP=toPaise(base.netSales);
+  const netMarginPct=salesP>0?Math.round((netP*1000)/salesP)/10:0;
+  const expenseByCat=[...catMap.values()].map(x=>({category:x.category,count:x.count,amount:Math.round(x.amtP)/100})).sort((a,b)=>b.amount-a.amount);
+  return {
+    ...base,
+    indirectExpenses:Math.round(expP)/100,
+    netProfit:Math.round(netP)/100,
+    netMarginPct,
+    expenseByCat
+  };
+}
+
+function normalizeLegalProfile(raw){
+  const r=raw&&typeof raw==="object"?raw:{};
+  return {
+    legalName:String(r.legalName||"StockFlow-ERP Technologies").trim(),
+    supportEmail:String(r.supportEmail||"support@stockflow-erp.in").trim(),
+    supportPhone:String(r.supportPhone||"+91-00000-00000").trim(),
+    address:String(r.address||"Bengaluru, Karnataka, India").trim(),
+    gstin:String(r.gstin||"").trim(),
+    jurisdiction:String(r.jurisdiction||"Bengaluru, Karnataka").trim(),
+    refundWindowDays:Math.max(0,Math.min(30,Number(r.refundWindowDays??7)))
+  };
+}
+
+function buildTrialLeadRecord(input,nowMs){
+  const biz=String((input&&input.businessName)||"").trim();
+  const name=String((input&&input.contactName)||"").trim();
+  const phone=String((input&&input.phone)||"").trim();
+  const email=String((input&&input.email)||"").trim();
+  if(biz.length<2||name.length<2)throw new Error("Enter Business Name and Your Name (at least 2 characters).");
+  if(!phone&&!email)throw new Error("Enter a Phone/WhatsApp number or Email address.");
+  return {
+    businessName:biz.slice(0,120),
+    contactName:name.slice(0,100),
+    phone:phone.slice(0,30),
+    email:email.slice(0,120),
+    planId:String((input&&input.planId)||"professional").slice(0,40),
+    planName:String((input&&input.planName)||"StockFlow-ERP Professional").slice(0,80),
+    status:"new",
+    at:nowMs||Date.now()
+  };
+}
+/*PURE38-END*/
+
+/* ---------- BUILD 58 RUNTIME: EXPENSES & CASH/BANK BOOK UI + PUBLIC LEGAL PAGES + OWNER TRIAL QUEUE ---------- */
+function expensesView(){
+  const d=repData();
+  const canAdd=canEdit()||canBill();
+  const cb=cashBankBookSummary(bills,purchases,expenses,d.from,d.to);
+  const activeBook=cbTab==="bank"?cb.bank:cb.cash;
+  const filtered=(expenses||[]).filter(ex=>{
+    if(expFilter.cat&&ex.category!==expFilter.cat)return false;
+    if(expFilter.mode&&ex.mode!==expFilter.mode)return false;
+    if(expFilter.q&&!fzNorm([ex.category,ex.mode,ex.ref,ex.notes,ex.by].join(" ")).includes(fzNorm(expFilter.q)))return false;
+    return true;
+  });
+  const totalExp=money(filtered.filter(x=>!x.cancelled).reduce((a,x)=>a+(Number(x.amount)||0),0));
+  return `<div class="card"><h2>Cash &amp; Bank Book Summary (${dfmt(d.from)} – ${dfmt(d.to)})</h2>
+    <div class="kpi-grid">
+      <div class="kpi-tap" onclick="cbTab='cash';draw()"><div class="mut">Cash Book Net (In / Out)</div><div class="${cb.cash.net>=0?"recv":"pay"}" style="font-size:20px;font-weight:700">₹${fmt(cb.cash.net)}</div><div class="mut">In ₹${fmt(cb.cash.totalIn)} · Out ₹${fmt(cb.cash.totalOut)}</div></div>
+      <div class="kpi-tap" onclick="cbTab='bank';draw()"><div class="mut">Bank / UPI Net (In / Out)</div><div class="${cb.bank.net>=0?"recv":"pay"}" style="font-size:20px;font-weight:700">₹${fmt(cb.bank.net)}</div><div class="mut">In ₹${fmt(cb.bank.totalIn)} · Out ₹${fmt(cb.bank.totalOut)}</div></div>
+      <div><div class="mut">Total Business Expenses (Shown)</div><div class="pay" style="font-size:20px;font-weight:700">₹${fmt(totalExp)}</div><div class="mut">${filtered.filter(x=>!x.cancelled).length} active voucher(s)</div></div>
+    </div>
+  </div>
+  ${canAdd?`<div class="card"><h2>Record Business Expense</h2>
+    <div class="g">
+      <div><label>Date</label><input id="ex_dt" type="date" value="${today()}"></div>
+      <div><label>Category</label><select id="ex_cat">${EXPENSE_CATS.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select></div>
+      <div><label>Payment Mode</label><select id="ex_mode">${EXPENSE_MODES.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join("")}</select></div>
+      <div><label>Amount (₹ incl. GST if any)</label><input id="ex_amt" type="number" min="0" step="0.01" placeholder="e.g. 5000"></div>
+      <div><label>Bill / Reference No.</label><input id="ex_ref" placeholder="e.g. RENT-DEC / UTR"></div>
+      <div><label>GST % (if ITC eligible)</label><input id="ex_gst" type="number" min="0" max="28" step="0.5" value="0"></div>
+    </div>
+    <div class="g" style="margin-top:8px">
+      <div><label>Notes / Description</label><input id="ex_note" placeholder="e.g. Shop rent for December"></div>
+      <div style="align-self:end"><label class="chk"><input type="checkbox" id="ex_itc"> GST ITC Eligible</label></div>
+    </div>
+    <div class="row sticky-acts"><button class="b" onclick="saveExpense()">Save Expense</button></div>
+  </div>`:""}
+  <div class="card">
+    <div class="row" style="margin:0 0 8px;justify-content:space-between">
+      <div class="row" style="margin:0;gap:6px">
+        <button class="b ${cbTab==="cash"?"":"s"}" onclick="cbTab='cash';draw()">Cash Book (${cb.cash.rows.length})</button>
+        <button class="b ${cbTab==="bank"?"":"s"}" onclick="cbTab='bank';draw()">Bank &amp; UPI Book (${cb.bank.rows.length})</button>
+      </div>
+      <button class="b s" onclick="exportCashBankCsv('${cbTab}')">Download ${cbTab==="bank"?"Bank":"Cash"} Book CSV</button>
+    </div>
+    <div class="tw"><table><tr><th>Date</th><th>Type</th><th>Voucher / Ref</th><th>Party / Category</th><th>Mode</th><th>In (₹)</th><th>Out (₹)</th><th>Running Balance</th></tr>
+    ${activeBook.rows.map(r=>`<tr><td>${dfmt(r.date)}</td><td><span class="badge ${r.inAmt?"ok":"w"}">${esc(r.kind)}</span></td><td><b>${esc(r.ref)}</b></td><td>${esc(r.party)}</td><td>${esc(r.mode)}</td><td class="recv">${r.inAmt?fmt(r.inAmt):""}</td><td class="pay">${r.outAmt?fmt(r.outAmt):""}</td><td><b>₹${fmt(r.balance)}</b></td></tr>`).join("")||`<tr><td colspan="8"><div class="empty-st">No ${cbTab==="bank"?"Bank/UPI":"Cash"} transactions in this period.</div></td></tr>`}
+    </table></div>
+  </div>
+  <div class="card"><h2>Expense Register (${filtered.length})</h2>
+    <div class="g" style="margin-bottom:8px">
+      <div><label>Category</label><select onchange="expFilter.cat=this.value;draw()"><option value="">All categories</option>${EXPENSE_CATS.map(c=>`<option value="${esc(c)}" ${expFilter.cat===c?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+      <div><label>Mode</label><select onchange="expFilter.mode=this.value;draw()"><option value="">All modes</option>${EXPENSE_MODES.map(m=>`<option value="${esc(m)}" ${expFilter.mode===m?"selected":""}>${esc(m)}</option>`).join("")}</select></div>
+      <div><label>Search ref / notes</label><input type="search" value="${esc(expFilter.q||"")}" placeholder="e.g. rent, freight…" oninput="expFilter.q=this.value;renderExpensesTable()"></div>
+    </div>
+    <div id="exp_table_wrap">${expensesTableHtml(filtered)}</div>
+  </div>`;
+}
+
+function expensesTableHtml(list){
+  return `<div class="tw"><table><tr><th>Date</th><th>Category</th><th>Mode</th><th>Ref</th><th>Amount (₹)</th><th>ITC GST</th><th>Notes</th><th>Status / Action</th></tr>
+  ${list.map(ex=>`<tr style="${ex.cancelled?"opacity:.55":""}"><td>${dfmt(ex.date)}</td><td><b>${esc(ex.category)}</b></td><td>${esc(ex.mode)}</td><td>${esc(ex.ref||"-")}</td><td class="pay"><b>₹${fmt(ex.amount)}</b></td><td>${ex.gstEligible?`₹${fmt(ex.gstAmount||0)} (${ex.gstPct||0}%)`:"-"}</td><td style="white-space:normal">${esc(ex.notes||"-")}</td>
+    <td>${ex.cancelled?`<span class="badge x">Cancelled</span>`:(canEdit()?`<button class="b d" style="padding:4px 9px;min-height:32px;font-size:12px" onclick="cancelExpense('${esc(ex.id)}')">Cancel</button>`:`<span class="badge ok">Recorded</span>`)}</td></tr>`).join("")||`<tr><td colspan="8"><div class="empty-st">No business expenses recorded yet.</div></td></tr>`}</table></div>`;
+}
+window.renderExpensesTable=()=>{
+  const el=document.getElementById("exp_table_wrap");if(!el)return;
+  const filtered=(expenses||[]).filter(ex=>{
+    if(expFilter.cat&&ex.category!==expFilter.cat)return false;
+    if(expFilter.mode&&ex.mode!==expFilter.mode)return false;
+    if(expFilter.q&&!fzNorm([ex.category,ex.mode,ex.ref,ex.notes,ex.by].join(" ")).includes(fzNorm(expFilter.q)))return false;
+    return true;
+  });
+  el.innerHTML=expensesTableHtml(filtered);
+  applyMobileTableLabels();
+};
+
+window.saveExpense=async()=>{
+  if(demoMode)return say("Demo Mode: expenses are simulated and not saved to live data.",false);
+  let doc;
+  try{
+    doc=buildExpenseDoc({
+      date:gv("ex_dt")||today(),category:gv("ex_cat"),mode:gv("ex_mode"),amount:gv("ex_amt"),
+      ref:gv("ex_ref"),gstEligible:!!($("#ex_itc")&&$("#ex_itc").checked),gstPct:gv("ex_gst"),notes:gv("ex_note")
+    },me,Date.now());
+  }catch(e){return say(e.message,true)}
+  try{
+    const lk=await withLock("saveExpense",async()=>{
+      await O("expenses").add(doc);
+      await audit("Created","Expense",doc.ref||doc.category,`₹${fmt(doc.amount)} (${doc.mode})${doc.notes?" · "+doc.notes:""}`);
+      lastTxRef=`Expense · ${doc.category} · ₹${fmt(doc.amount)} (${doc.mode})`;
+      await reloadCollections(["expenses"]);
+      say(`Expense of ₹${fmt(doc.amount)} (${doc.category}) saved.`);
+    });
+    if(lk.locked)return say("Expense save already in progress…",false);
+  }catch(e){err(e)}
+};
+
+window.cancelExpense=async id=>{
+  const ex=expenses.find(x=>x.id===id);if(!ex||ex.cancelled)return;
+  const reason=prompt(`Cancel expense "${ex.category}" (₹${fmt(ex.amount)})? Enter reason:`);
+  if(reason===null)return;
+  try{
+    await D("expenses/"+id).update({cancelled:true,cancelReason:reason.trim()||"Cancelled by admin",cancelledAt:Date.now(),cancelledBy:me.name});
+    await audit("Cancelled","Expense",ex.ref||ex.category,`₹${fmt(ex.amount)} · ${reason.trim()||"Cancelled"}`,{reason:reason.trim()||"Cancelled"});
+    await reloadCollections(["expenses"]);
+    say("Expense cancelled cleanly (retained in audit history).");
+  }catch(e){err(e)}
+};
+
+window.exportCashBankCsv=kind=>{
+  const d=repData(),cb=cashBankBookSummary(bills,purchases,expenses,d.from,d.to);
+  const book=kind==="bank"?cb.bank:cb.cash;
+  csvDownload(`${kind==="bank"?"Bank_UPI":"Cash"}_Book_${d.from}_to_${d.to}.csv`,
+    ["Date","Type","Voucher/Ref","Party/Category","Mode","In (INR)","Out (INR)","Running Balance (INR)"],
+    book.rows.map(r=>[r.date,r.kind,r.ref,r.party,r.mode,r.inAmt,r.outAmt,r.balance]));
+};
+
+function publicFooterHtml(){
+  const lp=normalizeLegalProfile(legalProfile);
+  return `<footer class="noprint" style="max-width:1040px;margin:20px auto 30px;padding:14px 12px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--mut)">
+    <div><b>${esc(lp.legalName)}</b> · StockFlow-ERP</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" class="crumb-btn" style="font-size:12.5px" onclick="publicPage='privacy';loginView()">Privacy Policy</button>
+      <button type="button" class="crumb-btn" style="font-size:12.5px" onclick="publicPage='terms';loginView()">Terms of Service</button>
+      <button type="button" class="crumb-btn" style="font-size:12.5px" onclick="publicPage='refund';loginView()">Refund &amp; Cancellation</button>
+      <button type="button" class="crumb-btn" style="font-size:12.5px" onclick="publicPage='contact';loginView()">Contact Us</button>
+    </div>
+  </footer>`;
+}
+
+function publicLegalPageHtml(kind){
+  const lp=normalizeLegalProfile(legalProfile);
+  const back=`<div class="row" style="margin:0 0 10px"><button class="b s" onclick="publicPage='landing';loginView()">← Back to Overview</button><button class="b s" onclick="publicPage='pricing';loginView()">Pricing</button><button class="b" onclick="publicPage='login';loginView()">Sign In</button></div>`;
+  if(kind==="privacy"){
+    return `<div class="hero">${back}<div class="card"><h2>Privacy Policy — ${esc(lp.legalName)}</h2>
+      <p class="mut">Effective Date: December 2026</p>
+      <p><b>1. Data Ownership:</b> All GST invoices, inventory ledgers, party records, and uploaded statements belong exclusively to the subscribing customer organisation. We never sell or share customer business data with third parties.</p>
+      <p><b>2. Local-First Processing:</b> Bank statement uploads and GSTR-2B reconciliation files are processed locally inside your browser; password-locked PDF passwords are never stored.</p>
+      <p><b>3. Security &amp; Isolation:</b> Organisation records are isolated using Firebase Authentication and strict server-side Firestore Security Rules. Payment gateway credentials are never exposed in client code.</p>
+      <p><b>4. Data Export &amp; Retention:</b> Customers can export complete JSON backups at any time—including after subscription expiry. For deletion requests, contact <b>${esc(lp.supportEmail)}</b>.</p>
+    </div></div>`;
+  }
+  if(kind==="terms"){
+    return `<div class="hero">${back}<div class="card"><h2>Terms of Service — ${esc(lp.legalName)}</h2>
+      <p><b>1. Service Scope:</b> StockFlow-ERP provides cloud GST billing, multi-warehouse inventory, Rule 55 challan, E-Way Bill, and business reporting software on a subscription basis.</p>
+      <p><b>2. Statutory Responsibility:</b> StockFlow-ERP assists with GSTR-1, GSTR-3B, GSTR-2B reconciliation, and e-Invoice/E-Way Bill preparation; final statutory tax filing accuracy remains the responsibility of the subscribing business and its Chartered Accountant.</p>
+      <p><b>3. Subscription &amp; Access:</b> Subscriptions are billed monthly or annually in INR plus applicable GST (18%, SAC 998314). Expiry transitions the account to read-only mode after a 5-day grace period without deleting business records.</p>
+      <p><b>4. Governing Law:</b> These terms are governed by the laws of India, with exclusive jurisdiction in the courts of <b>${esc(lp.jurisdiction)}</b>.</p>
+    </div></div>`;
+  }
+  if(kind==="refund"){
+    return `<div class="hero">${back}<div class="card"><h2>Refund &amp; Cancellation Policy — ${esc(lp.legalName)}</h2>
+      <p><b>1. Free Trial:</b> Every new customer is eligible for a 14-day free trial with no credit card required to evaluate StockFlow-ERP before paying.</p>
+      <p><b>2. Cancellation:</b> Organisation administrators may request cancellation or plan downgrade at any time from <b>Setup &amp; Admin → Subscription &amp; Billing</b>. Access continues until the end of the current billing period, and full data export remains available even after expiry.</p>
+      <p><b>3. Refunds:</b> Eligible refund requests (such as duplicate payments or verified technical inability within <b>${lp.refundWindowDays} day(s)</b> of initial purchase) are processed back to the original payment method within 5–7 business days. Contact <b>${esc(lp.supportEmail)}</b> with your invoice number and UTR.</p>
+    </div></div>`;
+  }
+  return `<div class="hero">${back}<div class="card"><h2>Contact Us — ${esc(lp.legalName)}</h2>
+    <p>Reach out for sales demos, 14-day free trial onboarding, billing inquiries, or technical support:</p>
+    <div class="tw"><table>
+      <tr><td><b>Legal Entity</b></td><td>${esc(lp.legalName)}</td></tr>
+      <tr><td><b>Support &amp; Billing Email</b></td><td><b>${esc(lp.supportEmail)}</b></td></tr>
+      <tr><td><b>Phone / WhatsApp</b></td><td><b>${esc(lp.supportPhone)}</b></td></tr>
+      <tr><td><b>Registered Office</b></td><td>${esc(lp.address)}</td></tr>
+      ${lp.gstin?`<tr><td><b>GSTIN</b></td><td>${esc(lp.gstin)}</td></tr>`:""}
+    </table></div>
+  </div></div>`;
+}
+
+function ownerLegalProfileCardHtml(){
+  const lp=normalizeLegalProfile(legalProfile);
+  return `<div class="card"><h2>Gateway KYC Legal &amp; Contact Profile (Public Footer Pages)</h2>
+    <p class="mut">Auto-populates Privacy Policy, Terms of Service, Refund Policy, and Contact Us pages required for Razorpay &amp; Cashfree merchant onboarding.</p>
+    <div class="g">
+      <div><label>Legal Business Name</label><input id="lp_name" value="${esc(lp.legalName)}"></div>
+      <div><label>Support &amp; Billing Email</label><input id="lp_email" type="email" value="${esc(lp.supportEmail)}"></div>
+      <div><label>Support Phone / WhatsApp</label><input id="lp_phone" value="${esc(lp.supportPhone)}"></div>
+      <div><label>Registered Business Address</label><input id="lp_addr" value="${esc(lp.address)}"></div>
+      <div><label>Platform GSTIN (optional)</label><input id="lp_gstin" value="${esc(lp.gstin)}"></div>
+      <div><label>Jurisdiction City &amp; State</label><input id="lp_jur" value="${esc(lp.jurisdiction)}"></div>
+      <div><label>Refund Window (days)</label><input id="lp_ref" type="number" min="0" max="30" value="${lp.refundWindowDays}"></div>
+    </div>
+    <div class="row"><button class="b s" onclick="saveLegalProfile()">Save Public Legal Profile</button></div>
+  </div>`;
+}
+
+window.saveLegalProfile=async()=>{
+  const lp=normalizeLegalProfile({
+    legalName:gv("lp_name"),supportEmail:gv("lp_email"),supportPhone:gv("lp_phone"),
+    address:gv("lp_addr"),gstin:gv("lp_gstin"),jurisdiction:gv("lp_jur"),refundWindowDays:gv("lp_ref")
+  });
+  try{
+    await db.doc("meta/plans").set({legalProfile:lp,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
+    legalProfile=lp;draw();say("Public Legal & Contact Profile saved.");
+  }catch(e){err(e)}
+};
+
+function trialLeadQueueCardHtml(){
+  const openLeads=(publicLeads||[]).filter(l=>l.status!=="dismissed");
+  return `<div class="card" style="border-left:5px solid var(--pri)"><h2>14-Day Trial Inquiry Queue (${openLeads.length})</h2>
+    <p class="mut">Leads submitted from the public Pricing page appear here. Approve in 1 tap to pre-fill a 14-day Trial Organisation.</p>
+    <div class="tw"><table><tr><th>Date</th><th>Business</th><th>Contact</th><th>Plan</th><th>Status</th><th>Action</th></tr>
+    ${openLeads.map(l=>`<tr><td>${new Date(l.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(l.businessName)}</b></td><td>${esc(l.contactName)}<div class="mut">${esc(l.phone||"")} ${esc(l.email||"")}</div></td><td>${esc(l.planName||l.planId)}</td><td><span class="badge ${l.status==="approved"?"ok":"w"}">${esc(l.status||"new")}</span></td>
+      <td>${l.status!=="approved"?`<button class="b" style="padding:5px 9px;min-height:34px;font-size:12px" onclick="approveTrialLead('${esc(l.id)}')">Approve &amp; Create 14d Trial</button> `:""}<button class="b s" style="padding:5px 9px;min-height:34px;font-size:12px" onclick="dismissTrialLead('${esc(l.id)}')">Dismiss</button></td></tr>`).join("")||`<tr><td colspan="6"><div class="empty-st">No pending trial inquiries yet.</div></td></tr>`}</table></div>
+  </div>`;
+}
+
+window.approveTrialLead=async id=>{
+  const lead=publicLeads.find(x=>x.id===id);if(!lead)return;
+  try{
+    await db.doc("public_leads/"+id).update({status:"approved",approvedBy:me.name,approvedAt:Date.now()});
+    tab="orgs";draw();
+    setTimeout(()=>{
+      const setV=(eid,v)=>{const el=document.getElementById(eid);if(el&&v)el.value=v};
+      setV("on",lead.businessName);setV("oweb",lead.businessName);setV("oan",lead.contactName);setV("oae",lead.email);setV("oplan",lead.planId||"professional");
+      const tr=document.getElementById("otrial");if(tr)tr.checked=true;
+    },50);
+    say(`Approved lead "${lead.businessName}" and pre-filled the 14-Day Trial Organisation form below — tap Create organisation to finish!`);
+  }catch(e){err(e)}
+};
+
+window.dismissTrialLead=async id=>{
+  try{
+    await db.doc("public_leads/"+id).update({status:"dismissed",dismissedBy:me.name,dismissedAt:Date.now()});
+    await loadSaasData();draw();say("Trial inquiry dismissed.");
+  }catch(e){err(e)}
+};
 
 </script></body></html>

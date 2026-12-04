@@ -1,5 +1,6 @@
-// StockBill / StockFlow-ERP SaaS Billing & Payment Verification Worker (Cloudflare Workers Free Tier, v1.1)
-// Keeps all payment gateway secrets server-side. Never activates a subscription from a browser success callback alone.
+// StockFlow-ERP SaaS Billing & Payment Verification Worker (Cloudflare Workers Free Tier, v2.0)
+// Persistent KV webhook idempotency (with in-memory fallback) + optional Firestore REST activation via Service Account JWT.
+// Keeps all payment gateway & service account secrets strictly server-side.
 
 const processedEvents = new Set();
 
@@ -26,6 +27,13 @@ function bytesToBase64(buf) {
   const u8 = new Uint8Array(buf);
   for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
   return btoa(s);
+}
+
+function base64Url(input) {
+  const b64 = typeof input === 'string'
+    ? btoa(unescape(encodeURIComponent(input)))
+    : bytesToBase64(input);
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 function timingSafeEqual(a, b) {
@@ -84,12 +92,117 @@ export function computeOrderPaise(plan, billingCycle, addons, gstPct = 18) {
   return { subtotalPaise, taxPaise, totalPaise: subtotalPaise + taxPaise, currency: 'INR' };
 }
 
-export function isDuplicateEvent(eventId, store = processedEvents) {
+// Persistent KV idempotency (with safe in-memory fallback when BILLING_KV is not bound)
+export async function checkAndMarkDuplicateEvent(eventId, env = {}, memStore = processedEvents) {
   const id = String(eventId || '').trim();
   if (!id) return false;
-  if (store.has(id)) return true;
-  store.add(id);
+  if (env && env.BILLING_KV && typeof env.BILLING_KV.get === 'function') {
+    const key = 'wh_evt:' + id;
+    const hit = await env.BILLING_KV.get(key);
+    if (hit) return true;
+    await env.BILLING_KV.put(key, String(Date.now()), { expirationTtl: 60 * 60 * 24 * 30 });
+    return false;
+  }
+  if (memStore.has(id)) return true;
+  memStore.add(id);
   return false;
+}
+
+// Encode plain JS value into Firestore REST typed Value
+export function toFsValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsValue) } };
+  if (typeof v === 'object') {
+    const fields = {};
+    for (const [k, val] of Object.entries(v)) fields[k] = toFsValue(val);
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v) };
+}
+
+function pemToDer(pem) {
+  const clean = String(pem || '').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const bin = atob(clean);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8.buffer;
+}
+
+export async function getGoogleAccessToken(saEmail, saPrivateKeyPem, fetchImpl = fetch) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = base64Url(JSON.stringify({
+    iss: saEmail,
+    scope: 'https://www.googleapis.com/auth/datastore',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  }));
+  const signingInput = `${header}.${claim}`;
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToDer(saPrivateKeyPem),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(signingInput));
+  const assertion = `${signingInput}.${base64Url(sig)}`;
+  const res = await fetchImpl('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(assertion)}`,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.access_token) throw new Error('Failed to mint Firebase access token');
+  return data.access_token;
+}
+
+export async function persistVerifiedPaymentToFirestore(env, payment, deps = {}) {
+  const projectId = env.PROJECT_ID || '';
+  if (!projectId || !env.FIREBASE_SA_EMAIL || !env.FIREBASE_SA_PRIVATE_KEY) {
+    return { persisted: false, reason: 'Firestore service account secrets not configured (manual/log-only mode)' };
+  }
+  const fetchImpl = deps.fetchImpl || fetch;
+  const token = deps.accessToken || await getGoogleAccessToken(env.FIREBASE_SA_EMAIL, env.FIREBASE_SA_PRIVATE_KEY.replace(/\\n/g, '\n'), fetchImpl);
+  const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const now = Date.now();
+  const oid = String(payment.orgId || '').trim();
+  if (!oid) throw new Error('orgId required to persist subscription payment');
+  const days = payment.billingCycle === 'annual' ? 365 : 30;
+  const validUntil = now + days * 86400000;
+  const amtRupees = Math.round(Number(payment.amountPaise || 0)) / 100;
+  const subP = Math.round((Number(payment.amountPaise || 0) * 100) / 118);
+  const taxP = Number(payment.amountPaise || 0) - subP;
+  const subDoc = {
+    orgId: oid, planId: payment.planId || 'professional', planName: payment.planName || 'StockFlow-ERP Plan',
+    status: 'active', billingCycle: payment.billingCycle || 'monthly', currentPeriodEnd: validUntil, graceDays: 5, updatedAt: now, updatedBy: 'billing-worker',
+  };
+  await Promise.all([
+    fetchImpl(`${base}/orgs/${oid}/subscription/current`, { method: 'PATCH', headers, body: JSON.stringify(toFsValue(subDoc).mapValue) }),
+    fetchImpl(`${base}/orgs/${oid}/subscription_payments`, {
+      method: 'POST', headers,
+      body: JSON.stringify(toFsValue({
+        planId: subDoc.planId, planName: subDoc.planName, billingCycle: subDoc.billingCycle,
+        amount: amtRupees, utr: payment.paymentId || '', gateway: payment.gateway || 'gateway', status: 'paid', verifiedBy: 'billing-worker', at: now,
+      }).mapValue),
+    }),
+    fetchImpl(`${base}/orgs/${oid}/subscription_invoices`, {
+      method: 'POST', headers,
+      body: JSON.stringify(toFsValue({
+        no: 'SUB-INV/' + new Date(now).toISOString().slice(2, 7).replace('-', '') + '/' + String(Math.floor((now / 1000) % 9000) + 1000),
+        date: new Date(now).toISOString().slice(0, 10), orgId: oid, orgName: payment.orgName || oid,
+        planName: subDoc.planName, billingCycle: subDoc.billingCycle, utr: payment.paymentId || '',
+        subtotal: Math.round(subP) / 100, cgst: Math.round(taxP / 2) / 100, sgst: Math.round(taxP - Math.round(taxP / 2)) / 100,
+        tax: Math.round(taxP) / 100, total: amtRupees, sac: '998314', gstPct: 18, at: now,
+      }).mapValue),
+    }),
+  ]);
+  return { persisted: true, orgId: oid, validUntil };
 }
 
 export function reconcilePayments(gatewayList, appList) {
@@ -128,7 +241,7 @@ export async function handle(request, env = {}, deps = {}) {
   const url = new URL(request.url);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders() });
   if (request.method === 'GET' && url.pathname === '/v1/health') {
-    return json({ ok: true, service: 'stockbill-billing', version: '1.1', mode: env.GATEWAY_MODE || 'manual' });
+    return json({ ok: true, service: 'stockbill-billing', version: '2.0', mode: env.GATEWAY_MODE || 'manual', kvBound: Boolean(env.BILLING_KV) });
   }
   if (request.method === 'POST' && url.pathname === '/v1/orders') {
     let body;
@@ -177,11 +290,19 @@ export async function handle(request, env = {}, deps = {}) {
     const valid = await verifyRazorpaySignature(raw, sig, env.RAZORPAY_WEBHOOK_SECRET || '');
     if (!valid) return json({ error: 'Invalid Razorpay webhook signature' }, 401);
     const ev = JSON.parse(raw);
-    const eventId = ev.id || (ev.payload?.payment?.entity?.id + ':' + ev.event);
-    if (isDuplicateEvent(eventId, deps.eventStore || processedEvents)) {
+    const pay = ev.payload?.payment?.entity || {};
+    const eventId = ev.id || (pay.id + ':' + ev.event);
+    if (await checkAndMarkDuplicateEvent(eventId, env, deps.eventStore || processedEvents)) {
       return json({ ok: true, duplicate: true, eventId });
     }
-    return json({ ok: true, duplicate: false, gateway: 'razorpay', event: ev.event || 'unknown', eventId });
+    let fsRes = { persisted: false };
+    if (ev.event === 'payment.captured' && pay.notes?.orgId) {
+      fsRes = await persistVerifiedPaymentToFirestore(env, {
+        orgId: pay.notes.orgId, planId: pay.notes.planId, planName: pay.notes.planName,
+        billingCycle: pay.notes.billingCycle || 'monthly', amountPaise: pay.amount, paymentId: pay.id, gateway: 'razorpay',
+      }, deps);
+    }
+    return json({ ok: true, duplicate: false, gateway: 'razorpay', event: ev.event || 'unknown', eventId, ...fsRes });
   }
   if (request.method === 'POST' && url.pathname === '/v1/webhooks/cashfree') {
     const raw = await request.text();
@@ -190,11 +311,20 @@ export async function handle(request, env = {}, deps = {}) {
     const valid = await verifyCashfreeSignature(raw, ts, sig, env.CASHFREE_WEBHOOK_SECRET || '');
     if (!valid) return json({ error: 'Invalid Cashfree webhook signature' }, 401);
     const ev = JSON.parse(raw);
-    const eventId = ev.data?.payment?.cf_payment_id || ev.event_time || '';
-    if (isDuplicateEvent(eventId, deps.eventStore || processedEvents)) {
+    const pay = ev.data?.payment || {};
+    const order = ev.data?.order || {};
+    const eventId = pay.cf_payment_id || ev.event_time || '';
+    if (await checkAndMarkDuplicateEvent(eventId, env, deps.eventStore || processedEvents)) {
       return json({ ok: true, duplicate: true, eventId });
     }
-    return json({ ok: true, duplicate: false, gateway: 'cashfree', event: ev.type || 'unknown', eventId });
+    let fsRes = { persisted: false };
+    if (ev.type === 'PAYMENT_SUCCESS_WEBHOOK' && order.order_tags?.orgId) {
+      fsRes = await persistVerifiedPaymentToFirestore(env, {
+        orgId: order.order_tags.orgId, planId: order.order_tags.planId, planName: order.order_tags.planName,
+        billingCycle: order.order_tags.billingCycle || 'monthly', amountPaise: Math.round(Number(pay.payment_amount || 0) * 100), paymentId: pay.cf_payment_id, gateway: 'cashfree',
+      }, deps);
+    }
+    return json({ ok: true, duplicate: false, gateway: 'cashfree', event: ev.type || 'unknown', eventId, ...fsRes });
   }
   return json({ error: 'Not found' }, 404);
 }

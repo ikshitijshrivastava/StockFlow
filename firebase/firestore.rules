@@ -292,6 +292,18 @@ service cloud.firestore {
       allow delete: if false;   // switched off with active:false, never deleted
     }
 
+    // Business indirect expenses (Prompt 2 / Build 58). Never hard-deleted; cancelled via status flag.
+    match /orgs/{oid}/expenses/{id} {
+      allow read: if readable(oid) && (modOn(oid, 'reports') || modOn(oid, 'billing') || modOn(oid, 'purchase'));
+      allow create: if staff(oid, ['admin', 'manager', 'billdesk'])
+        && (modOn(oid, 'reports') || modOn(oid, 'billing') || modOn(oid, 'purchase'))
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+      allow update: if staff(oid, ['admin', 'manager'])
+        && (modOn(oid, 'reports') || modOn(oid, 'billing') || modOn(oid, 'purchase'));
+      allow delete: if false;
+    }
+
     // Audit log: append-only. Any active member can add an entry, but only as themselves.
     // Admins read it. The app never updates or deletes entries.
     match /orgs/{oid}/audit/{id} {
@@ -429,6 +441,21 @@ service cloud.firestore {
         && request.resource.data.status == 'pending_verification'
         && request.resource.data.orgId == oid;
       allow update, delete: if isPlatform();
+    }
+
+    // ---------- Public 14-Day Trial Inquiry Intake (Prompt 4 / Build 58) ----------
+    // Prospective customers may submit a trial lead (create-only, status == 'new'); only Platform Owner can read/approve/delete.
+    match /public_leads/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+          ['businessName', 'contactName', 'phone', 'email', 'planId', 'planName', 'status', 'at'])
+        && request.resource.data.status == 'new'
+        && request.resource.data.businessName is string
+        && request.resource.data.businessName.size() >= 2
+        && request.resource.data.businessName.size() <= 120
+        && request.resource.data.contactName is string
+        && request.resource.data.contactName.size() >= 2
+        && request.resource.data.contactName.size() <= 100;
+      allow read, update, delete: if isPlatform();
     }
 
     // Anything not matched above is denied by default.
