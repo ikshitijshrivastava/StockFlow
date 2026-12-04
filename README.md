@@ -28,3 +28,5 @@ See `HANDOVER.md`.
 - **Phase 4 Executive Dashboard, Segregated Reports & Tap Feedback:** See `RELEASE-21.md` (Build 48).
 - **Phase 5 (Final) Trading P&L, System Health & Offline Resilience:** See `RELEASE-22.md` (Build 49).
 - **Build 50 UI/UX Modernisation & Commercial SaaS Platform:** See `RELEASE-23.md`, `SUBSCRIPTION-SETUP-GUIDE.md`, and `PAYMENT-INTEGRATION-GUIDE.md`.
+- **Build 52 Remaining Commercial SaaS & UX Phases (`StockFlow-ERP`):** See `RELEASE-24.md`.
+- **Non-Accountant User FAQ & Smart Help (Build 53):** See `USER-FAQ-GUIDE.md` and `RELEASE-25.md`.

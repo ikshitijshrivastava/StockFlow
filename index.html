@@ -295,7 +295,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -341,7 +341,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];viewingSubInv=null;inspectSubOrgId=null;inspectSubHist=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -402,7 +402,7 @@ async function loginView(m,bad){
   let first=false;
   try{first=!(await db.doc("meta/platform").get()).exists&&!(await db.doc("meta/setup").get()).exists}catch(e){}
   if(!plansCatalogue.length){
-    try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS}catch(e){plansCatalogue=DEFAULT_PLANS}
+    try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl}catch(e){plansCatalogue=DEFAULT_PLANS}
   }
   const topNav=`<div class="topbar"><header><div class="hd-brand"><div class="hd-txt"><b>StockFlow-ERP</b><small>GST Billing · Inventory · Rule 55 E-Way · EPC</small></div></div>
     <div class="hd-acts">
@@ -441,8 +441,31 @@ async function loginView(m,bad){
             <li>Modules: ${esc((p.modules||[]).join(", "))}</li>
             <li>Support: ${esc(p.supportLevel||"Standard")}</li>
           </ul></div>
-          <button class="b ${idx===1?"":"s"}" style="width:100%" onclick="publicPage='login';loginView('Contact your platform vendor or sign in to start your 14-day free trial on ${esc(p.name)}.')">Start 14-Day Trial</button>
+          <button class="b ${idx===1?"":"s"}" style="width:100%" onclick="document.getElementById('tr_plan').value='${esc(p.id)}';document.getElementById('tr_biz').focus()">Select ${esc(p.name)}</button>
         </div>`).join("")}</div>
+      </div>
+      <div class="card"><h2>Feature Comparison</h2>
+        <div class="tw"><table><tr><th>Capability</th>${plans.map(p=>`<th>${esc(p.name)}</th>`).join("")}</tr>
+          <tr><td><b>Users Included</b></td>${plans.map(p=>`<td>${p.maxUsers||"Unlimited"}</td>`).join("")}</tr>
+          <tr><td><b>Warehouses Included</b></td>${plans.map(p=>`<td>${p.maxWarehouses||"Unlimited"}</td>`).join("")}</tr>
+          <tr><td><b>AI Invoice OCR / Month</b></td>${plans.map(p=>`<td>${p.maxOcrPages||"Unlimited"} pages</td>`).join("")}</tr>
+          <tr><td><b>GST Billing, GSTR-1 &amp; GSTR-3B</b></td>${plans.map(()=>`<td><span class="badge ok">Included</span></td>`).join("")}</tr>
+          <tr><td><b>Atomic Stock &amp; Warehouse Transfers</b></td>${plans.map(()=>`<td><span class="badge ok">Included</span></td>`).join("")}</tr>
+          <tr><td><b>Rule 55 EPC &amp; E-Way Bill Lifecycle</b></td>${plans.map(p=>`<td>${(p.modules||[]).includes("purchase")?"<span class='badge ok'>Included</span>":"<span class='badge'>Add-on</span>"}</td>`).join("")}</tr>
+          <tr><td><b>Trading P&amp;L &amp; Weighted-Avg Valuation</b></td>${plans.map(p=>`<td>${(p.modules||[]).includes("reports")?"<span class='badge ok'>Included</span>":"<span class='badge'>Add-on</span>"}</td>`).join("")}</tr>
+          <tr><td><b>Support Level</b></td>${plans.map(p=>`<td>${esc(p.supportLevel||"Standard")}</td>`).join("")}</tr>
+        </table></div>
+      </div>
+      <div class="card"><h2>Start Your 14-Day Free Trial</h2>
+        <p class="mut">Fill in your business details below to request instant onboarding on your chosen plan. Zero credit card required.</p>
+        <div class="g">
+          <div><label>Business / Company Name</label><input id="tr_biz" placeholder="e.g. Shree Traders"></div>
+          <div><label>Your Name</label><input id="tr_name" placeholder="Full name"></div>
+          <div><label>Phone / WhatsApp</label><input id="tr_ph" inputmode="tel" placeholder="10-digit mobile"></div>
+          <div><label>Email</label><input id="tr_em" type="email" placeholder="you@company.com"></div>
+          <div><label>Preferred Plan</label><select id="tr_plan">${plans.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>
+        </div>
+        <div class="row"><button class="b" onclick="submitTrialInquiry()">Request 14-Day Free Trial</button><button class="b s" onclick="startDemoMode()">Or Try Live Demo First</button></div>
       </div>
     </div>`;
     return;
@@ -536,7 +559,7 @@ async function loadAll(){
   P.push((async()=>{try{const ewb=await O("eway_bills").orderBy("generatedAt","desc").limit(500).get();ewayBills=ewb.docs.map(d=>({id:d.id,...d.data()}))}catch(e){ewayBills=[]}})());
   P.push((async()=>{try{const ec=await D("settings/ewayConfig").get();ewayConfig=ec.exists?ec.data():{}}catch(e){ewayConfig={}}})());
   P.push((async()=>{try{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))}catch(e){quotes=[]}})());
-  P.push((async()=>{try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS}catch(e){plansCatalogue=DEFAULT_PLANS}})());
+  P.push((async()=>{try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl}catch(e){plansCatalogue=DEFAULT_PLANS}})());
   P.push((async()=>{try{const ad=await db.doc("meta/addons").get();addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS}catch(e){addonsCatalogue=DEFAULT_ADDONS}})());
   P.push((async()=>{try{const sb=await D("subscription/current").get();orgSub=sb.exists?sb.data():null}catch(e){orgSub=null}})());
   P.push((async()=>{try{const sh=await O("subscription_history").orderBy("at","desc").limit(50).get();subHistory=sh.docs.map(d=>({id:d.id,...d.data()}))}catch(e){subHistory=[]}})());
@@ -659,6 +682,11 @@ function whView(){
 }
 window.addWh=async()=>{
   const name=$("#wn").value.trim();if(!name)return say("Warehouse name is required.",true);
+  if(!(me&&me.super)){
+    const ent=currentOrgEntitlements();
+    const wChk=checkUsageLimit(whs.length,ent.maxWarehouses);
+    if(!wChk.ok)return say(`Warehouse limit (${ent.maxWarehouses}) reached on ${ent.planName}. Upgrade plan or add Extra Warehouses under Setup & Admin -> Subscription & Billing.`,true);
+  }
   let ex=null;
   const dup=findDupWarehouse(name,whs);
   if(dup){
@@ -693,7 +721,7 @@ function stockView(){
       <div><b>Atomic Stock Balance Health:</b> ${drifts.length?`<span class="badge w">${drifts.length} balance(s) out of sync with ledger</span>`:`<span class="badge ok">All balances synced with ledger</span>`}</div>
       <button class="b s" onclick="reconcileStockBalances(false)">Rebuild &amp; sync balances</button>
     </div></div>`:"";
-  const transferHtml=canPost&&whs.length>=2?`<div class="card"><h2>Transfer stock between warehouses (atomic)</h2>
+  const transferHtml=canPost&&whs.length>=2?`<div class="card"><h2>Transfer stock between warehouses (atomic)</h2>${workflowStepper("transfer")}
     <div class="g">
       <div><label>From warehouse</label><select id="tf_from">${opt(whs,w=>w.name)}</select></div>
       <div><label>To warehouse</label><select id="tf_to">${opt(whs.slice().reverse(),w=>w.name)}</select></div>
@@ -949,7 +977,7 @@ function challansView(){
   if(viewing)return challanDetail();
   let form="";
   if(canCreateCh()){
-    if(!cd)form=`<div class="card"><div class="row" style="margin:0"><button class="b" onclick="cd=cdNew();draw()">+ New challan</button></div></div>`;
+    if(!cd)form=`<div class="card">${workflowStepper("sales")}<div class="row" style="margin:0"><button class="b" onclick="cd=cdNew();draw()">+ New challan</button></div></div>`;
     else{
       const nd=needOf(cd.lines),b=balances();
       const short=Object.entries(nd).map(([i,n])=>[i,n,avail(b[cd.wh+"|"+i])]);
@@ -2856,7 +2884,7 @@ function billsView(){
   if(viewingNote){const n=creditNotes.find(x=>x.id===viewingNote);if(n)return noteDetail(n);viewingNote=null}
   if(viewingBill){const b=bills.find(x=>x.id===viewingBill);if(b)return billDetail(b);viewingBill=null}
   const co=company||{};
-  const form=canBill()?(bd?billDraftView():`<div class="card"><div class="row" style="margin:0"><button class="b" onclick="bd=bdNew();draw()">+ New bill from challan</button></div></div>`):"";
+  const form=canBill()?(bd?`<div class="card">${workflowStepper("sales")}</div>`+billDraftView():`<div class="card">${workflowStepper("sales")}<div class="row" style="margin:0"><button class="b" onclick="bd=bdNew();draw()">+ New bill from challan</button></div></div>`):"";
   const pend=ewayPending(bills,co);
   const pendHtml=pend.length?`<div class="card" style="border-left:6px solid var(--pay)"><h2>E-way bills pending (${pend.length})</h2>
     <p class="mut" style="white-space:normal">Bills above ₹${EWB_THRESHOLD} with no e-way bill number yet. Fill in the transport details, download the file, generate on the portal, then enter the number on the bill.</p>
@@ -3742,86 +3770,297 @@ function findDupOffer(draft,offerList){
   })||null;
 }
 /* ---------- INDEXED HELP DOCUMENT (pure, fuzzy-searchable) ---------- */
+const HELP_STOP_WORDS=new Set([
+  "a","an","the","is","are","was","were","be","been","being","am",
+  "i","me","my","we","our","you","your","they","their","it","its",
+  "how","what","why","where","when","which","who","whom","whose",
+  "do","does","did","done","can","could","should","would","will","shall","may","might",
+  "to","of","in","on","at","for","from","by","with","about","into","through","during","after","before",
+  "and","or","but","if","then","than","so","that","this","these","those","there","here",
+  "not","no","dont","cant","wont","isnt","arent","has","have","had","get","make","use","using",
+  "please","tell","explain","need","want","show","help","simple","words","mean","meaning","difference","between"
+]);
+const HELP_SYNONYMS={
+  godown:["warehouse","store","branch"],
+  warehouse:["godown","store","location"],
+  warehouses:["godown","warehouse","store"],
+  bill:["invoice","billing","tax"],
+  bills:["invoice","billing","tax"],
+  invoice:["bill","billing","gst"],
+  udhaar:["receivable","receivables","pending","due","aging"],
+  pending:["due","receivable","unpaid","aging","reminder"],
+  owes:["receivable","due","aging","reminder"],
+  unpaid:["receivable","due","aging","reminder","payment"],
+  remind:["reminder","whatsapp","aging","receivable"],
+  reminder:["whatsapp","aging","receivable","overdue"],
+  shift:["transfer","move","warehouse"],
+  move:["transfer","shift","warehouse"],
+  transfer:["shift","move","warehouse"],
+  profit:["pnl","margin","cogs","profitability"],
+  margin:["pnl","profit","cogs"],
+  loss:["pnl","profit","margin"],
+  gst:["cgst","sgst","igst","gstr1","gstr3b","itc","tax","hsn"],
+  tax:["gst","cgst","sgst","igst","gstr3b","itc"],
+  itc:["gstr3b","input","credit","purchase","gst"],
+  refund:["credit","note","return","cancel"],
+  return:["credit","note","challan","returnable"],
+  broken:["damage","damaged","return","credit","note"],
+  truck:["vehicle","eway","transport","dispatch"],
+  vehicle:["eway","transport","partb","challan"],
+  scan:["ocr","pdf","photo","barcode","camera","upload"],
+  photo:["ocr","pdf","scan","intelligent","upload"],
+  pdf:["ocr","photo","scan","intelligent","upload"],
+  quote:["quotation","estimate","convert"],
+  estimate:["quotation","quote","convert"],
+  renew:["subscription","plan","utr","trial","payment"],
+  subscribe:["subscription","plan","trial","upgrade"],
+  trial:["subscription","plan","demo","14"],
+  lost:["backup","restore","verify","recovery"],
+  mistake:["cancel","duplicate","credit","note","reverse"],
+  wrong:["cancel","credit","note","reverse","duplicate"],
+  staff:["user","users","role","permission","invite"],
+  employee:["user","users","role","permission"],
+  offline:["internet","network","wifi","cached"],
+  dr:["debit","receivable","party","statement"],
+  cr:["credit","payable","party","statement"]
+};
+
+function helpQueryTokens(query){
+  const raw=fzNorm(query||"").split(" ").filter(Boolean);
+  if(!raw.length)return [];
+  const filtered=raw.filter(w=>w.length>1&&!HELP_STOP_WORDS.has(w));
+  return filtered.length?filtered:raw;
+}
+function helpExpandTokens(tokens){
+  const out=new Set(tokens);
+  tokens.forEach(w=>{
+    const syns=HELP_SYNONYMS[w];
+    if(syns)syns.forEach(s=>out.add(s));
+  });
+  return [...out];
+}
+
 const HELP_DOCS=[
   {id:"start",cat:"Getting Started",title:"Quick start: setting up your organisation",tab:"setup",
-    keywords:"start setup new organisation guide overview workflow first time",
-    summary:"Follow these four steps to go live in under 10 minutes.",
-    steps:["Add your company name, GSTIN, address, pincode and bank/UPI details under Company & plan.","Create at least one warehouse under Warehouses (or tap + New warehouse right inside Purchase).","Add items manually or upload your Excel/CSV item list under Items.","Upload opening stock under Setup (or enter your first purchase invoice) and start billing."]},
-  {id:"goto",cat:"Getting Started",title:"Using Search & Go to from any screen (Ctrl+K)",tab:"items",
-    keywords:"search go to jump shortcut ctrl k cmd k navigation find voucher screen",
-    summary:"Jump directly to any screen, create a new voucher, or search any record from the top bar.",
-    steps:["Use the Go to dropdown on any screen to jump straight to Items, Warehouses, Stock, Challans, Bills, Purchase, Reports, Users, or Help.","Type in the Search box (or press Ctrl+K / Cmd+K) to fuzzy-search screens, vouchers, items, warehouses and help topics.","Typos and partial words work (for example 'inv 12', 'shre solr', or 'new bill'). Press Enter to open the top match."]},
-  {id:"warehouses",cat:"Masters",title:"Adding and managing warehouses",tab:"whs",
-    keywords:"warehouse godown store location add remove",
-    summary:"Track stock separately across every godown, store or branch.",
-    steps:["Open Warehouses and enter Name, Location and Incharge, then tap Save warehouse.","You can also add a new warehouse inline inside Purchase entry using the + New warehouse button.","Removing a warehouse hides it from new entries while keeping its full stock and challan history."]},
-  {id:"items",cat:"Masters",title:"Items, 8 name parts, HSN & Excel upload",tab:"items",
-    keywords:"item product code hsn gst rate excel csv template upload captions",
-    summary:"Store up to 8 structured name parts (Brand, Model, Size, etc.), HSN, GST% and base rate.",
-    steps:["Under Items, tap Download template to get the Excel/CSV format.","Row 1 holds fixed headers (code, name1..name8, unit, HSN, GST%, Rate excluding GST). Row 2 holds your custom captions.","Uploading an existing item code updates that item; blank text cells are saved as '-' and blank rates as 0."]},
-  {id:"products",cat:"Masters",title:"Products (kits / bundles) and stock check",tab:"products",
-    keywords:"product kit bundle composition bom recipe explode",
+    keywords:"start setup new organisation guide overview workflow first time onboarding wizard",
+    questions:["How do I start using StockFlow-ERP?","What are the first steps to set up my business?","How does the onboarding wizard work?"],
+    plainAnswer:"Think of setup as 4 simple boxes: tell the app your business details, name your storage room (warehouse), list the items you sell, and enter how many you currently have.",
+    summary:"Follow the 7-step Onboarding Wizard under Setup & Admin to go live in under 10 minutes.",
+    steps:["Open Setup & Admin -> Company & Plan and enter your business name, GSTIN, address, 6-digit PIN code, and bank/UPI details.","Create at least one Warehouse (godown/store) under Masters -> Warehouses.","Add items manually or bulk-upload your Excel/CSV list under Masters -> Items.","Upload opening stock under Setup & Admin -> Initial Setup (or enter your first purchase bill) and start billing."]},
+  {id:"goto",cat:"Getting Started",title:"Using Global Search, Pinning & Shortcuts (Ctrl+K)",tab:"items",
+    keywords:"search go to jump shortcut ctrl k cmd k navigation find voucher screen pin favourite recent barcode scan",
+    questions:["How do I quickly find an old bill or item?","How do I pin my favourite screens?","Can I scan a barcode or QR code?"],
+    plainAnswer:"Use the Search box at the top to find any bill, challan, customer, or item—even with spelling mistakes. Tap 'Pin screen' to keep your daily screens one tap away.",
+    summary:"Jump straight to any screen, pin favourites, view recent screens, or scan barcodes from the top bar.",
+    steps:["Type any part of a bill number, party name, or item code in the Search box (or press Ctrl+K) and press Enter.","Tap '☆ Pin screen' in the quick strip to pin screens you use daily; recent screens appear automatically beside it.","On Android Chrome, tap '📷 Scan' in the quick strip to scan a product barcode or QR code directly into search."]},
+  {id:"dashboards_mobile",cat:"Getting Started",title:"Role dashboards, mobile bottom bar & offline mode",tab:"dashboard",
+    keywords:"dashboard home mobile phone tablet bottom navigation more menu keeper billdesk manager owner offline internet",
+    questions:["Why does my staff see a different home screen than me?","How do I use StockFlow-ERP on a mobile phone?","What happens if my internet or Wi-Fi stops working?"],
+    plainAnswer:"Each staff role sees only what they need—warehouse staff see stock and dispatches without seeing your business profits. On phones, the 5-button bar at the bottom lets you work with one thumb.",
+    summary:"Tailored home workspaces for Owner, Manager, Keeper, Billing Desk, and CA—plus mobile bottom navigation and offline alerts.",
+    steps:["Owners see sales, purchases, receivables, profit margin, and system health; Keepers see only stock and pending dispatches.","On mobile phones, use the 5-button bottom bar (Home, Inventory, Purchases, Sales, More) and stacked mobile cards.","If Wi-Fi drops, an Offline banner appears so you can still view cached screens safely; wait for internet to return before saving new entries."]},
+  {id:"warehouses",cat:"Masters",title:"Adding and managing warehouses (godowns / stores)",tab:"whs",
+    keywords:"warehouse godown store location branch add remove limit",
+    questions:["How do I add a new godown or store?","Can I track stock in two different locations?","What happens if I remove a warehouse?"],
+    plainAnswer:"A 'Warehouse' is simply any physical place where you keep stock—your main shop, a godown, a shed, or a project site.",
+    summary:"Track stock separately across every godown, store, or branch.",
+    steps:["Open Masters -> Warehouses, enter Name, Location, and Incharge, then tap Save warehouse.","You can also add a new warehouse on the spot inside Purchase entry using '+ New warehouse'.","Removing a warehouse hides it from new entries while safely preserving all past stock and challan history."]},
+  {id:"items",cat:"Masters",title:"Items, 8 name parts, HSN, reorder level & Excel upload",tab:"items",
+    keywords:"item product code hsn gst rate excel csv template upload captions reorder min stock low alert",
+    questions:["How do I add items or upload from Excel?","What is HSN code and reorder level?","How do I get low stock alerts?"],
+    plainAnswer:"Each item is a product you buy or sell. Setting a 'Reorder level' (minimum stock) tells StockFlow-ERP to warn you automatically before you run out.",
+    summary:"Store up to 8 structured name parts (Brand, Model, Size, etc.), HSN code, GST%, scheduled GST rate dates, and optional reorder levels.",
+    steps:["Open Masters -> Items and add items one by one, or tap Download template to bulk-upload from Excel/CSV.","Enter the 4, 6, or 8-digit HSN code (required for GST bills and E-Way Bills) and GST %.","Optionally fill 'Reorder level / min stock' so the item appears in Low Stock Alerts whenever stock drops to that number."]},
+  {id:"products",cat:"Masters",title:"Products (kits / bundles) and stock requirement check",tab:"products",
+    keywords:"product kit bundle composition bom recipe explode combo",
+    questions:["How do I sell a combo kit made of multiple items?","How do I check how many kits I can build from current stock?"],
+    plainAnswer:"If you sell a bundle (for example, a 3kW Solar Kit containing 6 panels + 1 inverter + cables), define it once as a Product. When you dispatch 1 kit, all component items deduct automatically.",
     summary:"Group multiple items into one sellable kit so stock deducts automatically for every component.",
-    steps:["Open Products, enter a Product code and name, and add each component item with its quantity per kit.","Use Check requirement at the bottom of Products to see how many kits a warehouse can build from current stock.","When you dispatch or bill a product, StockFlow-ERP explodes it into its component items automatically."]},
-  {id:"stock",cat:"Inventory & Stock",title:"Stock ledger and opening stock",tab:"stock",
-    keywords:"stock ledger movement in out return damage opening balance negative",
-    summary:"Every movement is append-only (Stock in, Stock out, Returned, Damaged) so balances are always auditable.",
-    steps:["Upload initial balances in bulk under Setup -> Opening stock.","Record manual adjustments under Stock -> Record stock movement.","Issuing more than available stock raises an Exception that requires your self-approval and reason."]},
-  {id:"challans",cat:"Sales & Billing",title:"Delivery challans, verification and returns",tab:"challans",
-    keywords:"challan delivery dispatch verify manager return cancel pending",
-    summary:"Dispatch goods from a warehouse, deduct stock immediately, and track billed vs returned quantities.",
-    steps:["Open Challans -> + New challan, choose the warehouse, party and lines, then tap Create challan & deduct stock.","Managers or admins can verify dispatched challans.","Record customer returns directly on the challan to add goods back into warehouse stock."]},
-  {id:"bills",cat:"Sales & Billing",title:"GST tax invoices, payments and e-Way Bill JSON",tab:"bills",
-    keywords:"bill invoice gst cgst sgst igst payment upi neft eway json portal",
-    summary:"Generate GST bills from pending challans (or direct bills) with automatic CGST/SGST or IGST split.",
-    steps:["Open Bills -> + New bill from challan, pick a challan, review rates/discounts and tap Save bill.","Record partial or full payments (UPI, NEFT/RTGS, Cash, Cheque) directly on the bill.","For bills above ₹50,000, fill in Vehicle number and Distance, save, and download the GST portal e-Way Bill JSON."]},
-  {id:"offers",cat:"Sales & Billing",title:"Offers and discounts",tab:"offers",
+    steps:["Open Masters -> Products (Kits), enter a Product code and name, and add each component item with its quantity per kit.","Use Check requirement at the bottom to see how many full kits a warehouse can build from available stock.","Dispatching or billing the product automatically explodes it into component items in the stock ledger."]},
+  {id:"parties_statements",cat:"Masters",title:"Parties (customers & suppliers) & account statements",tab:"parties",
+    keywords:"party customer supplier gstin phone credit days ledger statement debit credit dr cr whatsapp csv",
+    questions:["How do I see a customer's full account statement?","What do Dr and Cr mean on a party statement?","How do I send a ledger statement on WhatsApp?"],
+    plainAnswer:"On a Party Statement, 'Dr (Receivable)' simply means the customer owes YOU money. 'Cr (Payable)' simply means YOU owe the supplier money.",
+    summary:"Store customer/supplier GSTIN, phone, address, and credit days; open any party to print, export CSV, or WhatsApp their running statement.",
+    steps:["Open Masters -> Parties to add Customers, Suppliers, or Both—including their Credit Days (e.g. 15 or 30 days) for overdue tracking.","Tap any party row to open their chronological Party Ledger Statement with running balance.","Tap Print statement, Download CSV, or Share on WhatsApp to send the summary directly to the party."]},
+  {id:"stock",cat:"Inventory & Stock",title:"Stock ledger, atomic balances & negative-stock lock",tab:"stock",
+    keywords:"stock ledger movement in out return damage opening balance negative atomic reconcile sync",
+    questions:["Why won't the app let me dispatch more stock than available?","How do I fix a wrong stock entry?","What is Rebuild & sync balances?"],
+    plainAnswer:"Stock works like a bank passbook—you never erase an old line. If you entered 50 instead of 5, record a reversing movement so the history stays honest and auditable.",
+    summary:"Every stock movement is permanent and updates atomic per-warehouse balances so two staff members cannot accidentally double-dispatch the same stock.",
+    steps:["Upload opening balances in bulk under Setup & Admin -> Initial Setup, or record manual Stock in / out / return / damage under Stock Ledger.","Every movement updates atomic stock_balances inside a database transaction so simultaneous dispatches cannot oversell.","Use the Warehouse filter, Search box, and 'Rebuild & sync balances' button on Stock Ledger to verify balance health anytime."]},
+  {id:"warehouse_transfer",cat:"Inventory & Stock",title:"Transferring stock between warehouses (godowns)",tab:"stock",
+    keywords:"transfer shift move stock warehouse godown between atomic site",
+    questions:["How do I move stock from one warehouse to another?","How do I shift material from main godown to site yard?"],
+    plainAnswer:"Use Warehouse Transfer whenever you move goods between two of your own locations. It deducts from the source godown and adds to the destination godown in one single safe step.",
+    summary:"Move items between any two warehouses atomically with paired Out/In ledger entries and an audit record.",
+    steps:["Open Purchase & Stock -> Stock Ledger and scroll to 'Transfer stock between warehouses (atomic)'.","Select From warehouse, To warehouse, Item, Quantity, and an optional reference note.","Tap Transfer stock—both warehouse balances update together atomically."]},
+  {id:"quotations",cat:"Sales & Billing",title:"Quotations / estimates and 1-tap conversion",tab:"quotes",
+    keywords:"quotation quote estimate proposal convert challan bill accepted rejected cancel whatsapp",
+    questions:["How do I send a price estimate or quotation to a customer?","How do I turn an approved quotation into a bill or challan?"],
+    plainAnswer:"A Quotation is a price offer before the sale happens—it does NOT reduce your stock or create a GST tax liability until you convert it to a Challan or Bill.",
+    summary:"Create professional GST quotations, share on WhatsApp, track Accepted/Rejected/Cancelled status, and convert to Challan or Bill in one tap.",
+    steps:["Open Sales & Dispatch -> Quotations -> + New quotation, pick customer, add items/rates, and save.","Open the quotation to Print, Share on WhatsApp, or mark it Accepted, Rejected, or Cancelled.","Tap 'Convert to Challan' or 'Convert to Bill' to copy all items automatically without retyping."]},
+  {id:"challans",cat:"Sales & Billing",title:"Delivery challans, returnable tools & customer returns",tab:"challans",
+    keywords:"challan delivery dispatch verify manager return cancel pending returnable tools site",
+    questions:["What is the difference between a Delivery Challan and a GST Bill?","How do I record goods returned by a customer?","How do I track returnable tools sent to a site?"],
+    plainAnswer:"A Delivery Challan is the dispatch slip that physically sends goods out of your warehouse and deducts stock. A GST Bill is the money invoice you raise against that dispatch.",
+    summary:"Dispatch goods, deduct stock atomically, verify dispatches, record returns, and track returnable site tools.",
+    steps:["Open Sales & Dispatch -> Delivery Challans -> + New challan, pick warehouse, party, and items, then tap Create challan & deduct stock.","Tick 'Returnable challan (tools / site equipment)' if the items must come back to your warehouse.","Record customer returns directly on the challan to add goods back into stock immediately."]},
+  {id:"epc_rule55",cat:"Sales & Billing",title:"EPC projects, Rule 55 multi-batch challans & E-Way Bills",tab:"ewayHub",
+    keywords:"epc project works contract rule 55 batch multi vehicle eway bill part b expiry 6 hour nic json",
+    questions:["How do I dispatch one big project in multiple truck batches?","When do I need an E-Way Bill and how do I generate it?","What is Rule 55 Delivery Challan?"],
+    plainAnswer:"If a large order ships in 2 or 3 trucks on different days, create an EPC Project and issue numbered Rule 55 Batch Challans. For consignments above your state's E-Way threshold (usually ₹50,000), download the NIC JSON and upload it to the official GST E-Way portal.",
+    summary:"Manage multi-batch EPC project dispatches, 3-copy Rule 55 challans, NIC v1.03 E-Way Bill JSON export, Part-B vehicle updates, and 6-hour expiry alerts.",
+    steps:["Open Sales & Dispatch -> Projects & Batches (Rule 55) to create a project and dispatch numbered batches.","Under E-Way Bills & Lifecycle, enter vehicle number and distance, download NIC JSON, and record the 12-digit E-Way Bill number.","Check Reports & Audit -> E-Way & Challan Compliance for 6-hour expiry warnings and 30/90/180-day pending challan alerts."]},
+  {id:"bills",cat:"Sales & Billing",title:"GST tax invoices, payments & cancelling a bill",tab:"bills",
+    keywords:"bill invoice gst cgst sgst igst payment upi neft cash cheque cancel round off",
+    questions:["How do I make a GST bill?","How do I record a partial payment from a customer?","How do I cancel a wrong invoice?"],
+    plainAnswer:"A GST Bill calculates taxes automatically: same-state sales split into CGST + SGST; other-state sales charge IGST. Never delete a wrong bill—cancel it or issue a Credit Note so invoice numbering stays GST-compliant.",
+    summary:"Generate GST tax invoices from challans or direct sales, record partial/full payments, and share or print cleanly.",
+    steps:["Open Sales & Dispatch -> GST Bills & Notes -> + New bill from challan (or switch to Direct bill), review rates/discounts, and tap Save bill.","Open any saved bill to record partial or full payments (UPI, NEFT/RTGS, Cash, Cheque) with UTR reference.","Admins/Managers can cancel an unpaid bill cleanly; cancelled bills stay in history with zero tax impact."]},
+  {id:"credit_debit_notes",cat:"Sales & Billing",title:"Credit Notes & Debit Notes (returns & price adjustments)",tab:"bills",
+    keywords:"credit note debit note return price difference reduction extra charge gst adjustment",
+    questions:["What is a Credit Note vs Debit Note in simple words?","A customer returned items after billing — what should I do?","I undercharged a customer on a bill — how do I fix it?"],
+    plainAnswer:"Simple rule: Issue a **Credit Note** when you need to REDUCE what a customer owes (e.g., returned goods or extra discount given later). Issue a **Debit Note** when you need to INCREASE what they owe (e.g., rate was billed too low).",
+    summary:"Issue GST-compliant Credit and Debit Notes linked to an existing Tax Invoice; they automatically adjust GSTR-3B and Party Statements.",
+    steps:["Open the original GST Bill under Sales & Dispatch -> GST Bills & Notes.","Tap '+ Credit Note' (to reduce bill & GST) or '+ Debit Note' (to add charges & GST).","Enter the adjustment items/reason and save—your GSTR-3B outward tax and party ledger update automatically."]},
+  {id:"offers",cat:"Sales & Billing",title:"Offers and automatic discounts",tab:"offers",
     keywords:"offer discount percentage flat festival scheme promo",
+    questions:["How do I set up a festival discount or scheme on an item?"],
+    plainAnswer:"Set a % or flat ₹ discount with start and end dates once, and the billing screen applies it automatically.",
     summary:"Run time-bound percentage or flat per-unit offers on any item or product.",
-    steps:["Open Offers, choose an item or product, set % or ₹ per unit and optional start/end dates.","Active offers apply automatically during billing; typing a manual Disc % on a bill line overrides the offer."]},
-  {id:"purchase_ocr",cat:"Purchases & OCR",title:"Purchase orders, photo/PDF OCR & inline item creation",tab:"purchases",
-    keywords:"purchase order po invoice ocr pdf photo scan supplier hsn add item warehouse",
-    summary:"Enter purchases against a PO or scan a supplier invoice photo/PDF directly with AI.",
-    steps:["Open Purchase -> + Enter purchase invoice (no PO) and tap Upload invoice (Excel, CSV, photo or PDF).","Review the extracted Supplier, GSTIN, Invoice no., Date, HSN, Qty, Rate and GST%.","Use + New warehouse or + Add new item right on the screen if a warehouse or item is not yet in your master list.","Tap Save supplier (or Approve and save entry) so the supplier's GSTIN, phone and address are remembered next time."]},
-  {id:"duplicates",cat:"Admin & Controls",title:"Duplicate entry checks and self-approved exceptions",tab:"reports",
+    steps:["Open Masters -> Offers & Discounts, choose an item or product, set % or ₹ per unit and optional dates.","Active offers apply automatically during billing; typing a manual Disc % on a bill line overrides the offer."]},
+  {id:"purchase_ocr",cat:"Purchases & OCR",title:"Purchase orders, AI photo/PDF invoice reader & manual entry",tab:"purchases",
+    keywords:"purchase order po invoice ocr pdf photo scan supplier hsn add item warehouse intelligent upload",
+    questions:["How do I upload a supplier PDF or photo bill?","How do I enter a purchase without a PO?","What if an item on the supplier bill is not in my Item Master?"],
+    plainAnswer:"Just upload a clear photo or PDF of your supplier's bill under Purchase (Intelligent Upload). AI reads the supplier, items, HSN, and GST for you—just review and tap Save to add stock.",
+    summary:"Enter purchases via PO, Manual entry, or AI Intelligent Upload (Excel, CSV, Photo, or multi-page PDF) with inline item/warehouse creation.",
+    steps:["Open Purchase & Stock -> Purchase (Intelligent Upload) and tap 'Intelligent upload (Excel, CSV, photo or PDF)'.","Review the extracted Supplier, GSTIN, Invoice no., Date, HSN, Qty, Rate, and GST%.","Use '+ New warehouse' or '+ Add new item' right on the screen if anything is missing from your masters.","Tap Approve & save entry—stock and atomic balances increase immediately."]},
+  {id:"gst_plain_english",cat:"Reports & GST",title:"Plain-English GST Guide: CGST, SGST, IGST, GSTR-1, GSTR-3B & ITC",tab:"gstReports",
+    keywords:"gst cgst sgst igst gstr1 gstr3b itc input tax credit hsn table 12 tally xml filing ca",
+    questions:["What is the difference between CGST, SGST and IGST?","What is ITC (Input Tax Credit) in simple words?","What is the difference between GSTR-1 and GSTR-3B?","How do I give GST data to my CA?"],
+    plainAnswer:"1) Same state = CGST + SGST (split 50/50); Different state = IGST. 2) **ITC** is the GST you already paid when buying stock—you subtract it from the GST you collected on sales, and pay only the difference to the government! 3) **GSTR-1** is your list of sales; **GSTR-3B** is the monthly tax summary (Sales GST minus Purchase ITC).",
+    summary:"Download ready-to-share GSTR-1 CSV, GSTR-3B Monthly Tax & ITC Summary, HSN Table 12, and TallyPrime XML under Compliance Reports.",
+    steps:["Open Reports & Audit -> Compliance Reports -> GST & Statutory (GSTR-1/3B).","Pick your month's From and To dates and tap Apply period.","Review Section 3.1 (Outward Tax), Section 4.A (Purchase ITC), and Net GST Payable.","Tap Download GSTR-1 CSV, Download GSTR-3B CSV, or Download Tally XML and send the files to your CA."]},
+  {id:"business_reports_pnl",cat:"Reports & GST",title:"Business Reports: Trading P&L, Margin & Stock Valuation",tab:"reports",
+    keywords:"business report trading pnl profit loss margin cogs stock valuation weighted average asset value",
+    questions:["How do I see how much profit my business made this month?","How is my closing stock value calculated?","What is COGS and Gross Margin?"],
+    plainAnswer:"**COGS** (Cost of Goods Sold) is simply what you originally paid to buy the items you sold. **Gross Profit** = Your Sales (without GST) minus COGS. StockFlow-ERP calculates your average purchase cost automatically.",
+    summary:"View Trading P&L, item-wise gross margin %, and weighted-average inventory asset valuation under Business Reports.",
+    steps:["Open Reports & Audit -> Business Reports -> Business Summary & Stock.","Select your From and To dates and tap Apply period.","Check the Trading P&L card for Net Sales (ex-GST), Est. COGS, Gross Profit, and Margin % (tap Download P&L CSV anytime).","Scroll to Stock Valuation to see each warehouse's closing stock valued at weighted-average purchase cost."]},
+  {id:"receivables_aging",cat:"Reports & GST",title:"Receivables Aging & 1-tap WhatsApp Payment Reminders",tab:"payRecv",
+    keywords:"receivable payable aging overdue 30 60 90 days payment reminder whatsapp follow up collection",
+    questions:["How do I see which customers have not paid me?","How do I send a payment reminder on WhatsApp?","What do 0-30, 31-60, 61-90 and 90+ days mean?"],
+    plainAnswer:"Aging groups unpaid customer bills by how many days old they are (0–30, 31–60, 61–90, and 90+ days) so you immediately spot who is overdue and tap one button to send a polite WhatsApp reminder.",
+    summary:"Track overdue customer balances by age bucket, export Aging CSV, and send pre-filled WhatsApp reminders in one tap.",
+    steps:["Open Reports & Audit -> Business Reports -> Payments & Receivables.","Check the Receivables Aging card—customers past their Credit Days are automatically flagged 'Overdue'.","Tap the WhatsApp button beside any customer to open a pre-filled payment reminder with their exact balance due."]},
+  {id:"duplicates",cat:"Admin & Controls",title:"Duplicate entry checks & self-approved exceptions",tab:"reports",
     keywords:"duplicate exception approve self audit reason warning highlight",
-    summary:"StockFlow-ERP automatically spots duplicate entries and blocks them unless you explicitly approve the exception yourself.",
-    steps:["When a duplicate warehouse, item, stock movement, challan, bill, purchase or offer is detected, a warning appears in the Exception box.","To override a genuine duplicate, tick 'I approve this exception as [your name]' and type a clear reason, then tap Save again.","Every approved exception is highlighted in colour, logged in the Audit log, and listed under Reports -> Exceptions."]},
-  {id:"users_perms",cat:"Admin & Controls",title:"User management, user limit & granular permissions",tab:"users",
-    keywords:"user invite role admin manager keeper billdesk permission access limit count",
-    summary:"Admins invite staff by email and grant fine-grained screen and action permissions within the owner's user limit.",
-    steps:["Open Users to see how many user slots are used out of the organisation's limit set by the platform owner.","Enter Name, Email and Role, then tap Create user—the user receives a password-setup email.","Tap Permissions beside any non-admin user to turn individual screens or actions on/off."]},
-  {id:"owner_switches",cat:"Admin & Controls",title:"Platform owner switches: modules, cards & multi-session",tab:"orgs",
-    keywords:"owner platform switch activate deactivate card module user limit multi session",
-    summary:"The platform owner controls every module, every individual card, user count cap and multi-session mode per organisation.",
-    steps:["Sign in as Platform owner -> Organisations.","Tick or untick any module (including User management) or any individual organisation card under Cards & features.","Set Max users (0 = unlimited) and toggle 'Allow multiple sessions on one device' as needed."]},
+    questions:["Why is StockFlow-ERP saying Duplicate Entry?","How do I approve an exception when a repeat entry is genuine?"],
+    plainAnswer:"To stop accidental double-billing or double-entry, the app blocks identical entries. If a repeat entry is genuinely needed, tick the self-approval box and type a short reason.",
+    summary:"Automatic duplicate detection with self-approved exception override and full audit logging.",
+    steps:["When a duplicate item, warehouse, stock move, challan, bill, or purchase is spotted, an Exception box appears.","If genuine, tick 'I approve this exception as [your name]', type a clear reason, and tap Save again.","Every approved exception is highlighted in colour and logged permanently in the Audit Log."]},
+  {id:"users_perms",cat:"Admin & Controls",title:"User management, roles & granular permissions",tab:"users",
+    keywords:"user invite role admin manager keeper billdesk ca permission access limit count",
+    questions:["How do I add a new staff member?","What can each user role (Admin, Manager, Keeper, Bill Desk, CA) do?","How do I stop a staff member from seeing profit reports?"],
+    plainAnswer:"Assign roles based on job duty: **Keeper** handles godown stock/challans, **Bill Desk** handles invoices/payments, **Manager** verifies operations, **CA** has read-only tax/audit access, and **Admin** controls everything.",
+    summary:"Invite staff by email within your plan's user limit and toggle screen-level permissions per user.",
+    steps:["Open Setup & Admin -> User Management, enter Name, Email, and Role, then tap Create user.","The staff member receives an email to set their own password.","Tap Permissions beside any non-admin user to fine-tune individual screen access."]},
+  {id:"owner_switches",cat:"Admin & Controls",title:"Platform owner switches: modules, cards & negative stock",tab:"orgs",
+    keywords:"owner platform switch activate deactivate card module user limit multi session negative stock",
+    questions:["How does the platform owner enable or disable features for a customer?","How do I block negative stock for an organisation?"],
+    plainAnswer:"The Platform Owner controls every customer's enabled modules, user limits, OCR quotas, app updates, and strict no-negative-stock switch from one screen.",
+    summary:"Full vendor-level feature, quota, release, and stock-lock control per organisation.",
+    steps:["Sign in as Platform Owner -> Organisations.","Toggle modules, individual feature cards, Allow negative stock, and release switches per organisation.","Set User limit, Session limit, Active device limit, and Monthly OCR page quota as needed."]},
   {id:"multisession",cat:"Admin & Controls",title:"Working on multiple sessions on one device",tab:"company",
     keywords:"multi session multiple tabs device login switch parallel workspace",
+    questions:["Can I open StockFlow-ERP in two browser tabs at the same time?","Why does it say another tab was opened?"],
+    plainAnswer:"By default, one tab per device prevents accidental draft overwrites. If you need two tabs side-by-side, ask your platform owner to switch on Multi-session.",
     summary:"When enabled by the platform owner, run two independent StockFlow-ERP sessions side-by-side on one device.",
-    steps:["The platform owner switches on 'Allow multiple sessions on one device' for the organisation.","Tap '+ New session' in the top bar to open an isolated session tab with its own login and separate unsaved drafts.","When the switch is off, StockFlow-ERP enforces a single active session per device and alerts if a second tab is opened."]},
-  {id:"frozen_tables",cat:"Getting Started",title:"Scrolling wide or long lists with frozen headers",tab:"items",
-    keywords:"freeze frozen header row column scroll table list view",
-    summary:"Every scrollable list keeps its top column headers and first column frozen while you scroll.",
-    steps:["Scroll vertically through long lists—the column header row stays pinned at the top.","Scroll horizontally on tablets or narrow screens—the first column (code, voucher number or name) stays visible on the left."]},
-  {id:"backups",cat:"Backups & Shortcuts",title:"Manual, drive & automatic backups",tab:"setup",
-    keywords:"backup restore full incremental download drive json",
-    summary:"Keep local full and incremental JSON backups without storing any secrets.",
-    steps:["Open Setup -> Backup to download a Full backup or Changes since last backup.","On desktop Chrome/Edge, tap 'Save full backup to a drive' to write straight to a USB or external folder.","Automatic backups trigger once every 24 hours when an admin signs in (full every 7 days, incremental in between)."]}
+    steps:["The platform owner switches on 'Allow multiple sessions on one device' for the organisation.","Tap '+ Session' in the top bar to open an isolated session tab with separate drafts."]},
+  {id:"subscription_plans",cat:"Subscription & Plans",title:"Plans, 14-day trial, renewals, add-ons & GST invoices",tab:"subscription",
+    keywords:"subscription plan trial renew upgrade downgrade addon utr invoice payment cancel expiry",
+    questions:["How do I renew or upgrade my StockFlow-ERP plan?","Where do I download my subscription GST invoice?","Will my business data be deleted if my subscription expires?"],
+    plainAnswer:"Your business data is NEVER deleted if a plan expires—the app simply switches to read-only mode and lets you export full backups anytime. To renew, pay via UPI/NEFT and enter your UTR reference.",
+    summary:"View plan limits, usage meters, renew or request add-ons via manual UTR (or online checkout), and print GST subscription invoices.",
+    steps:["Open Setup & Admin -> Subscription & Billing to see your active plan, expiry date, and user/warehouse usage bars.","Choose Monthly or Annual billing, enter your payment UTR reference, and tap Renew / Request Plan Change.","Once your vendor verifies payment, your subscription extends automatically and a printable GST Tax Invoice appears below."]},
+  {id:"frozen_tables",cat:"Getting Started",title:"Scrolling wide tables & mobile record cards",tab:"items",
+    keywords:"freeze frozen header row column scroll table list view card mobile",
+    questions:["How do I read wide tables easily on my tablet or phone?"],
+    plainAnswer:"On tablets and desktops, column headers stay frozen while scrolling. On phones, wide tables automatically transform into easy-to-read stacked cards.",
+    summary:"Frozen headers on desktop/tablet and automatic stacked record cards on mobile phones.",
+    steps:["Scroll vertically on tablets/desktops—column headers stay pinned at the top.","On phones (≤600px), tables automatically stack into clean label-and-value cards with zero horizontal page scrolling."]},
+  {id:"backups",cat:"Backups & Safety",title:"Complete backups, integrity verification & disaster recovery",tab:"backup",
+    keywords:"backup restore full incremental download drive json verify sha256 recovery lost data",
+    questions:["How do I take a backup of my business data?","How do I check if my backup file is valid and not corrupted?","How are automatic backups taken?"],
+    plainAnswer:"Every backup saves all 28 business collections into one safe JSON file with a tamper-proof SHA-256 fingerprint. You can verify any backup file right on your tablet without touching live data.",
+    summary:"Download full or incremental backups, verify SHA-256 integrity on your tablet, and rely on automatic daily scheduled backups.",
+    steps:["Open Setup & Admin -> Backup and tap 'Download full backup now' (or 'Download changes since last backup').","Scroll to 'Verify a Backup File (Read-Only Integrity Check)', select any downloaded .json file, and tap Verify backup file.","Automatic backups also run on schedule via GitHub Actions and whenever an admin opens the app after 24 hours."]}
 ];
+
 function searchHelpDocs(query,cat){
-  const q=fzNorm(query||"");
+  const qNorm=fzNorm(query||"");
   const pool=(HELP_DOCS||[]).filter(h=>!cat||h.cat===cat);
-  if(!q)return pool.map(h=>({...h,score:100}));
+  if(!qNorm)return pool.map(h=>({...h,score:100}));
+  const coreTokens=helpQueryTokens(query);
+  const expTokens=helpExpandTokens(coreTokens);
+  const coreQ=coreTokens.join(" ");
+  const isSentence=qNorm.split(" ").length>=4;
   return pool.map(h=>{
-    const s=Math.max(
-      fuzzyScore(q,h.title)*1.0,
-      fuzzyScore(q,h.keywords)*0.95,
-      fuzzyScore(q,h.cat)*0.8,
-      fuzzyScore(q,h.summary)*0.75,
-      fuzzyScore(q,(h.steps||[]).join(" "))*0.6
+    const qText=(h.questions||[]).join(" ");
+    const stepText=(h.steps||[]).join(" ");
+    const tkText=fzNorm(h.title+" "+h.keywords+" "+qText);
+    const tkWords=tkText.split(" ").filter(Boolean);
+    const fullBag=fzNorm([h.title,h.keywords,qText,h.plainAnswer||"",h.summary,stepText].join(" "));
+    const bagWords=fullBag.split(" ").filter(Boolean);
+    const direct=Math.max(
+      fuzzyScore(coreQ,h.title)*1.0,
+      fuzzyScore(coreQ,qText)*0.98,
+      fuzzyScore(coreQ,h.keywords)*0.95,
+      fuzzyScore(coreQ,h.plainAnswer||"")*0.85,
+      fuzzyScore(coreQ,h.cat)*0.75,
+      fuzzyScore(coreQ,h.summary)*0.72,
+      fuzzyScore(coreQ,stepText)*0.62
     );
-    return {...h,score:Math.round(s*100)};
-  }).filter(h=>h.score>=35).sort((a,b)=>b.score-a.score);
+    let matchedWeight=0,totalWeight=0,exactTitleHits=0;
+    coreTokens.forEach(tok=>{
+      const w=tok.length>=5?1.2:1.0;
+      totalWeight+=w;
+      let bestDirect=0;
+      for(const bw of bagWords){
+        const sim=fzWordSim(tok,bw);
+        if(sim>bestDirect)bestDirect=sim;
+        if(bestDirect>=0.98)break;
+      }
+      if(tkWords.some(tw=>fzWordSim(tok,tw)>=0.88))exactTitleHits++;
+      let bestSyn=0;
+      const syns=HELP_SYNONYMS[tok]||[];
+      for(const s of syns){
+        for(const bw of bagWords){
+          const sim=fzWordSim(s,bw)*0.82;
+          if(sim>bestSyn)bestSyn=sim;
+          if(bestSyn>=0.8)break;
+        }
+      }
+      matchedWeight+=Math.max(bestDirect,bestSyn)*w;
+    });
+    const tokenCov=totalWeight>0?matchedWeight/totalWeight:0;
+    const titleRatio=coreTokens.length?exactTitleHits/coreTokens.length:0;
+    let kwBonus=0;
+    expTokens.forEach(t=>{if(t.length>=3&&tkText.includes(t))kwBonus+=0.04});
+    const rawRank=Math.max(direct,tokenCov*0.9+Math.min(0.14,kwBonus))+titleRatio*0.25;
+    const score=Math.min(100,Math.round(Math.min(1,Math.max(direct,tokenCov*0.92+Math.min(0.15,kwBonus)))*100));
+    return {...h,score,_rank:rawRank};
+  }).filter(h=>h.score>=(isSentence?38:35)).sort((a,b)=>(b._rank-a._rank)||(b.score-a.score)).map(({_rank,...rest})=>rest);
+}
+function answerHelpQuestion(query){
+  const q=String(query||"").trim();
+  if(!q)return null;
+  const hits=searchHelpDocs(q,"");
+  if(!hits.length)return null;
+  const top=hits[0];
+  return {topic:top,confidence:top.score,related:hits.slice(1,4)};
 }
 /* ---------- SESSION & DEVICE COUNT LIMIT HELPERS (pure) ---------- */
 function pruneActiveMap(map,nowMs,ttlMs){
@@ -3917,38 +4156,88 @@ let helpQuery="",helpCat="";
 window.setHelpQuery=v=>{helpQuery=v;draw()};
 window.setHelpCat=c=>{helpCat=c;draw()};
 window.jumpHelpTopic=id=>{helpCat="";helpQuery="";draw();setTimeout(()=>{const el=document.getElementById("help_"+id);if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"start"})},20)};
+const HELP_SAMPLE_QUESTIONS=[
+  "How do I make my first GST bill?",
+  "What is CGST, SGST, IGST and ITC in simple words?",
+  "How do I shift stock from one godown to another?",
+  "Customer has not paid — how to send WhatsApp reminder?",
+  "What is a Credit Note vs Debit Note?",
+  "How do I scan a supplier PDF or photo bill?",
+  "How do I verify my backup file?"
+];
+
+const PLAIN_ACCOUNTING_GLOSSARY=[
+  ["Receivable (Dr)","Money your customers still owe you for unpaid bills."],
+  ["Payable (Cr)","Money you still owe your suppliers for unpaid purchases."],
+  ["CGST + SGST","GST split 50/50 when buyer and seller are in the SAME state."],
+  ["IGST","Single GST charged when buyer and seller are in DIFFERENT states."],
+  ["ITC (Input Tax Credit)","GST you already paid on purchases. Subtract it from GST collected on sales; pay only the balance."],
+  ["GSTR-1 vs GSTR-3B","GSTR-1 lists your sales invoices. GSTR-3B is the monthly tax summary (Sales GST minus Purchase ITC)."],
+  ["Credit Note vs Debit Note","Credit Note reduces a customer's bill (returns/extra discount). Debit Note increases a bill (undercharged rate)."],
+  ["Delivery Challan vs Tax Invoice","Challan dispatches physical stock out of warehouse. Tax Invoice is the GST money bill."],
+  ["COGS & Gross Margin","COGS is your purchase cost of items sold. Gross Profit = Sales (ex-GST) minus COGS."],
+  ["HSN / SAC Code","4, 6, or 8-digit government product/service code required on GST bills and E-Way Bills."]
+];
+
 function helpView(){
   const cats=["",...[...new Set(HELP_DOCS.map(h=>h.cat))]];
   const res=searchHelpDocs(helpQuery,helpCat);
-  return `<div class="card"><h2>Help &amp; User Guide (Indexed)</h2>
-    <p class="mut">Search any topic in plain words—typos are fine. Or browse the category index below.</p>
-    <div class="g"><div><label>Search help</label><input id="help_q" type="search" value="${esc(helpQuery)}" placeholder="e.g. add warehouse, duplicate, eway bill, ocr, permissions" oninput="helpQuery=this.value;renderHelpResults()"></div></div>
-    <div style="margin-top:8px">${cats.map(c=>`<button type="button" class="help-cat ${helpCat===c?"on":""}" onclick="setHelpCat('${esc(c)}')">${c?esc(c):"All topics ("+HELP_DOCS.length+")"}</button>`).join("")}</div>
-    <div style="margin-top:10px"><b>Quick index:</b> ${HELP_DOCS.map(h=>`<a href="#help_${h.id}" onclick="event.preventDefault();jumpHelpTopic('${h.id}')" style="color:var(--pri);margin-right:10px;font-size:13px">${esc(h.title)}</a>`).join("")}</div>
+  return `${supportAccessCard()}
+  <div class="card">
+    <div class="row" style="margin:0 0 6px;justify-content:space-between">
+      <h2 style="margin:0">Help &amp; Smart Q&amp;A Assistant</h2>
+      <button type="button" class="b s" onclick="window.print()">Print / Save FAQ PDF</button>
+    </div>
+    <p class="mut">Ask any question in plain everyday English (typos and full sentences work!)—no accounting background needed.</p>
+    <div class="g"><div><label>Ask a question or search any topic</label><input id="help_q" type="search" value="${esc(helpQuery)}" placeholder="e.g. How do I transfer stock between godowns? or What is ITC?" oninput="helpQuery=this.value;renderHelpResults()"></div></div>
+    <div class="row" style="margin-top:8px;gap:6px"><span class="mut" style="font-size:12px">Try asking:</span>${HELP_SAMPLE_QUESTIONS.map(q=>`<button type="button" class="qpill" onclick="askHelpSample('${esc(q)}')">${esc(q)}</button>`).join("")}</div>
+    <div style="margin-top:10px">${cats.map(c=>`<button type="button" class="help-cat ${helpCat===c?"on":""}" onclick="setHelpCat('${esc(c)}')">${c?esc(c):"All topics ("+HELP_DOCS.length+")"}</button>`).join("")}</div>
   </div>
-  <div id="help_list">${renderHelpCards(res)}</div>`;
+  <div id="help_list">${renderHelpCards(res)}</div>
+  <div class="card"><h2>Plain-English Business &amp; GST Dictionary (For Non-Accountants)</h2>
+    <p class="mut">Everyday meanings for common billing and GST terms used in StockFlow-ERP.</p>
+    <div class="tw"><table><tr><th>Term</th><th>What it means in plain English</th></tr>
+    ${PLAIN_ACCOUNTING_GLOSSARY.map(([k,v])=>`<tr><td><b>${esc(k)}</b></td><td style="white-space:normal">${esc(v)}</td></tr>`).join("")}</table></div>
+  </div>`;
 }
+window.askHelpSample=q=>{helpCat="";helpQuery=q;draw();const el=document.getElementById("help_q");if(el)el.focus()};
 function renderHelpCards(res){
-  if(!res.length)return `<div class="card mut">No help topic matches "${esc(helpQuery)}". Try another keyword or tap "All topics".</div>`;
+  if(!res.length)return `<div class="card mut">No help topic matches "${esc(helpQuery)}". Try simpler everyday words (like "godown", "gst bill", "return", "backup", or "whatsapp reminder") or tap "All topics".</div>`;
   const ts=tabsFor();
-  return res.map(h=>{
+  let ansHtml="";
+  if(helpQuery&&helpQuery.trim().length>=3){
+    const top=res[0];
+    const canJumpTop=ts.some(t=>t.k===top.tab&&t.on);
+    ansHtml=`<div class="card" style="border:2px solid var(--pri);background:var(--bg)">
+      <div class="row" style="margin:0 0 6px;justify-content:space-between">
+        <div><span class="badge ok">Best Answer</span> <b style="font-size:16px;margin-left:6px">${esc(top.title)}</b></div>
+        <span class="badge">${top.score}% match</span>
+      </div>
+      ${top.plainAnswer?`<p style="margin:6px 0 10px;font-size:15px"><b>In simple words:</b> ${esc(top.plainAnswer)}</p>`:""}
+      <ol style="margin:0 0 10px 18px;padding:0">${top.steps.map(s=>`<li style="margin-bottom:4px">${esc(s)}</li>`).join("")}</ol>
+      ${canJumpTop?`<button type="button" class="b" onclick="goTab('${esc(top.tab)}')">Open ${esc((ts.find(t=>t.k===top.tab)||{}).l||top.tab)} →</button>`:""}
+    </div>`;
+  }
+  const rest=ansHtml?res.slice(1):res;
+  const listHtml=rest.map(h=>{
     const canJump=ts.some(t=>t.k===h.tab&&t.on);
     return `<div class="card" id="help_${h.id}">
       <div class="row" style="margin:0 0 6px;justify-content:space-between">
         <div><span class="badge">${esc(h.cat)}</span> <b style="font-size:16px;margin-left:6px">${esc(h.title)}</b></div>
         ${helpQuery?`<span class="mut">${h.score}% match</span>`:""}
       </div>
-      <p style="margin:4px 0 8px">${esc(h.summary)}</p>
+      ${h.plainAnswer?`<p style="margin:4px 0 6px;color:var(--ink)"><b>In simple words:</b> ${esc(h.plainAnswer)}</p>`:""}
+      <p class="mut" style="margin:0 0 8px">${esc(h.summary)}</p>
       <ol style="margin:0 0 8px 18px;padding:0">${h.steps.map(s=>`<li style="margin-bottom:4px">${esc(s)}</li>`).join("")}</ol>
       ${canJump?`<button type="button" class="b s" onclick="goTab('${esc(h.tab)}')">Go to ${esc((ts.find(t=>t.k===h.tab)||{}).l||h.tab)} →</button>`:""}
     </div>`;
   }).join("");
+  return ansHtml+listHtml;
 }
 window.renderHelpResults=()=>{
   const box=document.getElementById("help_list");
   if(box)box.innerHTML=renderHelpCards(searchHelpDocs(helpQuery,helpCat));
 };
-
 /* ---------- UNIVERSAL "SEARCH" AND "GO TO" BAR (on every screen) ---------- */
 const VOUCHER_KIND_LABEL={challan:"Challan",bill:"Bill",purchase:"Purchase",screen:"Go to",item:"Item",warehouse:"Warehouse",help:"Help"};
 function gotoTargets(){
@@ -6749,6 +7038,11 @@ window.exitDemoMode=()=>{demoMode=false;orgId=null;org=null;me=null;resetData();
 
 /* --- CUSTOMER SUBSCRIPTION DASHBOARD (tab: subscription) --- */
 function subscriptionView(){
+  if(viewingSubInv){
+    const inv=subInvoices.find(x=>x.id===viewingSubInv);
+    if(inv)return subInvoiceDetailView(inv);
+    viewingSubInv=null;
+  }
   const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
   const addons=addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS;
   const sub=orgSub||(org&&org.subscription)||{planId:"professional",status:"active",billingCycle:"monthly",currentPeriodEnd:(org&&org.validUntil)||0,addons:[]};
@@ -6776,7 +7070,7 @@ function subscriptionView(){
       <div class="plan-price">₹${fmt(subCycle==="annual"?p.annualPrice:p.monthlyPrice)}<span class="mut" style="font-size:12px"> / ${subCycle==="annual"?"yr":"mo"}</span></div>
       <p class="mut">${esc(p.description)}</p></div>
       <div class="g" style="margin-top:6px"><div><label>Payment UTR / Ref (optional)</label><input id="pr_utr_${esc(p.id)}" placeholder="e.g. UTR123456789"></div></div>
-      <div class="row"><button class="b ${p.id===curPlan.id?"s":""}" style="width:100%" onclick="submitPaymentRequest('${esc(p.id)}')">${p.id===curPlan.id?"Renew Current Plan":"Request Plan Change"}</button></div>
+      <div class="row"><button class="b ${p.id===curPlan.id?"s":""}" style="flex:1" onclick="submitPaymentRequest('${esc(p.id)}')">${p.id===curPlan.id?"Renew (Manual UTR)":"Request Plan Change"}</button>${billingWorkerUrl?`<button class="b s" onclick="initiateGatewayCheckout('${esc(p.id)}')">Pay Online</button>`:""}</div>
     </div>`).join("")}</div>
   </div>
   <div class="card"><h2>Available Add-Ons</h2>
@@ -6788,6 +7082,15 @@ function subscriptionView(){
     ${payRequests.map(r=>`<tr><td>${new Date(r.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(r.planName||r.planId)}</b></td><td>${esc(r.billingCycle||"monthly")}</td><td>₹${fmt(r.amount||0)}</td><td>${esc(r.utr||"-")}</td><td><span class="badge ${r.status==="verified"?"ok":"w"}">${esc(r.status)}</span></td></tr>`).join("")}
     ${subPayments.map(p=>`<tr><td>${new Date(p.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(p.planName||p.note||"Subscription")}</b></td><td>${esc(p.billingCycle||"-")}</td><td>₹${fmt(p.amount||0)}</td><td>${esc(p.utr||p.gatewayId||"-")}</td><td><span class="badge ${p.status==="paid"?"ok":(p.status==="refunded"?"x":"w")}">${esc(p.status||"paid")}</span></td></tr>`).join("")}
     ${!payRequests.length&&!subPayments.length?`<tr><td colspan="6">No subscription payments recorded yet.</td></tr>`:""}</table></div>
+  </div>
+  <div class="card"><h2>Downloadable Subscription GST Invoices (${subInvoices.length})</h2>
+    <div class="tw"><table><tr><th>Invoice No.</th><th>Date</th><th>Plan / Item</th><th>Taxable (₹)</th><th>GST 18% (₹)</th><th>Total (₹)</th><th></th></tr>
+    ${subInvoices.map(inv=>`<tr><td><b>${esc(inv.no)}</b></td><td>${dfmt(inv.date)}</td><td>${esc(inv.planName)}</td><td>${fmt(inv.subtotal)}</td><td>${fmt(inv.tax)}</td><td><b>₹${fmt(inv.total)}</b></td><td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="viewingSubInv='${esc(inv.id)}';draw()">View / Print</button></td></tr>`).join("")||`<tr><td colspan="7">No subscription invoices issued yet. Invoices appear automatically after payment verification.</td></tr>`}</table></div>
+  </div>
+  ${supportAccessCard()}
+  <div class="card" style="border-left:5px solid var(--bad)"><h2>Cancel or Downgrade Subscription</h2>
+    <p class="mut">Requesting cancellation or downgrade never deletes your business data. You retain full read-only access and backup exports even after expiry.</p>
+    <div class="row"><button class="b d" onclick="requestSubCancel()">Request Cancellation / Downgrade</button></div>
   </div>`;
 }
 
@@ -6818,7 +7121,7 @@ window.submitAddonRequest=async addonId=>{
 window.loadSaasData=async()=>{
   try{
     const [pl,ad]=await Promise.all([db.doc("meta/plans").get(),db.doc("meta/addons").get()]);
-    plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;
+    plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl;
     addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS;
     const reqs=[];
     for(const o of (orgsList||[]).slice(0,40)){
@@ -6872,7 +7175,8 @@ function saasOwnerView(){
         <td>${sub.currentPeriodEnd?dfmt(new Date(sub.currentPeriodEnd).toISOString().slice(0,10)):"Unlimited"}</td>
         <td><button class="b s" style="padding:5px 9px;min-height:34px" onclick="assignOrgPlan('${esc(o.id)}',30)">Assign (+30d)</button>
             <button class="b s" style="padding:5px 9px;min-height:34px" onclick="assignOrgPlan('${esc(o.id)}',365)">+1 Year</button>
-            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="extendOrgTrial('${esc(o.id)}',14)">+14d Trial</button></td></tr>`;
+            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="extendOrgTrial('${esc(o.id)}',14)">+14d Trial</button>
+            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="inspectOrgSubHistory('${esc(o.id)}')">History / Refund</button></td></tr>`;
     }).join("")||`<tr><td colspan="5">No matching organisations.</td></tr>`}</table></div>
   </div>
   <div class="card"><h2>Configurable Plan Catalogue (Editable by Owner)</h2>
@@ -6885,6 +7189,20 @@ function saasOwnerView(){
       <td><input id="pl_w_${i}" type="number" min="0" value="${Number(p.maxWarehouses)||0}" style="width:70px"></td>
       <td><input id="pl_o_${i}" type="number" min="0" value="${Number(p.maxOcrPages)||0}" style="width:80px"></td>
       <td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="savePlanRow(${i})">Save</button></td></tr>`).join("")}</table></div>
+  </div>
+  ${inspectSubOrgId?renderOwnerSubInspector(inspectSubOrgId,addons):""}
+  <div class="card"><h2>Configurable Add-On Catalogue (Editable by Owner)</h2>
+    <p class="mut">Edit monthly/annual add-on pricing and unit allowances centrally in <code>meta/addons</code>.</p>
+    <div class="tw"><table><tr><th>Add-On</th><th>Category</th><th>Qty Delta</th><th>Monthly (₹)</th><th>Annual (₹)</th><th>Save</th></tr>
+    ${addons.map((a,i)=>`<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.category)}</td>
+      <td><input id="ad_q_${i}" type="number" min="0" value="${Number(a.qtyDelta)||0}" style="width:75px"></td>
+      <td><input id="ad_m_${i}" type="number" min="0" value="${Number(a.monthlyPrice)||0}" style="width:90px"></td>
+      <td><input id="ad_a_${i}" type="number" min="0" value="${Number(a.annualPrice)||0}" style="width:95px"></td>
+      <td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="saveAddonRow(${i})">Save</button></td></tr>`).join("")}</table></div>
+  </div>
+  <div class="card"><h2>Payment Gateway Worker (Optional Online Checkout)</h2>
+    <p class="mut">Leave blank to use zero-fee <b>Manual UTR Verification</b>. When you deploy <code>workers/billing</code> on Cloudflare Workers with Razorpay or Cashfree secrets, enter its URL here to enable online checkout buttons.</p>
+    <div class="fg-grid"><div class="fg-pair"><label>Billing Worker URL (https://stockbill-billing....workers.dev)</label><div class="fg-in"><input id="bw_url" value="${esc(billingWorkerUrl)}" placeholder="https://stockbill-billing.yourname.workers.dev"><button class="b s" onclick="saveBillingWorkerUrl()">Save URL</button></div></div></div>
   </div>`;
 }
 
@@ -6939,12 +7257,214 @@ window.verifyManualPayment=async(oid,reqId)=>{
   try{
     await db.doc("orgs/"+oid+"/payment_requests/"+reqId).update({status:"verified",verifiedBy:me.name,verifiedAt:now});
     await db.collection("orgs/"+oid+"/subscription_payments").add({planId:req.planId,planName:req.planName,billingCycle:req.billingCycle,amount:req.amount,utr:req.utr,status:"paid",verifiedBy:me.name,at:now});
+    const invObj=buildSubscriptionInvoice(oid,req.orgName||oid,req.planName||req.planId,req.billingCycle||"monthly",req.amount||0,req.utr||"",today(),Math.floor((now/1000)%9000)+1000);
+    await db.collection("orgs/"+oid+"/subscription_invoices").add(invObj);
     if(req.kind==="plan"){
       const sel=document.getElementById("sp_"+oid);if(sel)sel.value=req.planId;
       await assignOrgPlan(oid,days);
     }else{
       await loadSaasData();draw();say("Add-on payment verified and recorded.");
     }
+  }catch(e){err(e)}
+};
+
+
+/*PURE32-BEGIN*/
+/* ---------- BUILD 52: SUBSCRIPTION GST INVOICE MATH, REFUND/FAILED-PAYMENT & TRIAL INQUIRY (pure, tested in tests/test_round32.js) ---------- */
+function buildSubscriptionInvoice(orgId,orgName,planName,billingCycle,totalInclGst,utr,isoDate,seq){
+  const totalP=toPaise(totalInclGst);
+  const subP=Math.round((totalP*100)/118);
+  const taxP=totalP-subP;
+  const cgstP=Math.round(taxP/2),sgstP=taxP-cgstP;
+  const dt=isoDate||"2026-12-04";
+  return {
+    no:fyDocNo("SUB-INV",dt,seq||1),
+    date:dt,
+    orgId:String(orgId||""),
+    orgName:String(orgName||orgId||""),
+    planName:String(planName||"Subscription"),
+    billingCycle:String(billingCycle||"monthly"),
+    utr:String(utr||""),
+    subtotal:Math.round(subP)/100,
+    cgst:Math.round(cgstP)/100,
+    sgst:Math.round(sgstP)/100,
+    tax:Math.round(taxP)/100,
+    total:Math.round(totalP)/100,
+    sac:"998314",
+    gstPct:18,
+    at:Date.now()
+  };
+}
+function buildRefundRecord(orgId,amount,reason,refUtr,byName,nowMs){
+  const amt=money(amount);
+  if(!(amt>0))throw new Error("Refund amount must be above zero.");
+  return {orgId,amount:amt,status:"refunded",utr:String(refUtr||"REFUND"),note:"Refund: "+String(reason||"Customer refund").slice(0,180),verifiedBy:byName||"Owner",at:nowMs||Date.now()};
+}
+function buildFailedPaymentRecord(orgId,amount,reason,refUtr,byName,nowMs){
+  const amt=money(amount);
+  return {orgId,amount:amt,status:"failed",utr:String(refUtr||"-"),note:"Failed: "+String(reason||"Payment declined").slice(0,180),verifiedBy:byName||"Owner",at:nowMs||Date.now()};
+}
+/*PURE32-END*/
+
+/* ---------- BUILD 52 RUNTIME: ENTITLEMENTS, SUPPORT CARD, SUB INVOICE PRINT, ADD-ON EDITOR, REFUNDS & GATEWAY CHECKOUT ---------- */
+function currentOrgEntitlements(){
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const addons=addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS;
+  const sub=orgSub||(org&&org.subscription)||{planId:(org&&org.planId)||"enterprise",addons:[]};
+  const plan=plans.find(p=>p.id===sub.planId)||plans[plans.length-1]||DEFAULT_PLANS[2];
+  return effectiveEntitlements(plan,sub.addons||[],addons);
+}
+
+function supportAccessCard(){
+  const ent=orgId?currentOrgEntitlements():{planName:"Platform"};
+  const ctx=`Org: ${(org&&org.name)||orgId||"Public"} (${orgId||"-"}) · Plan: ${ent.planName} · User: ${(me&&me.name)||"-"} (${(me&&me.role)||"-"}) · Build: ${APP_BUILD}`;
+  const waMsg=encodeURIComponent(`Hello StockFlow-ERP Support,\n${ctx}\nIssue / Query: `);
+  const mailSub=encodeURIComponent(`StockFlow-ERP Support Request (${orgId||"General"})`);
+  const mailBody=encodeURIComponent(`${ctx}\n\nPlease describe your query below:\n`);
+  return `<div class="card" style="border-left:5px solid var(--pri)"><h2>Customer Support &amp; Priority Helpdesk</h2>
+    <p class="mut">Need help with GST compliance, bulk imports, or your subscription? Contact support with your account details pre-filled.</p>
+    <div class="row">
+      <a class="b" style="text-decoration:none" href="https://wa.me/?text=${waMsg}" target="_blank" rel="noopener">WhatsApp Support</a>
+      <a class="b s" style="text-decoration:none" href="mailto:?subject=${mailSub}&body=${mailBody}">Email Support Ticket</a>
+    </div>
+  </div>`;
+}
+
+function subInvoiceDetailView(inv){
+  return `<div class="row noprint" style="margin:0 0 10px"><button class="b s" onclick="viewingSubInv=null;draw()">← Back to Subscription</button><button class="b" onclick="window.print()">Print / Save PDF</button></div>
+  <div class="card sheet">
+    <div class="top"><div><h2 style="margin:0">StockFlow-ERP</h2><div class="mut">SaaS Subscription Tax Invoice (SAC ${esc(inv.sac||"998314")})</div></div>
+    <div style="text-align:right"><h2 style="margin:0">TAX INVOICE</h2><b>${esc(inv.no)}</b><br>Date: ${dfmt(inv.date)}</div></div>
+    <div style="margin-bottom:10px"><label>Billed To</label><b>${esc(inv.orgName||inv.orgId)}</b><div class="mut">Org ID: ${esc(inv.orgId)}</div>${inv.utr?`<div class="mut">Payment UTR / Ref: <b>${esc(inv.utr)}</b></div>`:""}</div>
+    <div class="tw"><table class="pr"><tr><th>Description</th><th>SAC</th><th>Cycle</th><th>Taxable (₹)</th><th>CGST 9%</th><th>SGST 9%</th><th>Total (₹)</th></tr>
+    <tr><td><b>${esc(inv.planName)}</b></td><td>${esc(inv.sac||"998314")}</td><td>${esc(inv.billingCycle||"monthly")}</td><td>${fmt(inv.subtotal)}</td><td>${fmt(inv.cgst)}</td><td>${fmt(inv.sgst)}</td><td><b>₹${fmt(inv.total)}</b></td></tr></table></div>
+    <div class="sign"><div>System Generated Invoice</div><div></div><div>StockFlow-ERP Billing</div></div>
+  </div>`;
+}
+
+window.submitTrialInquiry=()=>{
+  const biz=gv("tr_biz").trim(),name=gv("tr_name").trim(),ph=gv("tr_ph").trim(),em=gv("tr_em").trim(),pid=gv("tr_plan")||"professional";
+  if(!biz||!name||(!ph&&!em))return loginView("Enter Business Name, Your Name, and Phone or Email to start your 14-day trial.",true);
+  const plan=(plansCatalogue.find(p=>p.id===pid)||DEFAULT_PLANS[1]);
+  const msg=encodeURIComponent(`Hello StockFlow-ERP Team,\nI would like to start a 14-Day Free Trial:\nBusiness: ${biz}\nName: ${name}\nPhone: ${ph}\nEmail: ${em}\nPlan: ${plan.name}`);
+  window.open("https://wa.me/?text="+msg,"_blank");
+  loginView(`Trial request prepared for ${biz} (${plan.name}). Send the pre-filled WhatsApp message or try Demo Mode right now!`,false);
+};
+
+window.requestSubCancel=async()=>{
+  if(demoMode)return say("Demo Mode: cancellation requests are simulated.",false);
+  const reason=prompt("Enter reason for cancellation or downgrade (your business data will remain exportable):");
+  if(reason===null)return;
+  try{
+    await O("payment_requests").add({orgId,orgName:(org&&org.name)||orgId,kind:"cancellation",planId:"cancel",planName:"Cancellation / Downgrade Request",billingCycle:"-",amount:0,utr:reason.trim()||"Requested by admin",status:"pending_verification",by:me.name,uid:me.uid,at:Date.now()});
+    await loadAll();say("Cancellation / downgrade request sent to your platform vendor. Your data remains safe and exportable.");
+  }catch(e){err(e)}
+};
+
+window.initiateGatewayCheckout=async planId=>{
+  if(demoMode)return say("Demo Mode: online checkout is disabled.",false);
+  if(!billingWorkerUrl)return say("Online gateway is not configured yet. Use Renew (Manual UTR) instead.",true);
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const plan=plans.find(p=>p.id===planId);if(!plan)return;
+  try{
+    const res=await fetch(billingWorkerUrl.replace(/\/+$/,"")+"/v1/orders",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({orgId,plan,billingCycle:subCycle,addons:[]})});
+    const data=await res.json();
+    if(!res.ok||!data.ok)return say("Order creation failed: "+(data.error||res.status),true);
+    say(`Verified order ${data.orderId} created (₹${fmt(data.totalPaise/100)} incl. GST, mode: ${data.mode}). Complete payment via gateway or enter UTR.`);
+  }catch(e){err(e)}
+};
+
+window.saveAddonRow=async idx=>{
+  const addons=(addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS).map(a=>({...a}));
+  if(!addons[idx])return;
+  addons[idx].qtyDelta=Math.max(0,Math.floor(Number(gv("ad_q_"+idx))||0));
+  addons[idx].monthlyPrice=Math.max(0,Number(gv("ad_m_"+idx))||0);
+  addons[idx].annualPrice=Math.max(0,Number(gv("ad_a_"+idx))||0);
+  try{
+    await db.doc("meta/addons").set({addons,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
+    addonsCatalogue=addons;draw();say(`Add-on "${addons[idx].name}" saved centrally.`);
+  }catch(e){err(e)}
+};
+
+window.saveBillingWorkerUrl=async()=>{
+  const u=gv("bw_url").trim();
+  if(u&&!/^https:\/\//.test(u))return say("Billing Worker URL must start with https://",true);
+  try{
+    await db.doc("meta/plans").set({billingWorkerUrl:u,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
+    billingWorkerUrl=u;draw();say(u?"Billing Worker URL saved.":"Billing Worker URL cleared (manual UTR mode active).");
+  }catch(e){err(e)}
+};
+
+window.inspectOrgSubHistory=async oid=>{
+  inspectSubOrgId=oid;inspectSubHist=[];draw();
+  try{
+    const [h,p]=await Promise.all([
+      db.collection("orgs/"+oid+"/subscription_history").orderBy("at","desc").limit(25).get(),
+      db.collection("orgs/"+oid+"/subscription_payments").orderBy("at","desc").limit(25).get()
+    ]);
+    inspectSubHist=[...h.docs.map(d=>({kind:"history",...d.data()})),...p.docs.map(d=>({kind:"payment",...d.data()}))].sort((a,b)=>(b.at||0)-(a.at||0));
+    draw();
+  }catch(e){err(e)}
+};
+
+function renderOwnerSubInspector(oid,addons){
+  const o=orgsList.find(x=>x.id===oid)||{id:oid,name:oid};
+  const curAddons=(o.subscription&&Array.isArray(o.subscription.addons))?o.subscription.addons:[];
+  return `<div class="card" style="border:2px solid var(--pri)">
+    <div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Manage Add-Ons, Refunds &amp; History — ${esc(o.name)}</h2><button class="b s" onclick="inspectSubOrgId=null;draw()">Close</button></div>
+    <p class="mut">Active Add-Ons: <b>${curAddons.length?curAddons.map(a=>esc(a.id||a)).join(", "):"None"}</b></p>
+    <div class="g">
+      <div><label>Assign Add-On</label><select id="oa_sel">${addons.map(a=>`<option value="${esc(a.id)}">${esc(a.name)} (₹${a.monthlyPrice}/mo)</option>`).join("")}</select></div>
+      <div style="align-self:end"><button class="b s" onclick="assignOrgAddon('${esc(oid)}')">+ Add to Organisation</button></div>
+    </div>
+    <div class="g" style="margin-top:10px">
+      <div><label>Refund / Failed Amount (₹)</label><input id="rf_amt" type="number" min="0" step="0.01" placeholder="e.g. 999"></div>
+      <div><label>Reference / UTR</label><input id="rf_utr" placeholder="e.g. RFND-101"></div>
+      <div><label>Reason</label><input id="rf_rsn" placeholder="e.g. Duplicate charge / Card failed"></div>
+    </div>
+    <div class="row"><button class="b d" onclick="recordSubRefund('${esc(oid)}')">Record Refund</button><button class="b s" onclick="recordSubFailedPayment('${esc(oid)}')">Record Failed Payment</button></div>
+    <h3 style="margin-top:12px">Subscription &amp; Payment Audit Trail (${inspectSubHist.length})</h3>
+    <div class="tw"><table><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th><th>By</th></tr>
+    ${inspectSubHist.map(x=>`<tr><td>${new Date(x.at||Date.now()).toLocaleString()}</td><td><span class="badge ${x.status==="refunded"||x.status==="failed"?"x":"ok"}">${esc(x.status||x.action||x.kind)}</span></td><td style="white-space:normal">${esc(x.note||x.planName||x.action||"-")}</td><td>${x.amount?"₹"+fmt(x.amount):"-"}</td><td>${esc(x.by||x.verifiedBy||"-")}</td></tr>`).join("")||`<tr><td colspan="5">No subscription events yet.</td></tr>`}</table></div>
+  </div>`;
+}
+
+window.assignOrgAddon=async oid=>{
+  const aid=gv("oa_sel");if(!aid)return;
+  const o=orgsList.find(x=>x.id===oid);if(!o)return;
+  const sub={...(o.subscription||{orgId:oid,planId:o.planId||"essentials",status:"active",addons:[]})};
+  const list=[...(Array.isArray(sub.addons)?sub.addons:[])];
+  list.push({id:aid,qty:1,addedAt:Date.now()});
+  sub.addons=list;sub.updatedAt=Date.now();
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const addons=addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS;
+  const plan=plans.find(p=>p.id===sub.planId)||plans[0];
+  const ent=effectiveEntitlements(plan,list,addons);
+  try{
+    const b=db.batch();
+    b.set(db.doc("orgs/"+oid),{subscription:sub,maxUsers:ent.maxUsers,maxOcrPages:ent.maxOcrPages,modules:fullMods(ent.modules)},{merge:true});
+    b.set(db.doc("orgs/"+oid+"/subscription/current"),sub,{merge:true});
+    b.set(db.collection("orgs/"+oid+"/subscription_history").doc(),{action:"Add-on assigned: "+aid,by:me.name,at:Date.now()});
+    await b.commit();
+    await loadOrgs();await inspectOrgSubHistory(oid);say(`Add-on "${aid}" assigned and entitlements updated.`);
+  }catch(e){err(e)}
+};
+
+window.recordSubRefund=async oid=>{
+  try{
+    const rec=buildRefundRecord(oid,gv("rf_amt"),gv("rf_rsn"),gv("rf_utr"),me.name,Date.now());
+    await db.collection("orgs/"+oid+"/subscription_payments").add(rec);
+    await db.collection("orgs/"+oid+"/subscription_history").add({action:"Refund recorded",note:rec.note,amount:rec.amount,by:me.name,at:rec.at});
+    await inspectOrgSubHistory(oid);say(`Refund of ₹${fmt(rec.amount)} recorded.`);
+  }catch(e){err(e)}
+};
+
+window.recordSubFailedPayment=async oid=>{
+  try{
+    const rec=buildFailedPaymentRecord(oid,gv("rf_amt"),gv("rf_rsn"),gv("rf_utr"),me.name,Date.now());
+    await db.collection("orgs/"+oid+"/subscription_payments").add(rec);
+    await db.collection("orgs/"+oid+"/subscription_history").add({action:"Failed payment logged",note:rec.note,amount:rec.amount,by:me.name,at:rec.at});
+    await inspectOrgSubHistory(oid);say("Failed payment logged in subscription history.");
   }catch(e){err(e)}
 };
 
