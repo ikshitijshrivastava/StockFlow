@@ -30,3 +30,4 @@ See `HANDOVER.md`.
 - **Build 50 UI/UX Modernisation & Commercial SaaS Platform:** See `RELEASE-23.md`, `SUBSCRIPTION-SETUP-GUIDE.md`, and `PAYMENT-INTEGRATION-GUIDE.md`.
 - **Build 52 Remaining Commercial SaaS & UX Phases (`StockFlow-ERP`):** See `RELEASE-24.md`.
 - **Non-Accountant User FAQ & Smart Help (Build 53):** See `USER-FAQ-GUIDE.md` and `RELEASE-25.md`.
+- **Build 54 Final Completion of Build 50 Roadmap (`StockFlow-ERP`):** See `RELEASE-26.md`.

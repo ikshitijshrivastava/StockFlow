@@ -208,7 +208,19 @@ th,td{vertical-align:top}
 .pbar>div{height:100%;background:var(--pri);border-radius:99px;transition:width .2s ease}
 .pbar.warn>div{background:var(--pay)}
 .pbar.bad>div{background:var(--bad-solid,var(--bad))}
-.empty-st{text-align:center;padding:22px 14px;color:var(--mut);font-size:14px}
+.empty-st{text-align:center;padding:22px 14px;color:var(--mut);font-size:14px;background:var(--bg);border:1px dashed var(--line);border-radius:10px}
+.loading-st{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:9px;margin-bottom:10px;font-size:13px;color:var(--mut)}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:spn .7s linear infinite;flex-shrink:0}
+@keyframes spn{to{transform:rotate(360deg)}}
+.sb-grp{margin-bottom:4px}
+.sb-grp-btn{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:var(--bg);color:var(--ink);font:inherit;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:7px 9px;border-radius:7px;cursor:pointer;margin:4px 0 2px}
+.sb-grp-btn.cur{color:var(--pri-ink,var(--pri))}
+.sticky-acts{position:sticky;bottom:0;z-index:18;background:var(--card);border-top:1px solid var(--line);padding:10px 0 4px;margin-top:10px}
+@media (max-width:600px){
+  .sticky-acts{bottom:58px;padding:8px;margin:10px -10px -10px;border-radius:0 0 9px 9px;box-shadow:0 -2px 8px rgba(0,0,0,.07)}
+  #itgrid.rcard table td:nth-child(2),#itgrid.rcard table th:nth-child(2){position:static;left:auto;box-shadow:none;background:transparent}
+  .topscroll[data-for="itgrid"]{display:none}
+}
 .hero{max-width:1040px;margin:16px auto;padding:0 12px}
 .hero-box{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border-radius:14px;padding:26px 22px;margin-bottom:14px}
 .hero-box h1{margin:0 0 8px;font-size:26px;line-height:1.2}
@@ -295,7 +307,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingSubInv=null,inspectSubOrgId=null,inspectSubHist=[],billingWorkerUrl="",allSubPayments=[],lastTxRef="",navOpenGroups={masters:true,sales:true,purchase:true,reports:true,setup:true},isLoadingData=false,viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -639,26 +651,32 @@ function draw(){
     const curG=groupForTab(tab,tab==="ewayHub"?ewSub:"")||navGroup||"masters";
     navGroup=curG;
     navHtml=`<nav><button class="sb-mob" onclick="sideOpen=!sideOpen;draw()" title="Toggle submenu">☰</button>${MENU_GROUPS.map(g=>`<button class="${curG===g.k?"on":""}" onclick="goGroup('${g.k}')">${g.l}</button>`).join("")}</nav>`;
-    const grp=MENU_GROUPS.find(g=>g.k===curG)||MENU_GROUPS[0];
-    let lastSec="";
-    const sbItems=grp.items.map(it=>{
-      const info=tMap[it.tab];
-      if(!info)return "";
-      let hdr="";
-      if(it.sec&&it.sec!==lastSec){lastSec=it.sec;hdr=`<div class="sb-sec">${esc(it.sec)}</div>`}
-      const active=tab===it.tab&&(!it.sub||(it.tab==="ewayHub"&&ewSub===it.sub)||(it.tab==="purchases"&&purMode===it.sub));
-      const allowed=info.on&&(!it.needIU||canIntelligentUpload());
-      if(!allowed)return hdr+`<button style="opacity:.5" onclick="say('${esc(it.l)} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${esc(it.l)}</button>`;
-      return hdr+`<button class="${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
+    navOpenGroups[curG]=true;
+    const renderGrpItems=g=>{
+      let lastSec="";
+      return g.items.map(it=>{
+        const info=tMap[it.tab];
+        if(!info)return "";
+        let hdr="";
+        if(it.sec&&it.sec!==lastSec){lastSec=it.sec;hdr=`<div class="sb-sec">${esc(it.sec)}</div>`}
+        const active=tab===it.tab&&(!it.sub||(it.tab==="ewayHub"&&ewSub===it.sub)||(it.tab==="purchases"&&purMode===it.sub));
+        const allowed=info.on&&(!it.needIU||canIntelligentUpload());
+        if(!allowed)return hdr+`<button style="opacity:.5" onclick="say('${esc(it.l)} is not enabled for your account or plan. Contact your admin or vendor.',true)">🔒 ${esc(it.l)}</button>`;
+        return hdr+`<button class="${active?"on":""}" onclick="goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`;
+      }).join("");
+    };
+    const allGroupsHtml=MENU_GROUPS.map(g=>{
+      const open=!!navOpenGroups[g.k];
+      return `<div class="sb-grp"><button type="button" class="sb-grp-btn ${curG===g.k?"cur":""}" onclick="toggleSidebarGroup('${g.k}')"><span>${esc(g.l)}</span><span>${open?"▾":"▸"}</span></button>${open?renderGrpItems(g):""}</div>`;
     }).join("");
-    sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
+    sideHtml=`<aside class="sidebar ${sideOpen?"open":""}">${allGroupsHtml}</aside>`;
   }
-  const mainBody=`<main>${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+  const mainBody=`<main>${isLoadingData?`<div class="loading-st"><span class="spin"></span><span>Syncing workspace data…</span></div>`:""}${txRefBanner()}${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>StockFlow-ERP</b><small>${(company&&company.name)?esc(company.name)+" · ":(org?esc(org.name)+" · ":"")}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
   <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="logOut()">Log out</button></div></header>${navHtml}</div>
-  ${demoMode?`<div class="demo-bar noprint"><span>DEMO MODE — Sample Solar Business Data (not connected to live records)</span><button class="b s" style="padding:5px 10px;min-height:32px;font-size:12px" onclick="exitDemoMode()">Exit Demo &amp; Sign In</button></div>`:""}
+  ${demoMode?`<div class="demo-bar noprint"><span>DEMO MODE — Sample Solar Business Data · Role: <b>${esc(ROLES[me.role]||me.role)}</b></span><div class="row" style="margin:0;gap:5px">${[["admin","Owner"],["manager","Manager"],["keeper","Keeper"],["billdesk","Billing"],["ca","CA"]].map(([rk,rl])=>`<button class="b ${me.role===rk?"":"s"}" style="padding:4px 8px;min-height:30px;font-size:11px" onclick="switchDemoRole('${rk}')">${rl}</button>`).join("")}<button class="b d" style="padding:4px 9px;min-height:30px;font-size:11px" onclick="exitDemoMode()">Exit Demo</button></div></div>`:""}
   ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>${mobileBottomNavHtml(tMap)}`:mainBody}`;
   syncScrollers();
   persistDrafts();
@@ -1000,7 +1018,7 @@ function challansView(){
       ${cd.lines.map((l,i)=>`<tr><td>${esc(l.code+" – "+l.name)}${l.kind==="product"?`<div class="mut" style="white-space:normal">${esc(compText(l.comp))}</div>`:""}</td><td>${esc(l.unit)}</td><td>${l.out}</td><td><button class="b d" onclick="cdDel(${i})">Remove</button></td></tr>`).join("")||`<tr><td colspan="4">No lines yet.</td></tr>`}</table></div>
       ${short.length?`<h3>Stock check at ${esc(wName(cd.wh))}</h3><div class="tw"><table><tr><th>Item</th><th>Needed</th><th>Available</th><th></th></tr>
       ${short.map(([i,n,h])=>`<tr><td>${esc(iName(i))}</td><td>${n}</td><td>${h}</td><td class="${n>h?"short":""}">${n>h?"Short by "+rnd(n-h):"OK"}</td></tr>`).join("")}</table></div>`:""}
-      <div class="row"><button class="b" onclick="createChallan()">Create challan &amp; deduct stock</button><button class="b s" onclick="discardDraft('challans')">Discard</button></div></div>`;
+      <div class="row sticky-acts"><button class="b" onclick="createChallan()">Create challan &amp; deduct stock</button><button class="b s" onclick="discardDraft('challans')">Discard</button></div></div>`;
     }
   }
   const q=cf.q.toLowerCase();
@@ -2455,7 +2473,7 @@ function dpView(){
   ${quickItemBox()}
   <div class="tw" style="margin-top:8px"><table class="dp-tbl"><tr><th>Item</th><th>HSN</th><th>Qty</th><th>Rate</th><th>GST%</th><th style="text-align:right">Value</th><th></th></tr>${rows}</table></div>
   <div class="row"><button class="b s" onclick="dpAdd()">+ Add line</button><span class="mut">Taxable ${fmt(sum)} · With GST ${fmt(sumWithGst)}</span></div>
-  <div class="row"><button class="b" onclick="saveDirectPurchase()">Approve and save entry</button><button class="b s" onclick="discardDraft('dp')">Discard</button></div></div>`;
+  <div class="row sticky-acts"><button class="b" onclick="saveDirectPurchase()">Approve and save entry</button><button class="b s" onclick="discardDraft('dp')">Discard</button></div></div>`;
 }
 window.saveDirectPurchase=async()=>{
   dpSync();
@@ -3610,7 +3628,7 @@ function backupBanner(){
 }
 function applyMobileTableLabels(){
   document.querySelectorAll(".tw").forEach(tw=>{
-    if(tw.id==="itgrid"||tw.closest(".sheet"))return;
+    if(tw.closest(".sheet"))return;
     const tbl=tw.querySelector("table");if(!tbl||tbl.classList.contains("pr")||tbl.classList.contains("dp-tbl"))return;
     const rows=tbl.querySelectorAll("tr");if(rows.length<2)return;
     const ths=[...rows[0].querySelectorAll("th")].map(th=>(th.textContent||"").trim());
@@ -4542,7 +4560,9 @@ function orgsView(){
   <div><label>Monthly OCR pages (0 = unlimited)</label><input id="omo" type="number" min="0" value="0"></div></div>
   <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="oms"> Allow multiple sessions on one device</label>
   <label class="chk"><input type="checkbox" id="oau"> Allow app updates &amp; releases</label>
-  <label class="chk"><input type="checkbox" id="oanf"> Give access to newly added features</label></div>
+  <label class="chk"><input type="checkbox" id="oanf"> Give access to newly added features</label>
+  <label class="chk"><input type="checkbox" id="otrial" checked> Start with 14-day Free Trial</label></div>
+  <div class="g" style="margin-top:8px"><div><label>Initial Subscription Plan</label><select id="oplan">${(plansCatalogue.length?plansCatalogue:DEFAULT_PLANS).map(p=>`<option value="${esc(p.id)}" ${p.id==="professional"?"selected":""}>${esc(p.name)} (₹${p.monthlyPrice}/mo)</option>`).join("")}</select></div></div>
   <h3>Modules purchased</h3><div class="mods">${mk.map(([k,m])=>`<label class="chk"><input type="checkbox" id="nm_${k}" ${m.dflt?"checked":""}> ${m.label}${m.soon?" <span class='mut'>(soon)</span>":""}</label>`).join("")}</div>
   <p class="mut">Modules that need others switch those on automatically (e.g. Sales needs Inventory and Warehouse).</p>
   <div class="row"><button class="b" onclick="createOrg()">Create organisation</button></div></div>
@@ -4626,7 +4646,12 @@ window.createOrg=async()=>{
     sec=firebase.initializeApp(CFG,"sec"+Date.now());
     const c=await sec.auth().createUserWithEmailAndPassword(ae,ap);await sec.auth().sendPasswordResetEmail(ae);await sec.auth().signOut();
     const ref=db.collection("orgs").doc(),b=db.batch();
-    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,maxOcrPages,multiSession,allowUpdates,allowNewFeatures,validUntil:0,createdAt:Date.now()});
+    const startTrial=!!($("#otrial")&&$("#otrial").checked);
+    const planId=gv("oplan")||"professional";
+    const nowMs=Date.now();
+    const trialSub=startTrial?createTrialSubscription(ref.id,planId,nowMs,14,[]):null;
+    b.set(ref,{name,appName:gv("oweb").trim()||name,slug:slug||null,active:true,modules,cards:{},maxUsers,maxSessions,maxDevices,maxOcrPages,multiSession,allowUpdates,allowNewFeatures,planId,validUntil:trialSub?trialSub.trialEndsAt:0,subscription:trialSub||null,createdAt:nowMs});
+    if(trialSub)b.set(db.doc("orgs/"+ref.id+"/subscription/current"),trialSub);
     b.set(db.doc("orgs/"+ref.id+"/users/"+c.user.uid),{name:an,email:ae,role:"admin"});
     b.set(db.doc("userOrg/"+c.user.uid),{orgId:ref.id});
     await b.commit();await auditTo(ref.id,"Created","Organisation",name,"admin "+ae+" · modules: "+Object.keys(modules).filter(k=>modules[k]).join(", "));await loadOrgs();say(`${name} created. An invitation email was sent to ${ae}.`);
@@ -7123,14 +7148,19 @@ window.loadSaasData=async()=>{
     const [pl,ad]=await Promise.all([db.doc("meta/plans").get(),db.doc("meta/addons").get()]);
     plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;if(pl.exists&&pl.data().billingWorkerUrl)billingWorkerUrl=pl.data().billingWorkerUrl;
     addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS;
-    const reqs=[];
+    const reqs=[],pays=[];
     for(const o of (orgsList||[]).slice(0,40)){
       try{
-        const s=await db.collection("orgs/"+o.id+"/payment_requests").where("status","==","pending_verification").get();
+        const [s,ps]=await Promise.all([
+          db.collection("orgs/"+o.id+"/payment_requests").where("status","==","pending_verification").get(),
+          db.collection("orgs/"+o.id+"/subscription_payments").orderBy("at","desc").limit(10).get().catch(()=>({docs:[]}))
+        ]);
         s.docs.forEach(d=>reqs.push({id:d.id,oid:o.id,...d.data()}));
+        (ps.docs||[]).forEach(d=>pays.push({id:d.id,oid:o.id,orgName:o.name||o.id,...d.data()}));
       }catch(_){}
     }
     allPayRequests=reqs;
+    allSubPayments=pays.sort((a,b)=>(b.at||0)-(a.at||0));
   }catch(e){console.warn("loadSaasData",e)}
 };
 
@@ -7146,12 +7176,15 @@ function saasOwnerView(){
     if(saasFilter!=="all"&&st!==saasFilter)return false;
     return true;
   });
-  return `<div class="card"><h2>Platform Owner SaaS Dashboard</h2>
+  const usageEst=estimateSaasUsageCosts(orgsList,allSubPayments,plans);
+  return `<div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Platform Owner SaaS Dashboard</h2><button class="b" onclick="goTab('orgs')">+ New Organisation</button></div>
     <div class="kpi-grid">
-      <div><div class="mut">Monthly Recurring Revenue (MRR)</div><div class="recv" style="font-size:23px;font-weight:800">₹${fmt(m.mrr)}</div></div>
-      <div><div class="mut">Annual Recurring Revenue (ARR)</div><div class="recv" style="font-size:23px;font-weight:800">₹${fmt(m.arr)}</div></div>
-      <div><div class="mut">Organisations (Active / Trial)</div><div style="font-size:21px;font-weight:700">${m.totalOrgs} (${m.active} / ${m.trial})</div></div>
-      <div><div class="mut">Expired / Suspended / Renewing</div><div class="pay" style="font-size:19px;font-weight:700">${m.expired} / ${m.suspended} / ${m.upcomingRenewals}</div></div>
+      <div><div class="mut">Monthly Recurring Revenue (MRR)</div><div class="recv" style="font-size:22px;font-weight:800">₹${fmt(m.mrr)}</div></div>
+      <div><div class="mut">Annual Recurring Revenue (ARR)</div><div class="recv" style="font-size:22px;font-weight:800">₹${fmt(m.arr)}</div></div>
+      <div><div class="mut">Organisations (Active / Trial)</div><div style="font-size:20px;font-weight:700">${m.totalOrgs} (${m.active} / ${m.trial})</div></div>
+      <div><div class="mut">Expired / Suspended / Renewing</div><div class="pay" style="font-size:18px;font-weight:700">${m.expired} / ${m.suspended} / ${m.upcomingRenewals}</div></div>
+      <div><div class="mut">Failed Payments</div><div style="font-size:20px;font-weight:700;color:${usageEst.failedPayments?"var(--bad)":"var(--ok)"}">${usageEst.failedPayments}</div></div>
+      <div><div class="mut">Est. OCR Cost / Storage Alloc.</div><div style="font-size:17px;font-weight:700">₹${fmt(usageEst.estOcrCostInr)} · ${usageEst.totalStorageMb} MB</div></div>
     </div>
     <div class="row" style="margin-top:10px">${Object.entries(m.byPlan).map(([k,v])=>`<span class="badge">${esc(k)}: <b>${v}</b></span>`).join("")}</div>
   </div>
@@ -7176,19 +7209,28 @@ function saasOwnerView(){
         <td><button class="b s" style="padding:5px 9px;min-height:34px" onclick="assignOrgPlan('${esc(o.id)}',30)">Assign (+30d)</button>
             <button class="b s" style="padding:5px 9px;min-height:34px" onclick="assignOrgPlan('${esc(o.id)}',365)">+1 Year</button>
             <button class="b s" style="padding:5px 9px;min-height:34px" onclick="extendOrgTrial('${esc(o.id)}',14)">+14d Trial</button>
-            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="inspectOrgSubHistory('${esc(o.id)}')">History / Refund</button></td></tr>`;
+            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="inspectOrgSubHistory('${esc(o.id)}')">History / Refund</button>
+            <button class="b ${o.active===false?"":"d"}" style="padding:5px 9px;min-height:34px" onclick="setActive('${esc(o.id)}',${o.active===false})">${o.active===false?"Reactivate":"Suspend"}</button></td></tr>`;
     }).join("")||`<tr><td colspan="5">No matching organisations.</td></tr>`}</table></div>
   </div>
   <div class="card"><h2>Configurable Plan Catalogue (Editable by Owner)</h2>
-    <p class="mut">Edit monthly/annual prices and limits centrally. Changes immediately reflect on the public Pricing page.</p>
-    <div class="tw"><table><tr><th>Plan</th><th>Monthly (₹)</th><th>Annual (₹)</th><th>Users</th><th>Warehouses</th><th>OCR / mo</th><th>Save</th></tr>
-    ${plans.map((p,i)=>`<tr><td><b>${esc(p.name)}</b></td>
-      <td><input id="pl_m_${i}" type="number" min="0" value="${Number(p.monthlyPrice)||0}" style="width:90px"></td>
-      <td><input id="pl_a_${i}" type="number" min="0" value="${Number(p.annualPrice)||0}" style="width:95px"></td>
-      <td><input id="pl_u_${i}" type="number" min="0" value="${Number(p.maxUsers)||0}" style="width:70px"></td>
-      <td><input id="pl_w_${i}" type="number" min="0" value="${Number(p.maxWarehouses)||0}" style="width:70px"></td>
-      <td><input id="pl_o_${i}" type="number" min="0" value="${Number(p.maxOcrPages)||0}" style="width:80px"></td>
+    <p class="mut">Edit every plan attribute centrally in <code>meta/plans</code>. Changes immediately reflect on the public Pricing page.</p>
+    <div class="tw"><table><tr><th>Plan Name &amp; Description</th><th>Monthly / Annual (₹)</th><th>Users / Loc / WH</th><th>Storage MB / OCR</th><th>Support &amp; Flags</th><th>Save</th></tr>
+    ${plans.map((p,i)=>`<tr>
+      <td><input id="pl_n_${i}" value="${esc(p.name)}" style="min-width:150px;margin-bottom:4px"><input id="pl_desc_${i}" value="${esc(p.description||"")}" placeholder="Description" style="min-width:150px"></td>
+      <td><input id="pl_m_${i}" type="number" min="0" value="${Number(p.monthlyPrice)||0}" style="width:90px;margin-bottom:4px" title="Monthly"><input id="pl_a_${i}" type="number" min="0" value="${Number(p.annualPrice)||0}" style="width:90px" title="Annual"></td>
+      <td><input id="pl_u_${i}" type="number" min="0" value="${Number(p.maxUsers)||0}" style="width:65px;margin-bottom:4px" title="Users"><input id="pl_loc_${i}" type="number" min="0" value="${Number(p.maxLocations)||1}" style="width:65px;margin-bottom:4px" title="Locations"><input id="pl_w_${i}" type="number" min="0" value="${Number(p.maxWarehouses)||0}" style="width:65px" title="Warehouses"></td>
+      <td><input id="pl_stor_${i}" type="number" min="0" value="${Number(p.maxStorageMb)||500}" style="width:80px;margin-bottom:4px" title="Storage MB"><input id="pl_o_${i}" type="number" min="0" value="${Number(p.maxOcrPages)||0}" style="width:80px" title="OCR/mo"></td>
+      <td><input id="pl_sup_${i}" value="${esc(p.supportLevel||"Standard")}" style="min-width:110px;margin-bottom:4px">
+        <label class="chk" style="font-size:12px"><input type="checkbox" id="pl_tr_${i}" ${p.trialEligible!==false?"checked":""}> Trial</label>
+        <label class="chk" style="font-size:12px"><input type="checkbox" id="pl_av_${i}" ${p.available!==false?"checked":""}> Active</label></td>
       <td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="savePlanRow(${i})">Save</button></td></tr>`).join("")}</table></div>
+    <div class="g" style="margin-top:10px">
+      <div><label>New Plan Name</label><input id="np_name" placeholder="e.g. StockFlow-ERP Starter"></div>
+      <div><label>Monthly Price (₹)</label><input id="np_m" type="number" min="0" value="499"></div>
+      <div><label>Annual Price (₹)</label><input id="np_a" type="number" min="0" value="4990"></div>
+      <div style="align-self:end"><button class="b s" onclick="addNewPlan()">+ Add New Plan</button></div>
+    </div>
   </div>
   ${inspectSubOrgId?renderOwnerSubInspector(inspectSubOrgId,addons):""}
   <div class="card"><h2>Configurable Add-On Catalogue (Editable by Owner)</h2>
@@ -7197,23 +7239,34 @@ function saasOwnerView(){
     ${addons.map((a,i)=>`<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.category)}</td>
       <td><input id="ad_q_${i}" type="number" min="0" value="${Number(a.qtyDelta)||0}" style="width:75px"></td>
       <td><input id="ad_m_${i}" type="number" min="0" value="${Number(a.monthlyPrice)||0}" style="width:90px"></td>
-      <td><input id="ad_a_${i}" type="number" min="0" value="${Number(a.annualPrice)||0}" style="width:95px"></td>
+      <td><input id="ad_a_${i}" type="number" min="0" value="${Number(a.annualPrice)||0}" style="width:95px"><label class="chk" style="font-size:11px;margin-top:4px"><input type="checkbox" id="ad_av_${i}" ${a.available!==false?"checked":""}> Active</label></td>
       <td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="saveAddonRow(${i})">Save</button></td></tr>`).join("")}</table></div>
   </div>
   <div class="card"><h2>Payment Gateway Worker (Optional Online Checkout)</h2>
     <p class="mut">Leave blank to use zero-fee <b>Manual UTR Verification</b>. When you deploy <code>workers/billing</code> on Cloudflare Workers with Razorpay or Cashfree secrets, enter its URL here to enable online checkout buttons.</p>
     <div class="fg-grid"><div class="fg-pair"><label>Billing Worker URL (https://stockbill-billing....workers.dev)</label><div class="fg-in"><input id="bw_url" value="${esc(billingWorkerUrl)}" placeholder="https://stockbill-billing.yourname.workers.dev"><button class="b s" onclick="saveBillingWorkerUrl()">Save URL</button></div></div></div>
+  </div>
+  <div class="card"><h2>All-Organisation Subscription Payment History (${allSubPayments.length})</h2>
+    <div class="tw"><table><tr><th>Date</th><th>Organisation</th><th>Plan / Note</th><th>UTR / Ref</th><th>Amount (₹)</th><th>Status</th></tr>
+    ${allSubPayments.slice(0,30).map(p=>`<tr><td>${new Date(p.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(p.orgName||p.oid)}</b></td><td style="white-space:normal">${esc(p.planName||p.note||"-")}</td><td>${esc(p.utr||"-")}</td><td><b>₹${fmt(p.amount||0)}</b></td><td><span class="badge ${p.status==="paid"?"ok":"x"}">${esc(p.status||"paid")}</span></td></tr>`).join("")||`<tr><td colspan="6"><div class="empty-st">No subscription payments recorded yet across organisations.</div></td></tr>`}</table></div>
   </div>`;
 }
 
 window.savePlanRow=async idx=>{
   const plans=(plansCatalogue.length?plansCatalogue:DEFAULT_PLANS).map(p=>({...p}));
   if(!plans[idx])return;
+  plans[idx].name=gv("pl_n_"+idx).trim()||plans[idx].name;
+  plans[idx].description=gv("pl_desc_"+idx).trim();
   plans[idx].monthlyPrice=Math.max(0,Number(gv("pl_m_"+idx))||0);
   plans[idx].annualPrice=Math.max(0,Number(gv("pl_a_"+idx))||0);
   plans[idx].maxUsers=Math.max(0,Math.floor(Number(gv("pl_u_"+idx))||0));
+  plans[idx].maxLocations=Math.max(0,Math.floor(Number(gv("pl_loc_"+idx))||0));
   plans[idx].maxWarehouses=Math.max(0,Math.floor(Number(gv("pl_w_"+idx))||0));
+  plans[idx].maxStorageMb=Math.max(0,Math.floor(Number(gv("pl_stor_"+idx))||500));
   plans[idx].maxOcrPages=Math.max(0,Math.floor(Number(gv("pl_o_"+idx))||0));
+  plans[idx].supportLevel=gv("pl_sup_"+idx).trim()||"Standard";
+  plans[idx].trialEligible=!!($("#pl_tr_"+idx)&&$("#pl_tr_"+idx).checked);
+  plans[idx].available=!!($("#pl_av_"+idx)&&$("#pl_av_"+idx).checked);
   try{
     await db.doc("meta/plans").set({plans,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
     plansCatalogue=plans;draw();say(`Plan "${plans[idx].name}" saved centrally.`);
@@ -7380,6 +7433,7 @@ window.saveAddonRow=async idx=>{
   addons[idx].qtyDelta=Math.max(0,Math.floor(Number(gv("ad_q_"+idx))||0));
   addons[idx].monthlyPrice=Math.max(0,Number(gv("ad_m_"+idx))||0);
   addons[idx].annualPrice=Math.max(0,Number(gv("ad_a_"+idx))||0);
+  addons[idx].available=!!($("#ad_av_"+idx)&&$("#ad_av_"+idx).checked);
   try{
     await db.doc("meta/addons").set({addons,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
     addonsCatalogue=addons;draw();say(`Add-on "${addons[idx].name}" saved centrally.`);
@@ -7465,6 +7519,74 @@ window.recordSubFailedPayment=async oid=>{
     await db.collection("orgs/"+oid+"/subscription_payments").add(rec);
     await db.collection("orgs/"+oid+"/subscription_history").add({action:"Failed payment logged",note:rec.note,amount:rec.amount,by:me.name,at:rec.at});
     await inspectOrgSubHistory(oid);say("Failed payment logged in subscription history.");
+  }catch(e){err(e)}
+};
+
+
+/*PURE34-BEGIN*/
+/* ---------- BUILD 54: SAAS USAGE/COST METRICS, NEW PLAN BUILDER & DOUBLE-SUBMIT LOCK (pure, tested in tests/test_round34.js) ---------- */
+function estimateSaasUsageCosts(orgList,paymentList,planCatalog){
+  const pMap=Object.fromEntries((planCatalog||DEFAULT_PLANS).map(p=>[p.id,p]));
+  let totalOcrPages=0,totalStorageMb=0;
+  (orgList||[]).forEach(o=>{
+    if(!o||o.active===false)return;
+    const pid=(o.subscription&&o.subscription.planId)||o.planId||"essentials";
+    const plan=pMap[pid]||DEFAULT_PLANS[0];
+    totalOcrPages+=Number(o.maxOcrPages||plan.maxOcrPages||0);
+    totalStorageMb+=Number(plan.maxStorageMb||500);
+  });
+  const failedPayments=(paymentList||[]).filter(p=>p&&p.status==="failed").length;
+  // Conservative estimate ₹0.50 per AI OCR page quota allocated (free tier covers initial volume)
+  const estOcrCostInr=money(totalOcrPages*0.5);
+  return {totalOcrPages,totalStorageMb,estOcrCostInr,failedPayments};
+}
+
+function buildNewPlanRecord(name,monthlyPrice,annualPrice,existingIds){
+  const clean=String(name||"").trim();
+  if(!clean)throw new Error("Plan name is required.");
+  const id=clean.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,32)||("plan_"+Date.now().toString(36));
+  if((existingIds||[]).includes(id))throw new Error("A plan with this ID already exists.");
+  return {
+    id,name:clean,description:"Custom StockFlow-ERP subscription plan.",
+    monthlyPrice:Math.max(0,Number(monthlyPrice)||0),
+    annualPrice:Math.max(0,Number(annualPrice)||0),
+    modules:["inventory","warehouse","sales","billing"],
+    maxUsers:5,maxLocations:1,maxWarehouses:2,maxStorageMb:1024,maxOcrPages:100,
+    supportLevel:"Standard",trialEligible:true,trialDays:14,available:true
+  };
+}
+
+const _txLocks=new Set();
+async function withLock(key,fn){
+  if(_txLocks.has(key))return {locked:true};
+  _txLocks.add(key);
+  try{return {locked:false,value:await fn()}}
+  finally{_txLocks.delete(key)}
+}
+/*PURE34-END*/
+
+/* ---------- BUILD 54 RUNTIME: SIDEBAR ACCORDION, DEMO ROLE SWITCHER, TX REF BANNER & ADD PLAN ---------- */
+window.toggleSidebarGroup=k=>{
+  navOpenGroups[k]=!navOpenGroups[k];
+  draw();
+};
+window.switchDemoRole=role=>{
+  if(!demoMode||!me)return;
+  me={...me,role};
+  tab="dashboard";
+  say(`Demo Mode switched to ${ROLES[role]||role} workspace.`);
+};
+function txRefBanner(){
+  if(!lastTxRef)return "";
+  return `<div class="msg noprint" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>Saved Transaction Reference:</b> ${esc(lastTxRef)}</span><button class="b s" style="padding:3px 9px;min-height:28px;font-size:12px" onclick="lastTxRef='';draw()">Dismiss</button></div>`;
+}
+window.addNewPlan=async()=>{
+  const plans=(plansCatalogue.length?plansCatalogue:DEFAULT_PLANS).map(p=>({...p}));
+  try{
+    const rec=buildNewPlanRecord(gv("np_name"),gv("np_m"),gv("np_a"),plans.map(p=>p.id));
+    plans.push(rec);
+    await db.doc("meta/plans").set({plans,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
+    plansCatalogue=plans;draw();say(`Added new plan "${rec.name}" to catalogue.`);
   }catch(e){err(e)}
 };
 

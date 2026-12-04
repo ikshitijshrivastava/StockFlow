@@ -1,4 +1,4 @@
-// StockBill SaaS Billing & Payment Verification Worker (Cloudflare Workers Free Tier)
+// StockBill / StockFlow-ERP SaaS Billing & Payment Verification Worker (Cloudflare Workers Free Tier, v1.1)
 // Keeps all payment gateway secrets server-side. Never activates a subscription from a browser success callback alone.
 
 const processedEvents = new Set();
@@ -56,6 +56,12 @@ export async function verifyRazorpaySignature(rawBody, signature, secret) {
   return timingSafeEqual(expected, signature.trim());
 }
 
+export async function verifyRazorpayPayment(orderId, paymentId, signature, secret) {
+  if (!secret || !orderId || !paymentId || !signature) return false;
+  const expected = await hmacSha256Hex(secret, `${orderId}|${paymentId}`);
+  return timingSafeEqual(expected, signature.trim());
+}
+
 export async function verifyCashfreeSignature(rawBody, timestamp, signature, secret) {
   if (!secret || !signature || !timestamp) return false;
   const expected = await hmacSha256Base64(secret, String(timestamp) + String(rawBody));
@@ -86,11 +92,43 @@ export function isDuplicateEvent(eventId, store = processedEvents) {
   return false;
 }
 
+export function reconcilePayments(gatewayList, appList) {
+  const gwMap = new Map();
+  for (const g of (gatewayList || [])) {
+    const id = String(g.paymentId || g.utr || '').trim();
+    if (id) gwMap.set(id, g);
+  }
+  const appMap = new Map();
+  for (const a of (appList || [])) {
+    const id = String(a.paymentId || a.utr || '').trim();
+    if (id) appMap.set(id, a);
+  }
+  const matched = [], missingInApp = [], missingInGateway = [], amountMismatches = [];
+  for (const [id, g] of gwMap.entries()) {
+    const a = appMap.get(id);
+    if (!a) { missingInApp.push({ id, gatewayAmountPaise: Math.round(Number(g.amountPaise || 0)) }); continue; }
+    const gAmt = Math.round(Number(g.amountPaise || 0));
+    const aAmt = Math.round(Number(a.amountPaise || 0));
+    if (Math.abs(gAmt - aAmt) > 1) amountMismatches.push({ id, gatewayAmountPaise: gAmt, appAmountPaise: aAmt });
+    else matched.push(id);
+  }
+  for (const [id, a] of appMap.entries()) {
+    if (!gwMap.has(id)) missingInGateway.push({ id, appAmountPaise: Math.round(Number(a.amountPaise || 0)) });
+  }
+  return {
+    ok: !missingInApp.length && !missingInGateway.length && !amountMismatches.length,
+    matchedCount: matched.length,
+    missingInApp,
+    missingInGateway,
+    amountMismatches,
+  };
+}
+
 export async function handle(request, env = {}, deps = {}) {
   const url = new URL(request.url);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders() });
   if (request.method === 'GET' && url.pathname === '/v1/health') {
-    return json({ ok: true, service: 'stockbill-billing', version: '1.0', mode: env.GATEWAY_MODE || 'manual' });
+    return json({ ok: true, service: 'stockbill-billing', version: '1.1', mode: env.GATEWAY_MODE || 'manual' });
   }
   if (request.method === 'POST' && url.pathname === '/v1/orders') {
     let body;
@@ -104,6 +142,34 @@ export async function handle(request, env = {}, deps = {}) {
     } catch (e) {
       return json({ error: e.message }, 400);
     }
+  }
+  if (request.method === 'POST' && url.pathname === '/v1/payments/verify') {
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
+    const { gateway = 'razorpay', orderId, paymentId, signature } = body || {};
+    if (!orderId || !paymentId || !signature) return json({ error: 'orderId, paymentId, and signature are required' }, 400);
+    if (gateway === 'razorpay') {
+      const valid = await verifyRazorpayPayment(orderId, paymentId, signature, env.RAZORPAY_KEY_SECRET || '');
+      if (!valid) return json({ error: 'Payment signature verification failed' }, 401);
+      return json({ ok: true, verified: true, gateway: 'razorpay', orderId, paymentId });
+    }
+    return json({ error: 'Unsupported gateway for direct verification' }, 400);
+  }
+  if (request.method === 'POST' && url.pathname === '/v1/refunds') {
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
+    const { orgId, paymentId, amountPaise, reason = 'Customer refund' } = body || {};
+    if (!orgId || !paymentId || !(Number(amountPaise) > 0)) {
+      return json({ error: 'orgId, paymentId, and positive amountPaise are required' }, 400);
+    }
+    const refundId = 'rfnd_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    return json({ ok: true, refundId, orgId, paymentId, amountPaise: Math.round(Number(amountPaise)), reason: String(reason).slice(0, 180), status: 'recorded', mode: env.GATEWAY_MODE || 'manual' });
+  }
+  if (request.method === 'POST' && url.pathname === '/v1/reconcile') {
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
+    const res = reconcilePayments(body?.gatewayPayments || [], body?.appPayments || []);
+    return json(res, 200);
   }
   if (request.method === 'POST' && url.pathname === '/v1/webhooks/razorpay') {
     const raw = await request.text();
