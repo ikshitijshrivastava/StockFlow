@@ -67,3 +67,8 @@ error instead of deleting it, which is the intended behaviour.
 - **No destructive migration required:** Existing organisations continue working immediately. When a stock movement or challan runs for an item/warehouse without an existing `stock_balances/{wh}__{item}` document, the transaction initializes it seamlessly from the current ledger balance and keeps it atomically synchronized going forward.
 - **Required Firebase step (Owner Action):** Publish the updated `firebase/firestore.rules` in **Firebase Console → Firestore Database → Rules** so `stock_balances/{id}`, enriched `audit/{id}` fields, and disabled-user blocking in `memberOf(oid)` take effect.
 - **Rollback:** Because the append-only `orgs/{oid}/stock` ledger is never modified or deleted, reverting to an earlier build requires no data rollback.
+
+
+## Release 23 (Build 50) — Commercial SaaS Subscription & UI Modernisation
+- **100% Backward Compatible:** Existing organisations continue operating seamlessly with zero data migration required. Until a plan is explicitly assigned in **SaaS & Plans**, existing organisations retain their current modules and `validUntil` dates.
+- **Required Firebase Step:** Publish the updated `firebase/firestore.rules` (shared in 4 copy-paste parts) in **Firebase Console → Firestore Database → Rules** to activate `meta/plans`, `meta/addons`, `orgs/{oid}/subscription/*`, and `orgs/{oid}/payment_requests/*`.

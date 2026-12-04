@@ -4,7 +4,8 @@ const BACKUP_ALL_COLLECTIONS=[
   "items","products","warehouses","stock","stock_balances","parties",
   "challans","bills","notes","quotes","projects","eway_bills",
   "purchases","offers","counters","users","audit",
-  "staging_vouchers","voucher_keys","vendor_sku_aliases","search_index","audit_logs"
+  "staging_vouchers","voucher_keys","vendor_sku_aliases","search_index","audit_logs",
+  "subscription","subscription_history","subscription_payments","subscription_invoices","payment_requests","usage"
 ];
 const BACKUP_ALL_SETTINGS=[
   "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus"

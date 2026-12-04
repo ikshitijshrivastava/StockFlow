@@ -1,0 +1,58 @@
+import assert from 'assert';
+import { handle, hmacSha256Hex, hmacSha256Base64, computeOrderPaise } from '../src/worker.mjs';
+
+let pass = 0;
+const t = async (name, fn) => { await fn(); pass++; console.log('ok  ' + name); };
+
+await t('billing worker health endpoint reports service and mode', async () => {
+  const res = await handle(new Request('https://billing.test/v1/health'), { GATEWAY_MODE: 'manual' });
+  assert.equal(res.status, 200);
+  const b = await res.json();
+  assert.equal(b.ok, true);
+  assert.equal(b.service, 'stockbill-billing');
+  assert.equal(b.mode, 'manual');
+});
+
+await t('server-side order calculator computes plan + add-ons + 18% GST in integer paise', async () => {
+  const calc = computeOrderPaise({ monthlyPrice: 999, annualPrice: 9990 }, 'monthly', [{ monthlyPrice: 199, qty: 2 }], 18);
+  assert.equal(calc.subtotalPaise, 139700);
+  assert.equal(calc.taxPaise, 25146);
+  assert.equal(calc.totalPaise, 164846);
+});
+
+await t('Razorpay webhook rejects tampered signature and deduplicates duplicate events', async () => {
+  const secret = 'rzp_wh_test_secret';
+  const payload = JSON.stringify({ id: 'evt_rzp_1', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_1', amount: 117882 } } } });
+  const badRes = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': 'bad_sig' } }), { RAZORPAY_WEBHOOK_SECRET: secret });
+  assert.equal(badRes.status, 401);
+
+  const goodSig = await hmacSha256Hex(secret, payload);
+  const store = new Set();
+  const ok1 = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': goodSig } }), { RAZORPAY_WEBHOOK_SECRET: secret }, { eventStore: store });
+  assert.equal(ok1.status, 200);
+  assert.equal((await ok1.json()).duplicate, false);
+
+  const ok2 = await handle(new Request('https://billing.test/v1/webhooks/razorpay', { method: 'POST', body: payload, headers: { 'x-razorpay-signature': goodSig } }), { RAZORPAY_WEBHOOK_SECRET: secret }, { eventStore: store });
+  assert.equal(ok2.status, 200);
+  assert.equal((await ok2.json()).duplicate, true);
+});
+
+await t('Cashfree webhook verifies HMAC-SHA256 Base64 signature and deduplicates duplicate events', async () => {
+  const secret = 'cf_wh_test_secret';
+  const ts = '1733300000';
+  const payload = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { payment: { cf_payment_id: 'cf_pay_99' } } });
+  const badRes = await handle(new Request('https://billing.test/v1/webhooks/cashfree', { method: 'POST', body: payload, headers: { 'x-webhook-timestamp': ts, 'x-webhook-signature': 'wrong' } }), { CASHFREE_WEBHOOK_SECRET: secret });
+  assert.equal(badRes.status, 401);
+
+  const goodSig = await hmacSha256Base64(secret, ts + payload);
+  const store = new Set();
+  const ok1 = await handle(new Request('https://billing.test/v1/webhooks/cashfree', { method: 'POST', body: payload, headers: { 'x-webhook-timestamp': ts, 'x-webhook-signature': goodSig } }), { CASHFREE_WEBHOOK_SECRET: secret }, { eventStore: store });
+  assert.equal(ok1.status, 200);
+  assert.equal((await ok1.json()).duplicate, false);
+
+  const ok2 = await handle(new Request('https://billing.test/v1/webhooks/cashfree', { method: 'POST', body: payload, headers: { 'x-webhook-timestamp': ts, 'x-webhook-signature': goodSig } }), { CASHFREE_WEBHOOK_SECRET: secret }, { eventStore: store });
+  assert.equal(ok2.status, 200);
+  assert.equal((await ok2.json()).duplicate, true);
+});
+
+console.log(`\n${pass} billing worker security & webhook tests passed`);

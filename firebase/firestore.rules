@@ -389,6 +389,48 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/platform/$(request.auth.uid));
     }
 
+    // ---------- Commercial SaaS Plan & Add-on Catalogues (Build 50) ----------
+    // Publicly readable so the landing & pricing page displays current plans; editable by platform owner only.
+    match /meta/plans {
+      allow read: if true;
+      allow write: if isPlatform();
+    }
+    match /meta/addons {
+      allow read: if true;
+      allow write: if isPlatform();
+    }
+
+    // ---------- Per-Organisation Subscription & Entitlements (Build 50) ----------
+    // Customers can read their own subscription, history, invoices and usage, but NEVER modify entitlements.
+    match /orgs/{oid}/subscription/{id} {
+      allow read: if readable(oid);
+      allow write: if isPlatform();
+    }
+    match /orgs/{oid}/subscription_history/{id} {
+      allow read: if staffRead(oid, ['admin', 'ca']);
+      allow write: if isPlatform();
+    }
+    match /orgs/{oid}/subscription_payments/{id} {
+      allow read: if staffRead(oid, ['admin', 'ca']);
+      allow write: if isPlatform();
+    }
+    match /orgs/{oid}/subscription_invoices/{id} {
+      allow read: if staffRead(oid, ['admin', 'ca']);
+      allow write: if isPlatform();
+    }
+    match /orgs/{oid}/usage/{id} {
+      allow read: if readable(oid);
+      allow write: if isPlatform();
+    }
+    // Manual payment / upgrade requests: org admin can submit a request (never activate); platform owner verifies.
+    match /orgs/{oid}/payment_requests/{id} {
+      allow read: if staffRead(oid, ['admin']);
+      allow create: if memberOf(oid) && roleIn(oid) == 'admin'
+        && request.resource.data.status == 'pending_verification'
+        && request.resource.data.orgId == oid;
+      allow update, delete: if isPlatform();
+    }
+
     // Anything not matched above is denied by default.
   }
 }

@@ -27,3 +27,4 @@ See `HANDOVER.md`.
 - **Phase 3 GST Intelligence, Stock Valuation & Aging:** See `RELEASE-20.md` (Build 47).
 - **Phase 4 Executive Dashboard, Segregated Reports & Tap Feedback:** See `RELEASE-21.md` (Build 48).
 - **Phase 5 (Final) Trading P&L, System Health & Offline Resilience:** See `RELEASE-22.md` (Build 49).
+- **Build 50 UI/UX Modernisation & Commercial SaaS Platform:** See `RELEASE-23.md`, `SUBSCRIPTION-SETUP-GUIDE.md`, and `PAYMENT-INTEGRATION-GUIDE.md`.

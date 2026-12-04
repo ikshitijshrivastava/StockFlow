@@ -1,0 +1,7 @@
+name = "stockbill-billing"
+main = "src/worker.mjs"
+compatibility_date = "2026-01-01"
+
+[vars]
+PROJECT_ID = "your-firebase-project-id"
+GATEWAY_MODE = "manual"

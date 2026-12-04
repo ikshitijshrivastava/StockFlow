@@ -192,7 +192,55 @@ th,td{vertical-align:top}
   .sign{grid-template-columns:1fr;gap:22px;margin-top:26px}
   .mbox{padding:14px;border-radius:10px}
 }
+/* Build 50: Modern Enterprise Design System, Mobile Bottom Nav, Record Cards, Guided Steppers & SaaS Commercial UI */
+.demo-bar{background:var(--warnbg);color:var(--warnink);border-bottom:2px solid var(--pay);padding:7px 14px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.qstrip{display:flex;gap:6px;align-items:center;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 0 6px;margin-bottom:8px;scrollbar-width:none}
+.qstrip::-webkit-scrollbar{display:none}
+.qpill{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;min-height:34px}
+.qpill.fav{border-color:var(--pri-ink,var(--pri));color:var(--pri-ink,var(--pri));font-weight:600}
+.stepper{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:9px}
+.step{font-size:12px;padding:4px 9px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mut)}
+.step.on{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:600}
+.step.done{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
+.pbar{height:9px;border-radius:99px;background:var(--bg);border:1px solid var(--line);overflow:hidden;margin-top:4px}
+.pbar>div{height:100%;background:var(--pri);border-radius:99px;transition:width .2s ease}
+.pbar.warn>div{background:var(--pay)}
+.pbar.bad>div{background:var(--bad-solid,var(--bad))}
+.empty-st{text-align:center;padding:22px 14px;color:var(--mut);font-size:14px}
+.hero{max-width:1040px;margin:16px auto;padding:0 12px}
+.hero-box{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border-radius:14px;padding:26px 22px;margin-bottom:14px}
+.hero-box h1{margin:0 0 8px;font-size:26px;line-height:1.2}
+.hero-box p{margin:0 0 14px;opacity:.92;max-width:680px}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin:12px 0}
+.plan-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;justify-content:space-between}
+.plan-card.pop{border:2px solid var(--pri);box-shadow:0 4px 16px rgba(0,0,0,.07)}
+.plan-price{font-size:26px;font-weight:800;margin:6px 0;color:var(--ink)}
+.mob-nav{display:none}
+.mob-more{display:none}
+@media (max-width:1024px){
+  button.b,label.b,.sidebar button,nav button{min-height:44px}
+}
+@media (max-width:600px){
+  .mob-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;bottom:0;left:0;right:0;z-index:45;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+  .mob-nav button{border:0;background:none;color:var(--mut);font:inherit;font-size:11px;padding:6px 2px;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:8px;cursor:pointer}
+  .mob-nav button .mi{font-size:17px;line-height:1}
+  .mob-nav button.on{color:var(--pri-ink,var(--pri));background:var(--bg);font-weight:700}
+  .mob-more.open{display:block;position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);padding:12px;overflow:auto}
+  .mob-more-box{background:var(--card);color:var(--ink);border-radius:14px;padding:14px;max-width:480px;margin:10vh auto 76px;border:1px solid var(--line)}
+  main{padding-bottom:84px}
+  .tw.rcard{overflow-x:visible;max-height:none}
+  .tw.rcard table,.tw.rcard thead,.tw.rcard tbody,.tw.rcard tr,.tw.rcard td{display:block;width:100%}
+  .tw.rcard table tr:first-child:has(th){display:none}
+  .tw.rcard table tr{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .tw.rcard table td,.tw.rcard table td:first-child{position:static;max-width:none;box-shadow:none;background:transparent;border-bottom:1px dashed var(--line);padding:5px 0;white-space:normal;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;text-align:right;overflow-wrap:anywhere}
+  .tw.rcard table td:last-child{border-bottom:0;padding-top:7px}
+  .tw.rcard table td[data-label]::before{content:attr(data-label);font-size:12px;font-weight:600;color:var(--mut);text-align:left;flex-shrink:0;max-width:44%}
+  .tw.rcard table td[colspan]{display:block;text-align:center;border-bottom:0}
+  .tw.rcard table td[colspan]::before{display:none}
+  .hero-box h1{font-size:21px}
+}
 @media print{
+  .mob-nav,.mob-more,.demo-bar,.qstrip,.stepper{display:none!important}
   .sheet .two{grid-template-columns:1fr 1fr!important}
   .sign{grid-template-columns:repeat(3,1fr)!important}
   .tw table td:first-child,.tw table th:first-child{max-width:none!important;overflow:visible!important}
@@ -245,7 +293,7 @@ const reqAll=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);MODS[k].requires.fo
 const depsOf=(k,s=new Set())=>{if(s.has(k))return s;s.add(k);Object.keys(MODS).filter(x=>MODS[x].requires.includes(k)).forEach(x=>depsOf(x,s));return s}; // k + everything needing it
 const fullMods=picked=>{const on=new Set();picked.forEach(k=>reqAll(k).forEach(x=>on.add(x)));const m={};Object.keys(MODS).forEach(k=>m[k]=on.has(k));return m};
 
-let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
+let me=null,tab="items",busy=false,items=[],whs=[],users=[],stock=[],stockBalances={},stockFilter={wh:"",q:""},stockLimit=50,note="",editing=null,products=[],challans=[],company={},complianceRules=[],parties=[],allParties=[],creditNotes=[],projects=[],ewayBills=[],ewayConfig={},quotes=[],plansCatalogue=[],addonsCatalogue=[],orgSub=null,subHistory=[],subPayments=[],subInvoices=[],payRequests=[],allPayRequests=[],demoMode=false,publicPage="login",mobMoreOpen=false,compactEntry=false,saasSearch="",saasFilter="all",editingPlan=null,editingAddon=null,subCycle="monthly",viewingParty=null,viewingNote=null,noteDraft=null,viewingQuote=null,qd=null,fyFilter="",ewSub="projects",purMode="po",navGroup="masters",sideOpen=false,editingProject=null,viewingProject=null,ewDraft=null,ewActionId=null,ewActionKind="",print3Copies=false;
 let orgId=null,org=null,orgsList=[];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -291,7 +339,7 @@ const audit=(action,entity,ref,detail)=>auditTo(orgId,action,entity,ref,detail);
 const isAdmin=()=>me&&me.role==="admin";
 function say(t,e){note=`<div class="msg ${e?"e":""}">${esc(t)}</div>`;if(!e&&!viewing&&!viewingBill&&!viewingPO)clearFm(tab);draw()}
 function err(e){say(e.message||String(e),true)}
-const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;products=[];challans=[];company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
+const resetData=()=>{items=[];whs=[];allItems=[];allWhs=[];rulesMeta=null;stock=[];stockBalances={};stockFilter={wh:"",q:""};stockLimit=50;products=[];challans=[];orgSub=null;subHistory=[];subPayments=[];subInvoices=[];payRequests=[];mobMoreOpen=false;company={};complianceRules=[];parties=[];allParties=[];creditNotes=[];projects=[];ewayBills=[];ewayConfig={};quotes=[];viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;qd=null;editingProject=null;viewingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;users=[];auditRows=[];bills=[];bd=null;viewingBill=null;purchases=[];pu=null;viewingPO=null;offers=[];accessData=null;itemLabels=null;backupStatus=null};
 
 auth.onAuthStateChanged(async u=>{
   if(busy)return;
@@ -350,13 +398,61 @@ async function boot(u){
 async function loginView(m,bad){
   let first=false;
   try{first=!(await db.doc("meta/platform").get()).exists&&!(await db.doc("meta/setup").get()).exists}catch(e){}
-  $("#app").innerHTML=`<div class="login card"><h2>StockBill</h2>
+  if(!plansCatalogue.length){
+    try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS}catch(e){plansCatalogue=DEFAULT_PLANS}
+  }
+  const topNav=`<div class="topbar"><header><div class="hd-brand"><div class="hd-txt"><b>StockBill ERP</b><small>GST Billing · Inventory · Rule 55 E-Way · EPC</small></div></div>
+    <div class="hd-acts">
+      <button class="b s" onclick="publicPage='login';loginView()">Sign In</button>
+      <button class="b s" onclick="publicPage='landing';loginView()">Overview</button>
+      <button class="b s" onclick="publicPage='pricing';loginView()">Pricing</button>
+      <button class="b" style="background:#fff;color:var(--pri);border-color:#fff" onclick="startDemoMode()">Try Demo</button>
+    </div></header></div>`;
+  if(publicPage==="landing"){
+    $("#app").innerHTML=topNav+`<div class="hero">
+      <div class="hero-box"><h1>Modern GST Billing, Inventory &amp; Rule 55 ERP for Indian Businesses</h1>
+        <p>Built for traders, solar &amp; EPC contractors, wholesalers, and growing SMEs. Run seamlessly on phones, tablets (Lenovo Tab P12), laptops, and desktops.</p>
+        <div class="row"><button class="b" style="background:#fff;color:var(--pri)" onclick="startDemoMode()">Launch Interactive Demo</button><button class="b s" style="background:transparent;color:#fff;border-color:#fff" onclick="publicPage='pricing';loginView()">Compare Plans &amp; 14-Day Trial</button><button class="b s" style="background:transparent;color:#fff;border-color:#fff" onclick="publicPage='login';loginView()">Customer Sign In</button></div>
+      </div>
+      <div class="g">
+        <div class="card"><h3>GST Billing, GSTR-1 &amp; GSTR-3B</h3><p class="mut">Integer-paise GST invoicing, HSN Table 12, ITC reconciliation, Credit/Debit Notes, TallyPrime XML, and WhatsApp sharing.</p></div>
+        <div class="card"><h3>Atomic Multi-Warehouse Stock</h3><p class="mut">Real-time atomic stock balances, warehouse transfers, low-stock reorder alerts, and weighted-average stock valuation.</p></div>
+        <div class="card"><h3>Rule 55 EPC &amp; E-Way Bill Engine</h3><p class="mut">Multi-batch project dispatches, 3-copy Rule 55 challans, returnable site tools, and NIC v1.03 E-Way Bill lifecycle.</p></div>
+        <div class="card"><h3>AI Purchase Invoice Reader</h3><p class="mut">Upload Tally, Busy, Zoho, or scanned PDF/photo supplier bills to auto-extract items, HSN, and GST into Purchase drafts.</p></div>
+      </div>
+    </div>`;
+    return;
+  }
+  if(publicPage==="pricing"){
+    const plans=plansCatalogue.filter(p=>p.available!==false);
+    $("#app").innerHTML=topNav+`<div class="hero">
+      <div class="card"><div class="row" style="margin:0;justify-content:space-between"><div><h2 style="margin:0">Simple, Transparent Plans for Growing Businesses</h2><p class="mut" style="margin:4px 0 0">Every plan starts with a configurable <b>14-day free trial</b>. Zero data lock-in — export anytime.</p></div>
+        <div class="row" style="margin:0"><button class="b ${subCycle==="monthly"?"":"s"}" onclick="subCycle='monthly';loginView()">Monthly</button><button class="b ${subCycle==="annual"?"":"s"}" onclick="subCycle='annual';loginView()">Annual (Save)</button></div></div>
+        <div class="plan-grid">${plans.map((p,idx)=>`<div class="plan-card ${idx===1?"pop":""}">
+          <div><div class="row" style="margin:0;justify-content:space-between"><b>${esc(p.name)}</b>${idx===1?`<span class="badge ok">Most Popular</span>`:""}</div>
+          <p class="mut">${esc(p.description)}</p>
+          <div class="plan-price">₹${fmt(subCycle==="annual"?p.annualPrice:p.monthlyPrice)}<span class="mut" style="font-size:13px;font-weight:400"> / ${subCycle==="annual"?"year":"month"} + GST</span></div>
+          <ul style="padding-left:18px;font-size:13px;margin:8px 0">
+            <li>Up to <b>${p.maxUsers||"Unlimited"}</b> users · <b>${p.maxWarehouses||"Unlimited"}</b> warehouse(s)</li>
+            <li><b>${p.maxOcrPages||"Unlimited"}</b> AI invoice OCR pages / month</li>
+            <li>Modules: ${esc((p.modules||[]).join(", "))}</li>
+            <li>Support: ${esc(p.supportLevel||"Standard")}</li>
+          </ul></div>
+          <button class="b ${idx===1?"":"s"}" style="width:100%" onclick="publicPage='login';loginView('Contact your platform vendor or sign in to start your 14-day free trial on ${esc(p.name)}.')">Start 14-Day Trial</button>
+        </div>`).join("")}</div>
+      </div>
+    </div>`;
+    return;
+  }
+  $("#app").innerHTML=topNav+`<div class="login card"><h2>Sign in to StockBill</h2>
   ${m?`<div class="msg ${bad?"e":""}">${esc(m)}</div>`:""}
   ${first?`<div class="field"><label>Your name (first-time setup only)</label><input id="nm"></div>`:""}
   <label>Email</label><input id="em" type="email"><label style="margin-top:8px">Password</label><input id="pw" type="password">
   <div class="row"><button class="b" onclick="login()">Log in</button>
+  <button class="b s" onclick="startDemoMode()">Try Demo Mode</button>
   ${first?`<button class="b s" onclick="setup()">Create platform owner</button>`:""}
   ${auth.currentUser?`<button class="b s" onclick="auth.signOut()">Log out</button>`:""}</div>
+  <div class="row" style="margin-top:8px"><button class="b s" style="font-size:12px;padding:6px 10px;min-height:34px" onclick="publicPage='landing';loginView()">Product Overview</button><button class="b s" style="font-size:12px;padding:6px 10px;min-height:34px" onclick="publicPage='pricing';loginView()">View Pricing &amp; Plans</button></div>
   ${first?`<p class="mut">Fresh install: this first account becomes the platform owner who creates organisations and switches modules on or off.</p>`:""}</div>`;
 }
 function claimView(l){
@@ -437,13 +533,20 @@ async function loadAll(){
   P.push((async()=>{try{const ewb=await O("eway_bills").orderBy("generatedAt","desc").limit(500).get();ewayBills=ewb.docs.map(d=>({id:d.id,...d.data()}))}catch(e){ewayBills=[]}})());
   P.push((async()=>{try{const ec=await D("settings/ewayConfig").get();ewayConfig=ec.exists?ec.data():{}}catch(e){ewayConfig={}}})());
   P.push((async()=>{try{const qt=await O("quotes").orderBy("at","desc").limit(500).get();quotes=qt.docs.map(d=>({id:d.id,...d.data()}))}catch(e){quotes=[]}})());
+  P.push((async()=>{try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS}catch(e){plansCatalogue=DEFAULT_PLANS}})());
+  P.push((async()=>{try{const ad=await db.doc("meta/addons").get();addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS}catch(e){addonsCatalogue=DEFAULT_ADDONS}})());
+  P.push((async()=>{try{const sb=await D("subscription/current").get();orgSub=sb.exists?sb.data():null}catch(e){orgSub=null}})());
+  P.push((async()=>{try{const sh=await O("subscription_history").orderBy("at","desc").limit(50).get();subHistory=sh.docs.map(d=>({id:d.id,...d.data()}))}catch(e){subHistory=[]}})());
+  P.push((async()=>{try{const sp=await O("subscription_payments").orderBy("at","desc").limit(50).get();subPayments=sp.docs.map(d=>({id:d.id,...d.data()}))}catch(e){subPayments=[]}})());
+  P.push((async()=>{try{const si=await O("subscription_invoices").orderBy("at","desc").limit(50).get();subInvoices=si.docs.map(d=>({id:d.id,...d.data()}))}catch(e){subInvoices=[]}})());
+  P.push((async()=>{try{const prq=await O("payment_requests").orderBy("at","desc").limit(50).get();payRequests=prq.docs.map(d=>({id:d.id,...d.data()}))}catch(e){payRequests=[]}})());
   if(isAdmin())P.push((async()=>{const u=await O("users").get();users=u.docs.map(d=>({id:d.id,...d.data()}))})());
   await Promise.all(P);
   scheduleAutoBackupCheck();
 }
 
 function tabsFor(){
-  if(!orgId){if(!canSeeAccessReport(me))return [];return [{k:"orgs",l:"Organisations",on:true},{k:"access",l:"Access report",on:true},{k:"help",l:"Help",on:true}]}
+  if(!orgId){if(!canSeeAccessReport(me))return [];return [{k:"orgs",l:"Organisations",on:true},{k:"saas",l:"SaaS & Plans",on:true},{k:"access",l:"Access report",on:true},{k:"help",l:"Help",on:true}]}
   const allow=(k,m,defAllow)=>{
     if(!cardOn(k))return false;
     if(m&&!has(m))return false;
@@ -456,7 +559,8 @@ function tabsFor(){
     .map(([k,l,m])=>({k,l,on:allow(k,m,(k!=="setup"&&k!=="compliance")||canEdit()||(k==="compliance"&&isCA))}));
   t.push({k:"purchases",l:"Purchase",on:purOn});
   const repOn=allow("reports","reports",canEdit()||isCA);
-  t.push({k:"dashboard",l:"Executive Dashboard",on:repOn||allow("bills","billing",canBill())||purOn});
+  t.push({k:"dashboard",l:"Home Dashboard",on:true});
+  t.push({k:"subscription",l:"Subscription & Billing",on:isAdmin()||!!(me&&me.super)});
   t.push({k:"reports",l:"Business Reports",on:repOn});
   t.push({k:"payRecv",l:"Payments & Receivables",on:cardOn("payRecv")&&(repOn||allow("bills","billing",canBill())||purOn)});
   t.push({k:"gstReports",l:"GST & Compliance Reports",on:repOn||allow("bills","billing",canBill())||isCA});
@@ -472,6 +576,7 @@ function tabsFor(){
   return t;
 }
 window.goTab=(k,sub)=>{
+  if(k)recordRecentTab(k,sub);mobMoreOpen=false;
   tab=k;note="";editing=null;calc=null;viewing=null;viewingBill=null;viewingPO=null;viewingParty=null;viewingNote=null;noteDraft=null;viewingQuote=null;viewingProject=null;editingProject=null;ewDraft=null;ewActionId=null;ewActionKind="";print3Copies=false;permEditingUid=null;sideOpen=false;restorePending=true;
   if(k==="ewayHub"&&sub)ewSub=sub;
   if(k==="purchases"&&sub){
@@ -482,6 +587,7 @@ window.goTab=(k,sub)=>{
   if(orgId){const g=groupForTab(k,k==="ewayHub"?ewSub:"");if(g)navGroup=g}
   if(k==="access"){loadAccessReport().then(draw);return}
   if(k==="audit"){loadAudit().then(draw);return}
+  if(k==="saas"){loadSaasData().then(draw);return}
   draw();
 };
 window.goGroup=gk=>{
@@ -499,7 +605,7 @@ function draw(){
   syncDrafts();applyLook();
   const ts=tabsFor(),tMap=Object.fromEntries(ts.map(t=>[t.k,t]));
   if(!ts.some(t=>t.k===tab&&t.on))tab=(ts.find(t=>t.on)||{k:""}).k;
-  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,gstReports:gstReportsView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
+  const views={items:itemsView,compliance:complianceView,parties:partiesView,whs:whView,stock:stockView,products:productsView,quotes:quotesView,challans:challansView,ewayHub:ewayHubView,users:usersView,audit:auditView,access:accessReportView,setup:setupView,backup:backupView,bills:billsView,offers:offersView,purchases:purchasesView,dashboard:dashboardView,reports:reportsView,payRecv:payRecvView,gstReports:gstReportsView,subscription:subscriptionView,saas:saasOwnerView,company:companyView,help:helpView,orgs:()=>releaseCard()+idpOriginsCard()+orgsView()};
   let navHtml="",sideHtml="";
   if(!orgId){
     navHtml=`<nav>${ts.map(t=>`<button class="${tab===t.k?"on":""}" onclick="goTab('${t.k}')">${t.l}</button>`).join("")}</nav>`;
@@ -521,12 +627,13 @@ function draw(){
     }).join("");
     sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
   }
-  const mainBody=`<main>${note}${offlineBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
+  const mainBody=`<main>${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
   $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
   <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="logOut()">Log out</button></div></header>${navHtml}</div>
-  ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>`:mainBody}`;
+  ${demoMode?`<div class="demo-bar noprint"><span>DEMO MODE — Sample Solar Business Data (not connected to live records)</span><button class="b s" style="padding:5px 10px;min-height:32px;font-size:12px" onclick="exitDemoMode()">Exit Demo &amp; Sign In</button></div>`:""}
+  ${orgId?`<div class="layout">${sideHtml}${mainBody}</div>${mobileBottomNavHtml(tMap)}`:mainBody}`;
   syncScrollers();
   persistDrafts();
   if(restorePending){restorePending=false;restoreFm()}
@@ -2363,7 +2470,7 @@ function purchasesView(){
   if(canCreateCh()){
     const poOn=cardOn("purchases")&&(hasUserPerm(me,"purchases")!==false);
     const iuOn=canIntelligentUpload();
-    form=`<div class="card"><div class="row" style="margin:0">
+    form=`<div class="card">${workflowStepper("purchase")}<div class="row" style="margin:0">
       ${poOn?`<button class="b ${purMode==="po"?"":"s"}" onclick="purMode='po';dp=null;pu=pu||puNew();draw()">+ Purchase order</button>`:""}
       ${poOn?`<button class="b ${purMode==="manual"?"":"s"}" onclick="purMode='manual';pu=null;dp=dp||dpNew();draw()">+ Purchase manual</button>`:""}
       ${iuOn?`<button class="b ${purMode==="intelligent"?"":"s"}" onclick="purMode='intelligent';pu=null;dp=dp||dpNew();draw()">+ Purchase (Intelligent upload)</button>`:""}
@@ -3033,7 +3140,8 @@ const BACKUP_ALL_COLLECTIONS=[
   "items","products","warehouses","stock","stock_balances","parties",
   "challans","bills","notes","quotes","projects","eway_bills",
   "purchases","offers","counters","users","audit",
-  "staging_vouchers","voucher_keys","vendor_sku_aliases","search_index","audit_logs"
+  "staging_vouchers","voucher_keys","vendor_sku_aliases","search_index","audit_logs",
+  "subscription","subscription_history","subscription_payments","subscription_invoices","payment_requests","usage"
 ];
 const BACKUP_ALL_SETTINGS=[
   "settings/company","settings/itemLabels","settings/compliance","settings/ewayConfig","settings/backupStatus"
@@ -3342,7 +3450,7 @@ window.checkAndRefreshApp=async()=>{
 };
 function setupView(){
   const counts=[["Warehouses",whs.length],["Items",items.length],["Parties",parties.length],["Compliance",complianceRules.length],["Stock lines",stock.length],["Products",products.length],["Purchases",purchases.length]];
-  return `${setupUpdateBox()}${systemHealthCard()}
+  return `${setupUpdateBox()}${onboardingWizardCard()}${systemHealthCard()}
   <div class="card"><h2>Initial setup status</h2><div class="row" style="gap:20px">${counts.map(([l,n])=>`<div><div class="mut">${l}</div><div style="font-size:22px;font-weight:700">${n}</div></div>`).join("")}</div></div>
   <div class="card"><h2>1. Bulk Upload Warehouses</h2><p class="mut">Columns: <b>warehouse name, location</b>. Existing warehouse names are skipped.</p>
   <div class="row"><button class="b s" onclick="csvDownload('warehouses_template.csv',['warehouse name','location'],[['Main godown','Raipur'],['Solar shed','Bhanpuri']])">Download template</button><input type="file" id="wfile" accept=".xlsx,.xls,.csv" style="max-width:260px"><button class="b" onclick="upWarehouses()">Upload warehouses</button></div></div>
@@ -3469,7 +3577,22 @@ function backupBanner(){
   if(days>7)return `<div class="msg" style="background:var(--warnbg);color:var(--warnink);white-space:normal">No backup in the last 7 days. <button class="b s" onclick="backupRun('full')">Back up now</button></div>`;
   return "";
 }
+function applyMobileTableLabels(){
+  document.querySelectorAll(".tw").forEach(tw=>{
+    if(tw.id==="itgrid"||tw.closest(".sheet"))return;
+    const tbl=tw.querySelector("table");if(!tbl||tbl.classList.contains("pr")||tbl.classList.contains("dp-tbl"))return;
+    const rows=tbl.querySelectorAll("tr");if(rows.length<2)return;
+    const ths=[...rows[0].querySelectorAll("th")].map(th=>(th.textContent||"").trim());
+    if(ths.length<3)return;
+    tw.classList.add("rcard");
+    for(let i=1;i<rows.length;i++){
+      const tds=rows[i].querySelectorAll("td");
+      tds.forEach((td,j)=>{if(!td.hasAttribute("colspan")&&ths[j])td.setAttribute("data-label",ths[j])});
+    }
+  });
+}
 function syncScrollers(){
+  applyMobileTableLabels();
   document.querySelectorAll(".topscroll").forEach(t=>{
     const w=document.getElementById(t.dataset.for);if(!w)return;
     t.firstElementChild.style.width=w.scrollWidth+"px";
@@ -5232,6 +5355,7 @@ const MENU_GROUPS=[
   ]},
   {k:"setup",l:"Setup & Admin",items:[
     {tab:"setup",l:"Initial Setup & Updates"},
+    {tab:"subscription",l:"Subscription & Billing"},
     {tab:"backup",l:"Backup"},
     {tab:"users",l:"User Management"},
     {tab:"company",l:"Company & Plan"},
@@ -6071,35 +6195,135 @@ window.sendPaymentReminderBtn=btn=>{
 };
 
 function dashboardView(){
+  const role=dashboardRoleFor(me);
   const now=Date.now(),ym=today().slice(0,7);
+  const d=repData();
+  const lows=lowStockAlerts(items,balances());
+  const openCh=challans.filter(c=>c.status!=="cancelled"&&(c.lines||[]).some(l=>pend(l)>0));
+  const openPO=purchases.filter(p=>p.status!=="cancelled"&&p.status!=="received");
+  const unpaidBills=bills.filter(b=>!b.cancelled&&b.status!=="paid");
+  const expEwb=expiringEwayAlerts(ewayBills,now,6);
+  const oldCh=pendingChallanAging(challans,now).filter(r=>r.ageDays>=30);
+  const drifts=detectStockDrift(balances(),stockBalances);
+
+  // ROLE: WAREHOUSE KEEPER — Zero financial P&L or sensitive billing totals exposed
+  if(role==="keeper"){
+    const totalStockQty=rnd(Object.values(balances()).reduce((a,o)=>a+Math.max(0,avail(o)),0));
+    return `<div class="card"><h2>Warehouse Keeper Workspace</h2>
+      <p class="mut">Focused operational view for stock receipts, dispatches, returns, and warehouse transfers.</p>
+      <div class="kpi-grid">
+        <div class="kpi-tap" onclick="goTab('stock')"><div class="mut">Total Units in Stock</div><div style="font-size:22px;font-weight:700">${totalStockQty}</div></div>
+        <div class="kpi-tap" onclick="goTab('challans')"><div class="mut">Open Dispatches / Challans</div><div class="pay" style="font-size:22px;font-weight:700">${openCh.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('purchases','po')"><div class="mut">Pending Goods Receipts</div><div style="font-size:22px;font-weight:700">${openPO.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('stock')"><div class="mut">Low Stock Items</div><div style="font-size:22px;font-weight:700;color:${lows.length?"var(--bad)":"var(--ok)"}">${lows.length}</div></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="b" onclick="goTab('stock')">Record Stock / Transfer</button>
+        <button class="b s" onclick="goTab('challans')">+ Dispatch Challan</button>
+        <button class="b s" onclick="goTab('purchases','po')">Receive Purchase Order</button>
+        <button class="b s" onclick="goTab('ewayHub','tools')">Returnable Tools</button>
+      </div>
+    </div>
+    <div class="card"><h2>Pending Dispatches &amp; Returns (${openCh.length})</h2>
+      <div class="tw"><table><tr><th>Challan</th><th>Date</th><th>Party</th><th>Warehouse</th><th>Status</th></tr>
+      ${openCh.slice(0,12).map(c=>`<tr style="cursor:pointer" onclick="tab='challans';viewing='${esc(c.id)}';draw()"><td><b>${esc(c.no)}</b></td><td>${dfmt(c.date)}</td><td>${esc(c.party)}</td><td>${esc(c.whName||wName(c.wh))}</td><td>${badge(c.status)}</td></tr>`).join("")||`<tr><td colspan="5">No pending challans.</td></tr>`}</table></div>
+    </div>`;
+  }
+
+  // ROLE: BILLING DESK — Invoices, Collections, Challan-to-Bill, Payment Follow-ups (no Owner P&L/margins)
+  if(role==="billdesk"){
+    const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0));
+    const ag=receivablesAgingRows(bills,parties,now);
+    const overdueCnt=ag.rows.filter(r=>r.overdue).length;
+    return `<div class="card"><h2>Billing &amp; Collections Workspace</h2>
+      <p class="mut">Pending invoices, payment collection, challan-to-bill conversion, and customer follow-ups.</p>
+      <div class="kpi-grid">
+        <div class="kpi-tap" onclick="goTab('bills')"><div class="mut">Unpaid / Partial Bills</div><div class="pay" style="font-size:22px;font-weight:700">${unpaidBills.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('payRecv')"><div class="mut">Total Receivables</div><div class="recv" style="font-size:22px;font-weight:700">₹${fmt(recvTotal)}</div></div>
+        <div class="kpi-tap" onclick="goTab('challans')"><div class="mut">Challans Ready to Bill</div><div style="font-size:22px;font-weight:700">${openCh.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('payRecv')"><div class="mut">Overdue Follow-ups</div><div style="font-size:22px;font-weight:700;color:${overdueCnt?"var(--bad)":"var(--ok)"}">${overdueCnt}</div></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="b" onclick="goTab('bills')">+ Create GST Bill</button>
+        <button class="b s" onclick="goTab('quotes')">+ Quotation</button>
+        <button class="b s" onclick="goTab('payRecv')">Payment Follow-ups</button>
+        <button class="b s" onclick="goTab('ewayHub','eways')">E-Way Bills</button>
+      </div>
+    </div>
+    <div class="card"><h2>Outstanding Bills (${unpaidBills.length})</h2>
+      <div class="tw"><table><tr><th>Bill No.</th><th>Date</th><th>Customer</th><th>Total (₹)</th><th>Status</th></tr>
+      ${unpaidBills.slice(0,12).map(b=>`<tr style="cursor:pointer" onclick="tab='bills';viewingBill='${esc(b.id)}';draw()"><td><b>${esc(b.no)}</b></td><td>${dfmt(b.date)}</td><td>${esc(b.party)}</td><td><b>${fmt(b.total)}</b></td><td>${billBadge(b)}</td></tr>`).join("")||`<tr><td colspan="5">All bills are settled!</td></tr>`}</table></div>
+    </div>`;
+  }
+
+  // ROLE: MANAGER — Warehouse activity, dispatches, PO receipts, stock discrepancies, approval queue
+  if(role==="manager"){
+    const toVerify=challans.filter(c=>c.status==="dispatched");
+    return `<div class="card"><h2>Operations Manager Dashboard</h2>
+      <p class="mut">Warehouse activity, pending dispatches, purchase receipts, stock health, and verification queue.</p>
+      <div class="kpi-grid">
+        <div class="kpi-tap" onclick="goTab('challans')"><div class="mut">Dispatches Awaiting Verification</div><div class="pay" style="font-size:22px;font-weight:700">${toVerify.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('purchases','po')"><div class="mut">Open Purchase Orders</div><div style="font-size:22px;font-weight:700">${openPO.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('stock')"><div class="mut">Stock Discrepancies / Low</div><div style="font-size:22px;font-weight:700;color:${drifts.length+lows.length?"var(--pay)":"var(--ok)"}">${drifts.length} / ${lows.length}</div></div>
+        <div class="kpi-tap" onclick="goTab('ewayHub','dashboard')"><div class="mut">Expiring E-Way / Old Challans</div><div style="font-size:22px;font-weight:700">${expEwb.length} / ${oldCh.length}</div></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="b" onclick="goTab('challans')">Verify Dispatches</button>
+        <button class="b s" onclick="goTab('purchases','intelligent')">Purchase Upload</button>
+        <button class="b s" onclick="goTab('stock')">Stock &amp; Transfers</button>
+        <button class="b s" onclick="goTab('ewayHub','projects')">EPC Projects</button>
+      </div>
+    </div>
+    <div class="card"><h2>Approval &amp; Verification Queue (${toVerify.length})</h2>
+      <div class="tw"><table><tr><th>Challan</th><th>Date</th><th>Party</th><th>Warehouse</th><th>Prepared By</th></tr>
+      ${toVerify.slice(0,12).map(c=>`<tr style="cursor:pointer" onclick="tab='challans';viewing='${esc(c.id)}';draw()"><td><b>${esc(c.no)}</b></td><td>${dfmt(c.date)}</td><td>${esc(c.party)}</td><td>${esc(c.whName||wName(c.wh))}</td><td>${esc(c.createdBy||"-")}</td></tr>`).join("")||`<tr><td colspan="5">No pending dispatches to verify.</td></tr>`}</table></div>
+    </div>`;
+  }
+
+  // ROLE: CA (Read-Only Statutory View)
+  if(role==="ca"){
+    const g3b=gstr3bSummary(bills,purchases,creditNotes,d.from,d.to,(company||{}).gstin||"");
+    return `<div class="card"><h2>CA Statutory &amp; Audit Workspace (Read-Only)</h2>
+      <div class="kpi-grid">
+        <div class="kpi-tap" onclick="goTab('gstReports')"><div class="mut">Outward Tax (Period)</div><div style="font-size:22px;font-weight:700">₹${fmt(g3b.out.totalTax)}</div></div>
+        <div class="kpi-tap" onclick="goTab('gstReports')"><div class="mut">Eligible ITC (Purchases)</div><div class="recv" style="font-size:22px;font-weight:700">₹${fmt(g3b.itc.totalTax)}</div></div>
+        <div class="kpi-tap" onclick="goTab('gstReports')"><div class="mut">Net GST Payable</div><div class="pay" style="font-size:22px;font-weight:700">₹${fmt(g3b.net.totalTax)}</div></div>
+        <div class="kpi-tap" onclick="goTab('audit')"><div class="mut">Audit Log Entries</div><div style="font-size:22px;font-weight:700">${auditRows.length||"Open"}</div></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="b" onclick="goTab('gstReports')">Open GSTR-1 / GSTR-3B / Tally XML</button><button class="b s" onclick="goTab('audit')">Open Audit Log</button></div>
+    </div>`;
+  }
+
+  // ROLE: OWNER / ADMIN — Full Executive Dashboard (Sales, Purchases, Valuation, Receivables, Payables, P&L, System Health, Subscription)
   const trend=monthlySalesPurchases(bills,purchases,6,now);
   const curM=trend[trend.length-1]||{ym,sales:0,purchases:0};
   const top=topCustomersAndItems(bills,5);
-  const d=repData();
   const recvTotal=money(d.recv.reduce((a,r)=>a+r.balance,0));
   const payTotal=money(d.pay.reduce((a,r)=>a+r.balance,0));
   const wVal=stockValuationRows(items,balances(),purchases,wName);
-  const lows=lowStockAlerts(items,balances());
+  const pnl=tradingPnlSummary(bills,purchases,creditNotes,items,d.from,d.to);
+  const health=dataQualityDiagnostics(company,items,parties,balances(),stockBalances,backupStatus,now);
   const ag=receivablesAgingRows(bills,parties,now);
   const overdueCnt=ag.rows.filter(r=>r.overdue).length;
-  const expEwb=expiringEwayAlerts(ewayBills,now,6);
-  const oldCh=pendingChallanAging(challans,now).filter(r=>r.ageDays>=30);
   const alertPills=[
     lows.length?`<button class="b s" onclick="goTab('stock')" style="border-color:var(--pay);color:var(--pay)">⚠ ${lows.length} Low Stock</button>`:"",
     overdueCnt?`<button class="b s" onclick="goTab('payRecv')" style="border-color:var(--bad);color:var(--bad)">⚠ ${overdueCnt} Overdue Customers</button>`:"",
     expEwb.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--bad);color:var(--bad)">⚠ ${expEwb.length} Expiring E-Way Bills</button>`:"",
-    oldCh.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--pay);color:var(--pay)">⚠ ${oldCh.length} Challans 30+ Days Open</button>`:""
+    oldCh.length?`<button class="b s" onclick="goTab('ewayHub','dashboard')" style="border-color:var(--pay);color:var(--pay)">⚠ ${oldCh.length} Challans 30+ Days Open</button>`:"",
+    !health.ok?`<button class="b s" onclick="goTab('setup')" style="border-color:var(--pay);color:var(--pay)">System Health: ${health.score}/100</button>`:""
   ].filter(Boolean);
 
-  return `<div class="card"><h2>Executive Dashboard</h2>
+  return `<div class="card"><h2>Executive Owner Dashboard</h2>
     <p class="mut">Tap any KPI card or quick action below — highlights immediately and jumps directly to the screen.</p>
     <div class="kpi-grid">
-      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">This Month Sales (${esc(curM.ym)})</div><div class="recv" style="font-size:22px;font-weight:700">₹${fmt(curM.sales)}</div></div>
-      <div class="kpi-tap" onclick="goTab('purchases','po')"><div class="mut">This Month Purchases</div><div class="pay" style="font-size:22px;font-weight:700">₹${fmt(curM.purchases)}</div></div>
-      <div class="kpi-tap" onclick="goTab('payRecv')"><div class="mut">Net Receivables / Payables</div><div style="font-size:18px;font-weight:700"><span class="recv">₹${fmt(recvTotal)}</span> / <span class="pay">₹${fmt(payTotal)}</span></div></div>
-      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">Inventory Value (W-Avg)</div><div style="font-size:22px;font-weight:700">₹${fmt(wVal.totalValue)}</div></div>
+      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">This Month Sales (${esc(curM.ym)})</div><div class="recv" style="font-size:21px;font-weight:700">₹${fmt(curM.sales)}</div></div>
+      <div class="kpi-tap" onclick="goTab('purchases','po')"><div class="mut">This Month Purchases</div><div class="pay" style="font-size:21px;font-weight:700">₹${fmt(curM.purchases)}</div></div>
+      <div class="kpi-tap" onclick="goTab('payRecv')"><div class="mut">Receivables / Payables</div><div style="font-size:17px;font-weight:700"><span class="recv">₹${fmt(recvTotal)}</span> / <span class="pay">₹${fmt(payTotal)}</span></div></div>
+      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">Inventory Value (W-Avg)</div><div style="font-size:21px;font-weight:700">₹${fmt(wVal.totalValue)}</div></div>
+      <div class="kpi-tap" onclick="goTab('reports')"><div class="mut">Gross Profit (${pnl.marginPct}%)</div><div class="${pnl.grossProfit>=0?"recv":"pay"}" style="font-size:21px;font-weight:700">₹${fmt(pnl.grossProfit)}</div></div>
+      <div class="kpi-tap" onclick="goTab('setup')"><div class="mut">System Readiness</div><div style="font-size:21px;font-weight:700">${health.score}/100</div></div>
     </div>
-    ${alertPills.length?`<div class="row" style="margin-top:12px">${alertPills.join("")}</div>`:`<div class="msg" style="margin-top:12px;margin-bottom:0">All operational alerts are clear (no low stock, overdue receivables, or expiring E-Way bills).</div>`}
+    ${alertPills.length?`<div class="row" style="margin-top:12px">${alertPills.join("")}</div>`:`<div class="msg" style="margin-top:12px;margin-bottom:0">All operational alerts are clear.</div>`}
   </div>
   <div class="card"><h2>Quick Actions</h2>
     <div class="row" style="margin-top:4px">
@@ -6109,6 +6333,7 @@ function dashboardView(){
       <button class="b s" onclick="goTab('purchases','intelligent')">+ Purchase Upload</button>
       <button class="b s" onclick="goTab('stock')">Stock &amp; Transfer</button>
       <button class="b s" onclick="goTab('gstReports')">GST Filing (GSTR-1/3B)</button>
+      <button class="b s" onclick="goTab('subscription')">Subscription &amp; Plan</button>
     </div>
   </div>
   <div class="card"><h2>6-Month Sales vs. Purchases Trend</h2>
@@ -6129,7 +6354,6 @@ function dashboardView(){
     </div>
   </div>`;
 }
-
 function gstReportsView(){
   const d=repData();
   const g3b=gstr3bSummary(bills,purchases,creditNotes,d.from,d.to,(company||{}).gstin||"");
@@ -6258,6 +6482,467 @@ window.sharePartyStatementWhatsApp=pid=>{
   const side=endBal>=0?"Receivable (Dr)":"Payable (Cr)";
   const msg=`Hello ${p.name},\nAccount Statement Summary from *${k.name||"StockBill"}*:\nTransactions recorded: *${rows.length}*\nClosing Balance: *₹${fmt(Math.abs(endBal))} ${side}*\nThank you!`;
   window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
+};
+
+
+/*PURE30-BEGIN*/
+/* ---------- BUILD 50: COMMERCIAL SAAS SUBSCRIPTION ENGINE, ROLE DASHBOARD ROUTER & ONBOARDING (pure, tested in tests/test_round30.js & test_round31.js) ---------- */
+const SUB_STATUSES=["trial","active","payment_pending","renewal_due","grace_period","past_due","suspended","cancelled","expired"];
+
+const DEFAULT_PLANS=[
+  {id:"essentials",name:"StockBill Essentials",description:"Core inventory, GST billing and warehouse tracking for small traders.",monthlyPrice:799,annualPrice:7990,
+    modules:["inventory","warehouse","sales","billing"],maxUsers:3,maxLocations:1,maxWarehouses:2,maxStorageMb:500,maxOcrPages:30,supportLevel:"Email & WhatsApp",trialEligible:true,trialDays:14,available:true},
+  {id:"professional",name:"StockBill Professional",description:"Full GST ERP with AI invoice reader, purchase orders, Rule 55 challans, E-Way bills & GSTR-1/3B.",monthlyPrice:1999,annualPrice:19990,
+    modules:["inventory","warehouse","sales","billing","purchase","reports","users"],maxUsers:10,maxLocations:3,maxWarehouses:5,maxStorageMb:2048,maxOcrPages:200,supportLevel:"Priority WhatsApp",trialEligible:true,trialDays:14,available:true},
+  {id:"enterprise",name:"StockBill Enterprise",description:"Multi-branch EPC & Works Contract suite with unlimited users, warehouses, and priority onboarding.",monthlyPrice:4999,annualPrice:49990,
+    modules:["inventory","warehouse","sales","billing","purchase","reports","users"],maxUsers:0,maxLocations:0,maxWarehouses:0,maxStorageMb:10240,maxOcrPages:1000,supportLevel:"Dedicated Manager",trialEligible:true,trialDays:14,available:true}
+];
+
+const DEFAULT_ADDONS=[
+  {id:"extra_users_5",name:"+5 Additional Users",category:"users",qtyDelta:5,monthlyPrice:399,annualPrice:3990,available:true},
+  {id:"extra_wh_3",name:"+3 Additional Warehouses",category:"warehouses",qtyDelta:3,monthlyPrice:299,annualPrice:2990,available:true},
+  {id:"extra_branch",name:"+1 Additional Branch / Location",category:"locations",qtyDelta:1,monthlyPrice:499,annualPrice:4990,available:true},
+  {id:"epc_projects",name:"EPC & Works Contract (Rule 55)",category:"feature",featureKey:"ewayHub",monthlyPrice:599,annualPrice:5990,available:true},
+  {id:"adv_reports",name:"Advanced P&L & GST Intelligence",category:"feature",featureKey:"reports",monthlyPrice:399,annualPrice:3990,available:true},
+  {id:"ocr_250",name:"+250 AI Document-Reading Credits / mo",category:"ocr",qtyDelta:250,monthlyPrice:499,annualPrice:4990,available:true},
+  {id:"storage_5gb",name:"+5 GB Backup & Document Storage",category:"storage",qtyDelta:5120,monthlyPrice:249,annualPrice:2490,available:true},
+  {id:"priority_support",name:"Priority Phone & WhatsApp Support",category:"support",qtyDelta:1,monthlyPrice:699,annualPrice:6990,available:true}
+];
+
+function dashboardRoleFor(u){
+  if(!u)return "keeper";
+  if(u.super||u.role==="admin")return "owner";
+  if(u.role==="manager")return "manager";
+  if(u.role==="billdesk")return "billdesk";
+  if(u.role==="ca")return "ca";
+  return "keeper";
+}
+
+function createTrialSubscription(orgId,planId,nowMs,trialDays,priorTrialOrgs){
+  const used=Array.isArray(priorTrialOrgs)?priorTrialOrgs:[];
+  if(used.includes(orgId))throw new Error("A free trial has already been used for this organisation.");
+  const now=nowMs||Date.now(),days=Math.max(1,Number(trialDays)||14);
+  return {orgId,planId:planId||"professional",status:"trial",billingCycle:"monthly",trialStartedAt:now,trialEndsAt:now+days*86400000,currentPeriodEnd:now+days*86400000,graceDays:5,addons:[],createdAt:now,updatedAt:now};
+}
+
+function evaluateSubscription(sub,nowMs){
+  const now=nowMs||Date.now();
+  if(!sub||typeof sub!=="object")return {status:"active",daysLeft:null,inGrace:false,canWrite:true,canExport:true};
+  const st=String(sub.status||"active");
+  if(st==="suspended"||st==="cancelled")return {status:st,daysLeft:0,inGrace:false,canWrite:false,canExport:true};
+  const endMs=st==="trial"?Number(sub.trialEndsAt||sub.currentPeriodEnd||0):Number(sub.currentPeriodEnd||0);
+  if(!endMs)return {status:st,daysLeft:null,inGrace:false,canWrite:st!=="expired"&&st!=="past_due",canExport:true};
+  const graceMs=(Number(sub.graceDays)||5)*86400000;
+  const remMs=endMs-now;
+  const daysLeft=Math.ceil(remMs/86400000);
+  if(remMs>0){
+    const nearRenewal=st==="active"&&daysLeft<=7;
+    return {status:nearRenewal?"renewal_due":st,daysLeft,inGrace:false,canWrite:true,canExport:true};
+  }
+  if(now<=endMs+graceMs){
+    return {status:"grace_period",daysLeft:0,graceDaysLeft:Math.ceil((endMs+graceMs-now)/86400000),inGrace:true,canWrite:true,canExport:true};
+  }
+  return {status:"expired",daysLeft:0,inGrace:false,canWrite:false,canExport:true};
+}
+
+function effectiveEntitlements(plan,addonsList,addonCatalog){
+  const p=plan||DEFAULT_PLANS[0];
+  const cat=Object.fromEntries((addonCatalog||DEFAULT_ADDONS).map(a=>[a.id,a]));
+  let maxUsers=Number(p.maxUsers)||0,maxWarehouses=Number(p.maxWarehouses)||0,maxOcrPages=Number(p.maxOcrPages)||0,maxStorageMb=Number(p.maxStorageMb)||500;
+  const mods=new Set(p.modules||[]);
+  (addonsList||[]).forEach(a=>{
+    const def=cat[a.id||a]||a;
+    const qty=Math.max(1,Number(a.qty)||1);
+    if(def.category==="users"&&maxUsers>0)maxUsers+=(Number(def.qtyDelta)||0)*qty;
+    if(def.category==="warehouses"&&maxWarehouses>0)maxWarehouses+=(Number(def.qtyDelta)||0)*qty;
+    if(def.category==="ocr"&&maxOcrPages>0)maxOcrPages+=(Number(def.qtyDelta)||0)*qty;
+    if(def.category==="storage"&&maxStorageMb>0)maxStorageMb+=(Number(def.qtyDelta)||0)*qty;
+    if(def.featureKey)mods.add(def.featureKey);
+  });
+  return {planId:p.id,planName:p.name,maxUsers,maxWarehouses,maxOcrPages,maxStorageMb,modules:[...mods]};
+}
+
+function checkUsageLimit(used,limit){
+  const lim=Number(limit)||0,u=Number(used)||0;
+  if(lim<=0)return {ok:true,pct:0,remaining:Infinity};
+  const pct=Math.min(100,Math.round((u*100)/lim));
+  return {ok:u<lim,pct,remaining:Math.max(0,lim-u)};
+}
+
+function calculateSaasMrrArr(orgList,planCatalog,nowMs){
+  const now=nowMs||Date.now();
+  const pMap=Object.fromEntries((planCatalog||DEFAULT_PLANS).map(p=>[p.id,p]));
+  let mrr=0,active=0,trial=0,expired=0,suspended=0,upcomingRenewals=0;
+  const byPlan={};
+  (orgList||[]).forEach(o=>{
+    if(!o)return;
+    const sub=o.subscription||{planId:o.planId||"essentials",status:o.active===false?"suspended":"active",billingCycle:o.billingCycle||"monthly",currentPeriodEnd:o.validUntil||0};
+    const ev=evaluateSubscription(sub,now);
+    const plan=pMap[sub.planId]||pMap.essentials||DEFAULT_PLANS[0];
+    byPlan[plan.name]=(byPlan[plan.name]||0)+1;
+    if(ev.status==="suspended")suspended++;
+    else if(ev.status==="expired"||ev.status==="cancelled")expired++;
+    else if(ev.status==="trial")trial++;
+    else{
+      active++;
+      if(ev.status==="renewal_due"||(ev.daysLeft!==null&&ev.daysLeft<=7))upcomingRenewals++;
+      const monthly=sub.billingCycle==="annual"?(Number(plan.annualPrice||0)/12):Number(plan.monthlyPrice||0);
+      mrr+=monthly;
+    }
+  });
+  mrr=money(mrr);
+  return {totalOrgs:(orgList||[]).length,active,trial,expired,suspended,upcomingRenewals,mrr,arr:money(mrr*12),byPlan};
+}
+
+function onboardingProgress(co,whList,itemList,stockList,userList,billList,challanList){
+  const steps=[
+    {k:"company",l:"1. Company Info",done:!!(co&&co.name&&co.addr),tab:"company"},
+    {k:"gst",l:"2. GST & PIN Details",done:!!(co&&validateGstinChecksum(co.gstin||"")&&PIN_RE.test(String(co.pincode||""))),tab:"company"},
+    {k:"wh",l:"3. Warehouse Setup",done:(whList||[]).length>0,tab:"whs"},
+    {k:"items",l:"4. Item Import",done:(itemList||[]).length>0,tab:"items"},
+    {k:"stock",l:"5. Opening Stock",done:(stockList||[]).length>0,tab:"setup"},
+    {k:"staff",l:"6. Staff Invitations",done:(userList||[]).length>1,tab:"users"},
+    {k:"tx",l:"7. First Transaction",done:((billList||[]).length+(challanList||[]).length)>0,tab:"bills"}
+  ];
+  const doneCount=steps.filter(s=>s.done).length;
+  return {steps,doneCount,total:steps.length,pct:Math.round((doneCount*100)/steps.length)};
+}
+/*PURE30-END*/
+
+/* ---------- BUILD 50 RUNTIME: MOBILE BOTTOM NAV, QUICK STRIP, STEPPERS, BARCODE SCANNER, DEMO MODE, ONBOARDING & SAAS VIEWS ---------- */
+function recordRecentTab(k,sub){
+  try{
+    const list=JSON.parse(localStorage.getItem("sb:recent")||"[]").filter(x=>!(x.k===k&&x.sub===(sub||"")));
+    list.unshift({k,sub:sub||"",at:Date.now()});
+    localStorage.setItem("sb:recent",JSON.stringify(list.slice(0,6)));
+  }catch(_){}
+}
+function getFavTabs(){try{return JSON.parse(localStorage.getItem("sb:favs")||"[]")}catch(_){return []}}
+window.toggleFavTab=()=>{
+  if(!tab)return;
+  const favs=getFavTabs(),idx=favs.indexOf(tab);
+  if(idx>=0)favs.splice(idx,1);else favs.unshift(tab);
+  try{localStorage.setItem("sb:favs",JSON.stringify(favs.slice(0,8)))}catch(_){}
+  draw();
+};
+function quickStripHtml(){
+  if(!orgId||!me)return "";
+  const favs=getFavTabs(),isFav=favs.includes(tab);
+  let rec=[];try{rec=JSON.parse(localStorage.getItem("sb:recent")||"[]")}catch(_){rec=[]}
+  const labelOf=k=>({dashboard:"Home",items:"Items",stock:"Stock",challans:"Challans",bills:"Bills",quotes:"Quotes",purchases:"Purchases",parties:"Parties",reports:"Business Reports",gstReports:"GST Reports",payRecv:"Receivables",ewayHub:"E-Way/EPC",subscription:"Subscription",setup:"Setup"}[k]||k);
+  return `<div class="qstrip noprint">
+    <button class="qpill ${isFav?"fav":""}" onclick="toggleFavTab()" title="Pin or unpin current screen">${isFav?"★ Pinned":"☆ Pin screen"}</button>
+    ${favs.map(k=>`<button class="qpill fav" onclick="goTab('${esc(k)}')">★ ${esc(labelOf(k))}</button>`).join("")}
+    ${rec.filter(x=>x.k!==tab&&!favs.includes(x.k)).slice(0,4).map(x=>`<button class="qpill" onclick="goTab('${esc(x.k)}'${x.sub?`,'${esc(x.sub)}'`:""})">↺ ${esc(labelOf(x.k))}</button>`).join("")}
+    <button class="qpill" onclick="scanBarcodeInto('gsearch')" title="Scan Barcode or QR">📷 Scan</button>
+  </div>`;
+}
+
+window.scanBarcodeInto=async inputId=>{
+  if(typeof BarcodeDetector==="undefined"||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    return say("Barcode/QR scanning requires Chrome on Android with camera permission. You can type or paste the code directly in the search box.",false);
+  }
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    const v=document.createElement("video");v.srcObject=stream;await v.play();
+    const det=new BarcodeDetector({formats:["qr_code","ean_13","code_128","code_39"]});
+    const hits=await det.detect(v);
+    stream.getTracks().forEach(t=>t.stop());
+    if(hits&&hits[0]&&hits[0].rawValue){
+      const el=document.getElementById(inputId);
+      if(el){el.value=hits[0].rawValue;if(inputId==="gsearch")voucherFind(el.value)}
+      say("Scanned: "+hits[0].rawValue);
+    }else say("No barcode detected in frame. Hold steady and try again.",true);
+  }catch(e){say("Camera scan unavailable: "+(e.message||e),true)}
+};
+
+function workflowStepper(kind){
+  if(compactEntry)return `<div class="row" style="margin:0 0 8px;justify-content:space-between"><span class="mut">Compact fast-entry mode</span><button class="b s" style="padding:4px 9px;min-height:32px;font-size:12px" onclick="compactEntry=false;draw()">Show guided steps</button></div>`;
+  const steps=kind==="purchase"
+    ?["1. Supplier","2. Invoice","3. Items","4. Verify","5. Warehouse Receipt","6. Save"]
+    :(kind==="sales"?["1. Customer","2. Items","3. Pricing & GST","4. Challan","5. Invoice","6. Payment"]
+    :["1. Source WH","2. Dest WH","3. Items","4. Qty","5. Verify","6. Confirm"]);
+  return `<div class="stepper"><span style="font-size:12px;font-weight:700;color:var(--ink);align-self:center">Guided Flow:</span>${steps.map((s,i)=>`<span class="step ${i===0?"on":""}">${s}</span>`).join("")}<button class="b s" style="margin-left:auto;padding:3px 9px;min-height:28px;font-size:11px" onclick="compactEntry=true;draw()">Compact mode</button></div>`;
+}
+
+function mobileBottomNavHtml(tMap){
+  const items5=[
+    {k:"dashboard",i:"🏠",l:"Home",on:!!(tMap.dashboard&&tMap.dashboard.on)},
+    {k:"stock",i:"📦",l:"Inventory",on:!!(tMap.stock&&tMap.stock.on)},
+    {k:"purchases",sub:"po",i:"🛒",l:"Purchases",on:!!(tMap.purchases&&tMap.purchases.on)},
+    {k:"bills",i:"🧾",l:"Sales",on:!!(tMap.bills&&tMap.bills.on)},
+    {k:"_more",i:"⋯",l:"More",on:true}
+  ];
+  const moreHtml=mobMoreOpen?`<div class="mob-more open noprint" onclick="if(event.target===this){mobMoreOpen=false;draw()}"><div class="mob-more-box">
+    <div class="row" style="margin:0 0 10px;justify-content:space-between"><h2 style="margin:0">All Modules</h2><button class="b s" style="padding:5px 10px;min-height:34px" onclick="mobMoreOpen=false;draw()">Close</button></div>
+    ${MENU_GROUPS.map(g=>{
+      const allowed=g.items.filter(it=>tMap[it.tab]&&tMap[it.tab].on&&(!it.needIU||canIntelligentUpload()));
+      if(!allowed.length)return "";
+      return `<div style="margin-bottom:10px"><div class="mut" style="font-weight:700;margin-bottom:5px;text-transform:uppercase;font-size:11px">${esc(g.l)}</div>
+        <div class="row" style="margin:0;gap:6px">${allowed.map(it=>`<button class="b ${tab===it.tab?"":"s"}" style="font-size:13px;padding:7px 10px" onclick="mobMoreOpen=false;goTab('${it.tab}'${it.sub?`,'${it.sub}'`:""})">${esc(it.l)}</button>`).join("")}</div></div>`;
+    }).join("")}
+  </div></div>`:"";
+  return `<div class="mob-nav noprint">${items5.map(x=>{
+    if(x.k==="_more")return `<button class="${mobMoreOpen?"on":""}" onclick="mobMoreOpen=!mobMoreOpen;draw()"><span class="mi">${x.i}</span><span>${x.l}</span></button>`;
+    const active=tab===x.k||(x.k==="bills"&&["challans","quotes","ewayHub"].includes(tab))||(x.k==="stock"&&["items","products","whs"].includes(tab));
+    return `<button class="${active?"on":""}" ${x.on?"":"style='opacity:.4'"} onclick="${x.on?`goTab('${x.k}'${x.sub?`,'${x.sub}'`:""})`:"say('Module not enabled for your role.',true)"}"><span class="mi">${x.i}</span><span>${x.l}</span></button>`;
+  }).join("")}</div>${moreHtml}`;
+}
+
+function onboardingWizardCard(){
+  const ob=onboardingProgress(company,whs,items,stock,users,bills,challans);
+  if(ob.doneCount===ob.total)return "";
+  return `<div class="card" style="border-left:5px solid var(--pri)">
+    <div class="row" style="margin:0 0 6px;justify-content:space-between"><h2 style="margin:0">New Customer Onboarding Wizard</h2><span class="badge ok">${ob.doneCount}/${ob.total} completed (${ob.pct}%)</span></div>
+    <div class="pbar"><div style="width:${ob.pct}%"></div></div>
+    <div class="row" style="margin-top:10px;gap:6px">${ob.steps.map(s=>`<button class="b ${s.done?"s":""}" style="padding:6px 10px;font-size:12px;${s.done?"border-color:var(--ok);color:var(--ok)":""}" onclick="goTab('${s.tab}')">${s.done?"✓ ":""}${esc(s.l)}</button>`).join("")}</div>
+  </div>`;
+}
+
+function subscriptionAlertBanner(){
+  if(!orgId||!me||demoMode)return "";
+  const sub=orgSub||(org&&org.subscription)||null;
+  if(!sub)return "";
+  const ev=evaluateSubscription(sub,Date.now());
+  if(ev.status==="trial"&&ev.daysLeft!==null&&ev.daysLeft<=5){
+    return `<div class="msg noprint" style="background:var(--warnbg);color:var(--warnink);white-space:normal"><b>Free Trial Ending Soon:</b> ${ev.daysLeft} day(s) left. <button class="b s" style="margin-left:8px;padding:4px 9px;min-height:30px" onclick="goTab('subscription')">Choose a Plan</button></div>`;
+  }
+  if(ev.status==="grace_period"){
+    return `<div class="msg e noprint" style="white-space:normal"><b>Subscription Grace Period:</b> ${ev.graceDaysLeft||1} day(s) remaining before read-only mode. Your data is safe. <button class="b s" style="margin-left:8px;padding:4px 9px;min-height:30px" onclick="goTab('subscription')">Renew Now</button></div>`;
+  }
+  if(ev.status==="expired"||ev.status==="suspended"){
+    return `<div class="msg e noprint" style="white-space:normal"><b>Subscription ${esc(ev.status.toUpperCase())}:</b> Read-only mode active. Your business data is never deleted and you can export backups anytime. <button class="b s" style="margin-left:8px;padding:4px 9px;min-height:30px" onclick="goTab('subscription')">Renew / Export</button></div>`;
+  }
+  return "";
+}
+
+/* --- DEMO MODE (Isolated Sample Data, Zero Live Firestore Writes) --- */
+window.startDemoMode=()=>{
+  demoMode=true;orgId="DEMO_ORG";
+  org={id:"DEMO_ORG",name:"SunSpark Solar Demo Pvt Ltd",appName:"StockBill Demo",active:true,allowUpdates:true,allowNewFeatures:true,
+    modules:{warehouse:true,inventory:true,sales:true,billing:true,purchase:true,reports:true,users:true},cards:{}};
+  me={uid:"demo-owner",name:"Demo Owner",email:"demo@stockbill.in",role:"admin",super:false};
+  company={name:"SunSpark Solar Demo Pvt Ltd",gstin:"22BSTPM3817R1ZY",pincode:"492001",place:"Raipur",addr:"Plot 14, Solar Park, Raipur, CG",phone:"9876543210",theme:"green"};
+  whs=[{id:"dw1",name:"Main Godown",location:"Raipur"},{id:"dw2",name:"Site Yard",location:"Bhilai"}];
+  items=[
+    {id:"SOL540",code:"SOL540",name:"Sunrise 540W Mono Panel",name1:"Sunrise",name2:"540W Panel",unit:"pcs",hsn:"85414300",gst:5,minStock:15},
+    {id:"INV5K",code:"INV5K",name:"Growatt 5kW On-Grid Inverter",name1:"Growatt",name2:"5kW Inverter",unit:"pcs",hsn:"85044090",gst:18,minStock:5}
+  ];
+  stock=[
+    {wh:"dw1",item:"SOL540",type:"in",qty:50,ref:"PUR-DEMO-1",by:"Demo Owner",at:Date.now()-86400000*8,exception:null},
+    {wh:"dw1",item:"INV5K",type:"in",qty:10,ref:"PUR-DEMO-1",by:"Demo Owner",at:Date.now()-86400000*8,exception:null},
+    {wh:"dw1",item:"SOL540",type:"out",qty:12,ref:"DC/26-27/0001",by:"Demo Owner",at:Date.now()-86400000*3,exception:null}
+  ];
+  stockBalances={dw1__SOL540:{wh:"dw1",item:"SOL540",avail:38},dw1__INV5K:{wh:"dw1",item:"INV5K",avail:10}};
+  parties=[{id:"dp1",name:"Shree Energy Projects",type:"customer",gstin:"22AEOPJ4470R3ZV",phone:"9876500001",place:"Raipur",pincode:"492001",creditDays:30}];
+  purchases=[{id:"dpo1",no:"PUR-DEMO-1",date:today(),supplier:"Gujarat Solar Mfg",gstin:"24CFGPT9069D1Z3",wh:"dw1",whName:"Main Godown",status:"received",lines:[{code:"SOL540",name:"Sunrise 540W Mono Panel",ordered:50,received:50,rate:9200,gst:5},{code:"INV5K",name:"Growatt 5kW On-Grid Inverter",ordered:10,received:10,rate:28500,gst:18}],payments:[],log:[]}];
+  bills=[{id:"db1",no:"INV/26-27/0001",date:today(),party:"Shree Energy Projects",gstin:"22AEOPJ4470R3ZV",inter:false,taxable:144000,cgst:3600,sgst:3600,igst:0,tax:7200,roundOff:0,total:151200,paid:50000,status:"partial",payments:[{date:today(),amount:50000,mode:"UPI",ref:"UTR-DEMO-1"}],lines:[{code:"SOL540",name:"Sunrise 540W Mono Panel",hsn:"85414300",qty:12,unit:"pcs",rate:12000,taxable:144000,gst:5,cgst:3600,sgst:3600,igst:0,amount:151200}],log:[]}];
+  challans=[{id:"dc1",no:"DC/26-27/0001",date:today(),party:"Shree Energy Projects",wh:"dw1",whName:"Main Godown",status:"dispatched",lines:[{kind:"item",ref:"SOL540",code:"SOL540",name:"Sunrise 540W Mono Panel",unit:"pcs",out:12,billed:12,returned:0}],log:[],createdBy:"Demo Owner"}];
+  orgSub=createTrialSubscription("DEMO_ORG","professional",Date.now(),14,[]);
+  plansCatalogue=DEFAULT_PLANS;addonsCatalogue=DEFAULT_ADDONS;
+  tab="dashboard";draw();
+};
+window.exitDemoMode=()=>{demoMode=false;orgId=null;org=null;me=null;resetData();publicPage="login";loginView("Exited Demo Mode. Sign in with your account.")};
+
+/* --- CUSTOMER SUBSCRIPTION DASHBOARD (tab: subscription) --- */
+function subscriptionView(){
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const addons=addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS;
+  const sub=orgSub||(org&&org.subscription)||{planId:"professional",status:"active",billingCycle:"monthly",currentPeriodEnd:(org&&org.validUntil)||0,addons:[]};
+  const ev=evaluateSubscription(sub,Date.now());
+  const curPlan=plans.find(p=>p.id===sub.planId)||plans[0];
+  const ent=effectiveEntitlements(curPlan,sub.addons||[],addons);
+  const uLim=checkUsageLimit(users.length,ent.maxUsers);
+  const wLim=checkUsageLimit(whs.length,ent.maxWarehouses);
+  const badgeCls=ev.status==="active"||ev.status==="trial"?"ok":(ev.status==="grace_period"||ev.status==="renewal_due"?"w":"x");
+  return `<div class="card"><h2>Subscription &amp; Plan Overview</h2>
+    <div class="kpi-grid">
+      <div><div class="mut">Current Plan</div><div style="font-size:20px;font-weight:700">${esc(ent.planName)}</div><span class="badge ${badgeCls}">${esc(ev.status.replace("_"," "))}</span></div>
+      <div><div class="mut">${ev.status==="trial"?"Trial Ends":"Renewal / Valid Until"}</div><div style="font-size:18px;font-weight:700">${sub.currentPeriodEnd?dfmt(new Date(sub.currentPeriodEnd).toISOString().slice(0,10)):"No Expiry"}</div>${ev.daysLeft!==null?`<div class="mut">${ev.daysLeft} day(s) remaining</div>`:""}</div>
+      <div><div class="mut">Users Usage</div><b>${users.length} / ${ent.maxUsers||"Unlimited"}</b><div class="pbar ${uLim.pct>=90?"bad":(uLim.pct>=75?"warn":"")}"><div style="width:${uLim.pct}%"></div></div></div>
+      <div><div class="mut">Warehouses Usage</div><b>${whs.length} / ${ent.maxWarehouses||"Unlimited"}</b><div class="pbar ${wLim.pct>=90?"bad":(wLim.pct>=75?"warn":"")}"><div style="width:${wLim.pct}%"></div></div></div>
+    </div>
+    <p class="mut" style="margin-top:10px">Included modules: <b>${esc(ent.modules.join(", "))}</b> · AI OCR quota: <b>${ent.maxOcrPages||"Unlimited"} pages/mo</b> · Storage: <b>${ent.maxStorageMb} MB</b>.</p>
+    <div class="row"><button class="b s" onclick="goTab('backup')">Export Business Data (Always Available)</button></div>
+  </div>
+  <div class="card"><h2>Upgrade, Downgrade or Renew Plan</h2>
+    <p class="mut">Choose a plan and submit your manual UPI/NEFT UTR reference. Your platform vendor verifies payment securely before activating entitlements.</p>
+    <div class="row" style="margin:0 0 10px"><button class="b ${subCycle==="monthly"?"":"s"}" onclick="subCycle='monthly';draw()">Monthly Billing</button><button class="b ${subCycle==="annual"?"":"s"}" onclick="subCycle='annual';draw()">Annual Billing</button></div>
+    <div class="plan-grid">${plans.filter(p=>p.available!==false).map(p=>`<div class="plan-card ${p.id===curPlan.id?"pop":""}">
+      <div><b>${esc(p.name)}</b> ${p.id===curPlan.id?`<span class="badge ok">Current</span>`:""}
+      <div class="plan-price">₹${fmt(subCycle==="annual"?p.annualPrice:p.monthlyPrice)}<span class="mut" style="font-size:12px"> / ${subCycle==="annual"?"yr":"mo"}</span></div>
+      <p class="mut">${esc(p.description)}</p></div>
+      <div class="g" style="margin-top:6px"><div><label>Payment UTR / Ref (optional)</label><input id="pr_utr_${esc(p.id)}" placeholder="e.g. UTR123456789"></div></div>
+      <div class="row"><button class="b ${p.id===curPlan.id?"s":""}" style="width:100%" onclick="submitPaymentRequest('${esc(p.id)}')">${p.id===curPlan.id?"Renew Current Plan":"Request Plan Change"}</button></div>
+    </div>`).join("")}</div>
+  </div>
+  <div class="card"><h2>Available Add-Ons</h2>
+    <div class="tw"><table><tr><th>Add-On</th><th>Monthly (₹)</th><th>Annual (₹)</th><th>Action</th></tr>
+    ${addons.filter(a=>a.available!==false).map(a=>`<tr><td><b>${esc(a.name)}</b></td><td>₹${fmt(a.monthlyPrice)}</td><td>₹${fmt(a.annualPrice)}</td><td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="submitAddonRequest('${esc(a.id)}')">Request Add-On</button></td></tr>`).join("")}</table></div>
+  </div>
+  <div class="card"><h2>Payment Requests &amp; Subscription History (${payRequests.length+subPayments.length})</h2>
+    <div class="tw"><table><tr><th>Date</th><th>Plan / Item</th><th>Cycle</th><th>Amount (₹)</th><th>UTR / Ref</th><th>Status</th></tr>
+    ${payRequests.map(r=>`<tr><td>${new Date(r.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(r.planName||r.planId)}</b></td><td>${esc(r.billingCycle||"monthly")}</td><td>₹${fmt(r.amount||0)}</td><td>${esc(r.utr||"-")}</td><td><span class="badge ${r.status==="verified"?"ok":"w"}">${esc(r.status)}</span></td></tr>`).join("")}
+    ${subPayments.map(p=>`<tr><td>${new Date(p.at||Date.now()).toLocaleDateString()}</td><td><b>${esc(p.planName||p.note||"Subscription")}</b></td><td>${esc(p.billingCycle||"-")}</td><td>₹${fmt(p.amount||0)}</td><td>${esc(p.utr||p.gatewayId||"-")}</td><td><span class="badge ${p.status==="paid"?"ok":(p.status==="refunded"?"x":"w")}">${esc(p.status||"paid")}</span></td></tr>`).join("")}
+    ${!payRequests.length&&!subPayments.length?`<tr><td colspan="6">No subscription payments recorded yet.</td></tr>`:""}</table></div>
+  </div>`;
+}
+
+window.submitPaymentRequest=async planId=>{
+  if(demoMode)return say("Demo Mode: payment requests are simulated and not sent.",false);
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const plan=plans.find(p=>p.id===planId);if(!plan)return;
+  const utr=gv("pr_utr_"+planId).trim();
+  const base=subCycle==="annual"?Number(plan.annualPrice||0):Number(plan.monthlyPrice||0);
+  const total=money(base*1.18);
+  try{
+    await O("payment_requests").add({orgId,orgName:(org&&org.name)||orgId,kind:"plan",planId:plan.id,planName:plan.name,billingCycle:subCycle,amount:total,utr:utr||"Pending UTR",status:"pending_verification",by:me.name,uid:me.uid,at:Date.now()});
+    await loadAll();say(`Renewal/plan request for ${plan.name} (₹${fmt(total)} incl. 18% GST) submitted for vendor verification.`);
+  }catch(e){err(e)}
+};
+window.submitAddonRequest=async addonId=>{
+  if(demoMode)return say("Demo Mode: add-on requests are simulated.",false);
+  const addons=addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS;
+  const a=addons.find(x=>x.id===addonId);if(!a)return;
+  const amt=money((subCycle==="annual"?a.annualPrice:a.monthlyPrice)*1.18);
+  try{
+    await O("payment_requests").add({orgId,orgName:(org&&org.name)||orgId,kind:"addon",planId:a.id,planName:a.name,billingCycle:subCycle,amount:amt,utr:"Pending UTR",status:"pending_verification",by:me.name,uid:me.uid,at:Date.now()});
+    await loadAll();say(`Add-on request for "${a.name}" (₹${fmt(amt)} incl. GST) submitted to vendor.`);
+  }catch(e){err(e)}
+};
+
+/* --- PLATFORM OWNER SAAS DASHBOARD (tab: saas when !orgId) --- */
+window.loadSaasData=async()=>{
+  try{
+    const [pl,ad]=await Promise.all([db.doc("meta/plans").get(),db.doc("meta/addons").get()]);
+    plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS;
+    addonsCatalogue=(ad.exists&&Array.isArray(ad.data().addons)&&ad.data().addons.length)?ad.data().addons:DEFAULT_ADDONS;
+    const reqs=[];
+    for(const o of (orgsList||[]).slice(0,40)){
+      try{
+        const s=await db.collection("orgs/"+o.id+"/payment_requests").where("status","==","pending_verification").get();
+        s.docs.forEach(d=>reqs.push({id:d.id,oid:o.id,...d.data()}));
+      }catch(_){}
+    }
+    allPayRequests=reqs;
+  }catch(e){console.warn("loadSaasData",e)}
+};
+
+function saasOwnerView(){
+  if(!me||!me.super)return `<div class="card"><p>Platform Owner access required.</p></div>`;
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const addons=addonsCatalogue.length?addonsCatalogue:DEFAULT_ADDONS;
+  const m=calculateSaasMrrArr(orgsList,plans,Date.now());
+  const q=saasSearch.trim().toLowerCase();
+  const filtered=(orgsList||[]).filter(o=>{
+    if(q&&!String(o.name||"").toLowerCase().includes(q)&&!String(o.id||"").toLowerCase().includes(q))return false;
+    const st=evaluateSubscription(o.subscription||{status:o.active===false?"suspended":"active",currentPeriodEnd:o.validUntil||0},Date.now()).status;
+    if(saasFilter!=="all"&&st!==saasFilter)return false;
+    return true;
+  });
+  return `<div class="card"><h2>Platform Owner SaaS Dashboard</h2>
+    <div class="kpi-grid">
+      <div><div class="mut">Monthly Recurring Revenue (MRR)</div><div class="recv" style="font-size:23px;font-weight:800">₹${fmt(m.mrr)}</div></div>
+      <div><div class="mut">Annual Recurring Revenue (ARR)</div><div class="recv" style="font-size:23px;font-weight:800">₹${fmt(m.arr)}</div></div>
+      <div><div class="mut">Organisations (Active / Trial)</div><div style="font-size:21px;font-weight:700">${m.totalOrgs} (${m.active} / ${m.trial})</div></div>
+      <div><div class="mut">Expired / Suspended / Renewing</div><div class="pay" style="font-size:19px;font-weight:700">${m.expired} / ${m.suspended} / ${m.upcomingRenewals}</div></div>
+    </div>
+    <div class="row" style="margin-top:10px">${Object.entries(m.byPlan).map(([k,v])=>`<span class="badge">${esc(k)}: <b>${v}</b></span>`).join("")}</div>
+  </div>
+  ${allPayRequests.length?`<div class="card" style="border-left:5px solid var(--pay)"><h2>Pending Manual Payment Verifications (${allPayRequests.length})</h2>
+    <div class="tw"><table><tr><th>Organisation</th><th>Request</th><th>Cycle</th><th>Amount (₹)</th><th>UTR</th><th>Action</th></tr>
+    ${allPayRequests.map(r=>`<tr><td><b>${esc(r.orgName||r.oid)}</b></td><td>${esc(r.planName||r.planId)}</td><td>${esc(r.billingCycle||"monthly")}</td><td>₹${fmt(r.amount||0)}</td><td>${esc(r.utr||"-")}</td>
+      <td><button class="b" style="padding:5px 10px;min-height:34px" onclick="verifyManualPayment('${esc(r.oid)}','${esc(r.id)}')">Verify &amp; Activate</button></td></tr>`).join("")}</table></div>
+  </div>`:""}
+  <div class="card"><h2>Organisations &amp; Subscription Control (${filtered.length})</h2>
+    <div class="g" style="margin-bottom:10px">
+      <div><label>Search organisation</label><input type="search" value="${esc(saasSearch)}" placeholder="Name or ID…" oninput="saasSearch=this.value;draw()"></div>
+      <div><label>Filter status</label><select onchange="saasFilter=this.value;draw()"><option value="all">All statuses</option>${SUB_STATUSES.map(s=>`<option value="${s}" ${saasFilter===s?"selected":""}>${s}</option>`).join("")}</select></div>
+    </div>
+    <div class="tw"><table><tr><th>Organisation</th><th>Plan</th><th>Status</th><th>Valid Until</th><th>Assign Plan / Extend</th></tr>
+    ${filtered.map(o=>{
+      const sub=o.subscription||{planId:o.planId||"essentials",status:o.active===false?"suspended":"active",currentPeriodEnd:o.validUntil||0};
+      const ev=evaluateSubscription(sub,Date.now());
+      return `<tr><td><b>${esc(o.name)}</b><div class="mut">${esc(o.id)}</div></td>
+        <td><select id="sp_${esc(o.id)}" style="min-width:140px">${plans.map(p=>`<option value="${esc(p.id)}" ${sub.planId===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></td>
+        <td><span class="badge ${ev.status==="active"||ev.status==="trial"?"ok":"w"}">${esc(ev.status)}</span></td>
+        <td>${sub.currentPeriodEnd?dfmt(new Date(sub.currentPeriodEnd).toISOString().slice(0,10)):"Unlimited"}</td>
+        <td><button class="b s" style="padding:5px 9px;min-height:34px" onclick="assignOrgPlan('${esc(o.id)}',30)">Assign (+30d)</button>
+            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="assignOrgPlan('${esc(o.id)}',365)">+1 Year</button>
+            <button class="b s" style="padding:5px 9px;min-height:34px" onclick="extendOrgTrial('${esc(o.id)}',14)">+14d Trial</button></td></tr>`;
+    }).join("")||`<tr><td colspan="5">No matching organisations.</td></tr>`}</table></div>
+  </div>
+  <div class="card"><h2>Configurable Plan Catalogue (Editable by Owner)</h2>
+    <p class="mut">Edit monthly/annual prices and limits centrally. Changes immediately reflect on the public Pricing page.</p>
+    <div class="tw"><table><tr><th>Plan</th><th>Monthly (₹)</th><th>Annual (₹)</th><th>Users</th><th>Warehouses</th><th>OCR / mo</th><th>Save</th></tr>
+    ${plans.map((p,i)=>`<tr><td><b>${esc(p.name)}</b></td>
+      <td><input id="pl_m_${i}" type="number" min="0" value="${Number(p.monthlyPrice)||0}" style="width:90px"></td>
+      <td><input id="pl_a_${i}" type="number" min="0" value="${Number(p.annualPrice)||0}" style="width:95px"></td>
+      <td><input id="pl_u_${i}" type="number" min="0" value="${Number(p.maxUsers)||0}" style="width:70px"></td>
+      <td><input id="pl_w_${i}" type="number" min="0" value="${Number(p.maxWarehouses)||0}" style="width:70px"></td>
+      <td><input id="pl_o_${i}" type="number" min="0" value="${Number(p.maxOcrPages)||0}" style="width:80px"></td>
+      <td><button class="b s" style="padding:5px 10px;min-height:34px" onclick="savePlanRow(${i})">Save</button></td></tr>`).join("")}</table></div>
+  </div>`;
+}
+
+window.savePlanRow=async idx=>{
+  const plans=(plansCatalogue.length?plansCatalogue:DEFAULT_PLANS).map(p=>({...p}));
+  if(!plans[idx])return;
+  plans[idx].monthlyPrice=Math.max(0,Number(gv("pl_m_"+idx))||0);
+  plans[idx].annualPrice=Math.max(0,Number(gv("pl_a_"+idx))||0);
+  plans[idx].maxUsers=Math.max(0,Math.floor(Number(gv("pl_u_"+idx))||0));
+  plans[idx].maxWarehouses=Math.max(0,Math.floor(Number(gv("pl_w_"+idx))||0));
+  plans[idx].maxOcrPages=Math.max(0,Math.floor(Number(gv("pl_o_"+idx))||0));
+  try{
+    await db.doc("meta/plans").set({plans,updatedAt:Date.now(),updatedBy:me.name},{merge:true});
+    plansCatalogue=plans;draw();say(`Plan "${plans[idx].name}" saved centrally.`);
+  }catch(e){err(e)}
+};
+
+window.assignOrgPlan=async(oid,days)=>{
+  const plans=plansCatalogue.length?plansCatalogue:DEFAULT_PLANS;
+  const pid=gv("sp_"+oid)||"essentials";
+  const plan=plans.find(p=>p.id===pid)||plans[0];
+  const now=Date.now(),validUntil=now+days*86400000;
+  const sub={orgId:oid,planId:plan.id,planName:plan.name,status:"active",billingCycle:days>=360?"annual":"monthly",currentPeriodEnd:validUntil,graceDays:5,addons:[],updatedAt:now,updatedBy:me.name};
+  const mods=fullMods(plan.modules||[]);
+  try{
+    const b=db.batch();
+    b.set(db.doc("orgs/"+oid),{planId:plan.id,billingCycle:sub.billingCycle,active:true,validUntil,modules:mods,maxUsers:plan.maxUsers||0,maxOcrPages:plan.maxOcrPages||0,subscription:sub},{merge:true});
+    b.set(db.doc("orgs/"+oid+"/subscription/current"),sub,{merge:true});
+    b.set(db.collection("orgs/"+oid+"/subscription_history").doc(),{action:"Plan assigned",planId:plan.id,planName:plan.name,days,by:me.name,at:now});
+    await b.commit();
+    await loadOrgs();await loadSaasData();draw();
+    say(`Assigned "${plan.name}" (+${days} days) and synced entitlements.`);
+  }catch(e){err(e)}
+};
+
+window.extendOrgTrial=async(oid,days)=>{
+  const o=orgsList.find(x=>x.id===oid);if(!o)return;
+  const now=Date.now(),endMs=Math.max(now,Number(o.validUntil)||now)+days*86400000;
+  const sub={...(o.subscription||{}),orgId:oid,planId:(o.subscription&&o.subscription.planId)||"professional",status:"trial",trialEndsAt:endMs,currentPeriodEnd:endMs,updatedAt:now};
+  try{
+    await db.doc("orgs/"+oid).set({active:true,validUntil:endMs,subscription:sub},{merge:true});
+    await db.doc("orgs/"+oid+"/subscription/current").set(sub,{merge:true});
+    await db.collection("orgs/"+oid+"/subscription_history").add({action:"Trial extended",days,by:me.name,at:now});
+    await loadOrgs();draw();say(`Extended trial for ${o.name} by ${days} days.`);
+  }catch(e){err(e)}
+};
+
+window.verifyManualPayment=async(oid,reqId)=>{
+  const req=allPayRequests.find(r=>r.id===reqId&&r.oid===oid);if(!req)return;
+  if(!confirm(`Confirm manual payment of ₹${fmt(req.amount||0)} (UTR: ${req.utr}) for ${req.orgName||oid} and activate?`))return;
+  const days=req.billingCycle==="annual"?365:30,now=Date.now();
+  try{
+    await db.doc("orgs/"+oid+"/payment_requests/"+reqId).update({status:"verified",verifiedBy:me.name,verifiedAt:now});
+    await db.collection("orgs/"+oid+"/subscription_payments").add({planId:req.planId,planName:req.planName,billingCycle:req.billingCycle,amount:req.amount,utr:req.utr,status:"paid",verifiedBy:me.name,at:now});
+    if(req.kind==="plan"){
+      const sel=document.getElementById("sp_"+oid);if(sel)sel.value=req.planId;
+      await assignOrgPlan(oid,days);
+    }else{
+      await loadSaasData();draw();say("Add-on payment verified and recorded.");
+    }
+  }catch(e){err(e)}
 };
 
 </script></body></html>
