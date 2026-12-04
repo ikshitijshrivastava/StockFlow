@@ -5,7 +5,9 @@
 <meta name="theme-color" content="#14594a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>StockBill – Phase 3 (multi-organisation)</title>
+<meta name="application-name" content="StockFlow-ERP">
+<meta name="apple-mobile-web-app-title" content="StockFlow-ERP">
+<title>StockFlow-ERP</title>
 <style>
 :root{--bg:#f3f5f2;--card:#fff;--ink:#1d2a24;--mut:#66756d;--line:#d9e0db;--pri:#14594a;--pri2:#0e4337;--bad:#b3261e;--ok:#1b7a3d;--head:#e6ece8;--recv:#1b7a3d;--pay:#c2410c}
 .recv{color:var(--recv)}.pay{color:var(--pay)}
@@ -124,7 +126,7 @@ header{flex-wrap:wrap;gap:8px;padding:9px 14px}
 .hd-txt{min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .hd-txt b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 .hd-txt small{font-size:12px;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hd-acts{display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:nowrap}
+.hd-acts{display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .hd-acts button.b{padding:7px 11px;font-size:13px;white-space:nowrap}
 .hd-acts button.b.s{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.6)}
 @media (hover:hover){.hd-acts button.b.s:hover{background:#fff;color:var(--pri);border-color:#fff}}
@@ -383,7 +385,7 @@ async function boot(u){
     if(!sCheck.ok){
       sessionLimitBlocked=true;
       me=null;
-      return loginView(`Session limit (${sCheck.max}) reached on this device. Close another StockBill tab first, or ask your vendor to increase the session limit.`,true);
+      return loginView(`Session limit (${sCheck.max}) reached on this device. Close another StockFlow-ERP tab first, or ask your vendor to increase the session limit.`,true);
     }
     startSessionHeartbeat();
   }else{
@@ -396,12 +398,13 @@ async function boot(u){
 }
 
 async function loginView(m,bad){
+  document.title="StockFlow-ERP";
   let first=false;
   try{first=!(await db.doc("meta/platform").get()).exists&&!(await db.doc("meta/setup").get()).exists}catch(e){}
   if(!plansCatalogue.length){
     try{const pl=await db.doc("meta/plans").get();plansCatalogue=(pl.exists&&Array.isArray(pl.data().plans)&&pl.data().plans.length)?pl.data().plans:DEFAULT_PLANS}catch(e){plansCatalogue=DEFAULT_PLANS}
   }
-  const topNav=`<div class="topbar"><header><div class="hd-brand"><div class="hd-txt"><b>StockBill ERP</b><small>GST Billing · Inventory · Rule 55 E-Way · EPC</small></div></div>
+  const topNav=`<div class="topbar"><header><div class="hd-brand"><div class="hd-txt"><b>StockFlow-ERP</b><small>GST Billing · Inventory · Rule 55 E-Way · EPC</small></div></div>
     <div class="hd-acts">
       <button class="b s" onclick="publicPage='login';loginView()">Sign In</button>
       <button class="b s" onclick="publicPage='landing';loginView()">Overview</button>
@@ -444,7 +447,7 @@ async function loginView(m,bad){
     </div>`;
     return;
   }
-  $("#app").innerHTML=topNav+`<div class="login card"><h2>Sign in to StockBill</h2>
+  $("#app").innerHTML=topNav+`<div class="login card"><h2>Sign in to StockFlow-ERP</h2>
   ${m?`<div class="msg ${bad?"e":""}">${esc(m)}</div>`:""}
   ${first?`<div class="field"><label>Your name (first-time setup only)</label><input id="nm"></div>`:""}
   <label>Email</label><input id="em" type="email"><label style="margin-top:8px">Password</label><input id="pw" type="password">
@@ -628,7 +631,7 @@ function draw(){
     sideHtml=`<aside class="sidebar ${sideOpen?"open":""}"><div class="sb-title">${esc(grp.l)}</div>${sbItems}</aside>`;
   }
   const mainBody=`<main>${note}${offlineBanner()}${subscriptionAlertBanner()}${multiSessionBanner()}${expiringEwayBanner()}${updateBanner()}${backupBanner()}${quickStripHtml()}${voucherBox()}${exTop()}${tab&&views[tab]?views[tab]():`<div class="card">No modules are enabled for this organisation yet. Please contact your vendor.</div>`}</main>`;
-  $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>${esc((company||{}).name||"StockBill")}</b><small>${org?esc(org.name)+" · ":""}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
+  $("#app").innerHTML=`<div class="topbar"><header><div class="hd-brand">${(company||{}).logo?`<img class="clogo" src="${company.logo}" alt="">`:""}<div class="hd-txt"><b>StockFlow-ERP</b><small>${(company&&company.name)?esc(company.name)+" · ":(org?esc(org.name)+" · ":"")}${esc(me.name)} · ${ROLES[me.role]}${SESSION_ISOLATED?" · Session":""}</small></div></div>
   <div class="hd-acts">${org&&org.multiSession?`<button class="b s" onclick="openNewSession()">+ Session</button>`:""}
   ${me.super&&orgId?`<button class="b s" onclick="leaveOrg()">← Platform</button>`:""}
   <button class="b s" onclick="logOut()">Log out</button></div></header>${navHtml}</div>
@@ -847,7 +850,7 @@ window.addUser=async()=>{
     await audit("Invited","User",email,"role "+role);await loadAll();
     say("Invitation sent to "+email+". They set their own password from the link in the email.");
   }catch(e){
-    if(e&&e.code==="auth/email-already-in-use")say("This email already has a StockBill account. Ask the vendor to reconnect it.",true);
+    if(e&&e.code==="auth/email-already-in-use")say("This email already has a StockFlow-ERP account. Ask the vendor to reconnect it.",true);
     else err(e);
   }finally{if(sec)sec.delete()}
 };
@@ -2839,7 +2842,7 @@ function applyLook(){
     "--bad":p.bad,"--ok":p.ok,"--recv":p.recv,"--pay":p.pay,"--okbg":p.okbg,"--badbg":p.badbg,"--warnbg":p.warnbg,"--warnink":p.warnink,"--chip":p.chip};
   Object.entries(set).forEach(([k,v])=>r.setProperty(k,v));
   r.colorScheme=isDark?"dark":"light";
-  const name=(org&&(org.appName||org.name))||"StockBill";
+  const name="StockFlow-ERP";
   if(document.title!==name)document.title=name;
   ["application-name","apple-mobile-web-app-title"].forEach(n=>{
     let m=document.querySelector(`meta[name="${n}"]`);
@@ -3475,10 +3478,10 @@ function backupView(){
     <div class="row"><button class="b" onclick="backupRun('full')">Download full backup now</button><button class="b s" onclick="backupRun('incremental')">Download changes since last backup</button></div>
     <div class="row"><button class="b s" onclick="backupRun('full','drive')">Save full backup to a drive</button><button class="b s" onclick="backupRun('incremental','drive')">Save changes to a drive</button></div>
     <p class="mut">"Save to a drive" lets you choose a USB or external drive (desktop Chrome or Edge). On a tablet, use Download and move the file to your drive with the Files app.</p>
-    <p class="mut">Automatic: when an admin opens StockBill, a backup is downloaded if the last one is more than 24 hours old (a full backup every 7 days, incremental in between). No passwords or secrets are stored.</p>
+    <p class="mut">Automatic: when an admin opens StockFlow-ERP, a backup is downloaded if the last one is more than 24 hours old (a full backup every 7 days, incremental in between). No passwords or secrets are stored.</p>
     <p class="mut">Keep the files somewhere safe (for example a Google Drive folder you control). A full backup contains everything; an incremental one holds only what changed since the last backup taken on this device. Scheduled backups run automatically; see BACKUP-RECOVERY-GUIDE.md.</p></div>
   <div class="card"><h2>Verify a Backup File (Read-Only Integrity Check)</h2>
-    <p class="mut">Select any downloaded StockBill backup JSON file to verify its SHA-256 checksum, collection counts, and organisation ID right on your tablet. Nothing is written or changed.</p>
+    <p class="mut">Select any downloaded StockFlow-ERP backup JSON file to verify its SHA-256 checksum, collection counts, and organisation ID right on your tablet. Nothing is written or changed.</p>
     <div class="row"><input type="file" id="bkvfile" accept=".json,application/json" style="max-width:280px"><button class="b s" onclick="verifyBackupFileUpload()">Verify backup file</button></div>
     ${backupVerifyRes?`<div class="msg ${backupVerifyRes.ok?"":"e"}" style="margin-top:10px;white-space:normal"><b>${backupVerifyRes.ok?"Backup Integrity VERIFIED":"Backup Verification FAILED"}</b><br>${esc(backupVerifyRes.summary)}${backupVerifyRes.countsHtml||""}</div>`:""}
   </div>`;
@@ -3759,7 +3762,7 @@ const HELP_DOCS=[
   {id:"products",cat:"Masters",title:"Products (kits / bundles) and stock check",tab:"products",
     keywords:"product kit bundle composition bom recipe explode",
     summary:"Group multiple items into one sellable kit so stock deducts automatically for every component.",
-    steps:["Open Products, enter a Product code and name, and add each component item with its quantity per kit.","Use Check requirement at the bottom of Products to see how many kits a warehouse can build from current stock.","When you dispatch or bill a product, StockBill explodes it into its component items automatically."]},
+    steps:["Open Products, enter a Product code and name, and add each component item with its quantity per kit.","Use Check requirement at the bottom of Products to see how many kits a warehouse can build from current stock.","When you dispatch or bill a product, StockFlow-ERP explodes it into its component items automatically."]},
   {id:"stock",cat:"Inventory & Stock",title:"Stock ledger and opening stock",tab:"stock",
     keywords:"stock ledger movement in out return damage opening balance negative",
     summary:"Every movement is append-only (Stock in, Stock out, Returned, Damaged) so balances are always auditable.",
@@ -3782,7 +3785,7 @@ const HELP_DOCS=[
     steps:["Open Purchase -> + Enter purchase invoice (no PO) and tap Upload invoice (Excel, CSV, photo or PDF).","Review the extracted Supplier, GSTIN, Invoice no., Date, HSN, Qty, Rate and GST%.","Use + New warehouse or + Add new item right on the screen if a warehouse or item is not yet in your master list.","Tap Save supplier (or Approve and save entry) so the supplier's GSTIN, phone and address are remembered next time."]},
   {id:"duplicates",cat:"Admin & Controls",title:"Duplicate entry checks and self-approved exceptions",tab:"reports",
     keywords:"duplicate exception approve self audit reason warning highlight",
-    summary:"StockBill automatically spots duplicate entries and blocks them unless you explicitly approve the exception yourself.",
+    summary:"StockFlow-ERP automatically spots duplicate entries and blocks them unless you explicitly approve the exception yourself.",
     steps:["When a duplicate warehouse, item, stock movement, challan, bill, purchase or offer is detected, a warning appears in the Exception box.","To override a genuine duplicate, tick 'I approve this exception as [your name]' and type a clear reason, then tap Save again.","Every approved exception is highlighted in colour, logged in the Audit log, and listed under Reports -> Exceptions."]},
   {id:"users_perms",cat:"Admin & Controls",title:"User management, user limit & granular permissions",tab:"users",
     keywords:"user invite role admin manager keeper billdesk permission access limit count",
@@ -3794,8 +3797,8 @@ const HELP_DOCS=[
     steps:["Sign in as Platform owner -> Organisations.","Tick or untick any module (including User management) or any individual organisation card under Cards & features.","Set Max users (0 = unlimited) and toggle 'Allow multiple sessions on one device' as needed."]},
   {id:"multisession",cat:"Admin & Controls",title:"Working on multiple sessions on one device",tab:"company",
     keywords:"multi session multiple tabs device login switch parallel workspace",
-    summary:"When enabled by the platform owner, run two independent StockBill sessions side-by-side on one device.",
-    steps:["The platform owner switches on 'Allow multiple sessions on one device' for the organisation.","Tap '+ New session' in the top bar to open an isolated session tab with its own login and separate unsaved drafts.","When the switch is off, StockBill enforces a single active session per device and alerts if a second tab is opened."]},
+    summary:"When enabled by the platform owner, run two independent StockFlow-ERP sessions side-by-side on one device.",
+    steps:["The platform owner switches on 'Allow multiple sessions on one device' for the organisation.","Tap '+ New session' in the top bar to open an isolated session tab with its own login and separate unsaved drafts.","When the switch is off, StockFlow-ERP enforces a single active session per device and alerts if a second tab is opened."]},
   {id:"frozen_tables",cat:"Getting Started",title:"Scrolling wide or long lists with frozen headers",tab:"items",
     keywords:"freeze frozen header row column scroll table list view",
     summary:"Every scrollable list keeps its top column headers and first column frozen while you scroll.",
@@ -3879,10 +3882,10 @@ if(typeof window!=="undefined"&&typeof window.addEventListener==="function"){
 }
 function multiSessionBanner(){
   if(sessionLimitBlocked&&org&&org.multiSession){
-    return `<div class="msg e" style="white-space:normal">Session limit (${Number(org.maxSessions)||0}) reached on this device. Close another StockBill tab or ask your vendor to increase the session limit.</div>`;
+    return `<div class="msg e" style="white-space:normal">Session limit (${Number(org.maxSessions)||0}) reached on this device. Close another StockFlow-ERP tab or ask your vendor to increase the session limit.</div>`;
   }
   if(!multiSessionBlocked||!org||org.multiSession)return "";
-  return `<div class="msg e" style="white-space:normal">Another StockBill tab was opened on this device. Multiple sessions on one device are turned off for this organisation. <button class="b s" onclick="multiSessionBlocked=false;claimSingleSessionLock();draw()">Use this tab</button></div>`;
+  return `<div class="msg e" style="white-space:normal">Another StockFlow-ERP tab was opened on this device. Multiple sessions on one device are turned off for this organisation. <button class="b s" onclick="multiSessionBlocked=false;claimSingleSessionLock();draw()">Use this tab</button></div>`;
 }
 window.openNewSession=()=>{
   if(!org||!org.multiSession)return say("Multiple sessions on one device are turned off for this organisation.",true);
@@ -4058,7 +4061,7 @@ const APP_BUILD="16.5";   // change this with every release, and publish the sam
 function updateBanner(){
   const rm=rulesMeta||{},owner=!!(me&&me.super);
   let html="";
-  if(typeof rm.version==="number"&&rm.version>APP_RULES_VERSION)html+=`<div class="msg e" style="white-space:normal">A newer version of StockBill is available. Close all StockBill tabs and open it again to load it.</div>`;
+  if(typeof rm.version==="number"&&rm.version>APP_RULES_VERSION)html+=`<div class="msg e" style="white-space:normal">A newer version of StockFlow-ERP is available. Close all StockFlow-ERP tabs and open it again to load it.</div>`;
   if(typeof rm.version==="number"&&rm.version<APP_RULES_VERSION&&owner)html+=`<div class="msg" style="background:var(--warnbg);color:var(--warnink);white-space:normal">The security rules on the server are version ${esc(rm.version)}; this app needs version ${APP_RULES_VERSION}. Publish firebase/firestore.rules.</div>`;
   const eligible=orgCanReceiveUpdate(org,rm,owner,Date.now());
   if(eligible&&rm.build&&rm.build!==APP_BUILD){
@@ -4427,7 +4430,7 @@ function tallyXmlOf(companyName,billList,purchaseList,from,to){
     const tot=purchaseTotal(p);if(!(tot>0))return;
     vouchers.push(`<TALLYMESSAGE><VOUCHER VCHTYPE="Purchase" ACTION="Create"><DATE>${xmlEsc(ymdCompact(p.invoiceDate||p.date))}</DATE><VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME><VOUCHERNUMBER>${xmlEsc(p.invoiceNo||p.no)}</VOUCHERNUMBER><PARTYLEDGERNAME>${xmlEsc(p.supplier)}</PARTYLEDGERNAME><ALLLEDGERENTRIES.LIST><LEDGERNAME>${xmlEsc(p.supplier)}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(tot)}</AMOUNT></ALLLEDGERENTRIES.LIST><ALLLEDGERENTRIES.LIST><LEDGERNAME>Purchase</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(tot)}</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER></TALLYMESSAGE>`);
   });
-  return `<?xml version="1.0" encoding="UTF-8"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${xmlEsc(companyName||"StockBill")}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>${vouchers.join("")}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${xmlEsc(companyName||"StockFlow-ERP")}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>${vouchers.join("")}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
 }
 /*PURE19-END*/
 
@@ -4468,7 +4471,7 @@ window.shareBillWhatsApp=id=>{
   const fullPh=ph.length===10?"91"+ph:ph;
   const lines=[
     `Tax Invoice *${b.no}* dated ${dfmt(b.date)}`,
-    `From: *${k.name||"StockBill"}*${k.gstin?" (GSTIN: "+k.gstin+")":""}`,
+    `From: *${k.name||"StockFlow-ERP"}*${k.gstin?" (GSTIN: "+k.gstin+")":""}`,
     `To: ${b.party}`,
     `Invoice Total: ₹${fmt(b.total)}`,
     bal>0.004?`Balance Due: *₹${fmt(bal)}*`:"Status: *PAID*",
@@ -4490,7 +4493,7 @@ window.exportGstr1=()=>{
 };
 window.exportTallyXml=()=>{
   const d=repData();
-  const xml=tallyXmlOf((company&&company.name)||(org&&org.name)||"StockBill",bills,purchases,d.from,d.to);
+  const xml=tallyXmlOf((company&&company.name)||(org&&org.name)||"StockFlow-ERP",bills,purchases,d.from,d.to);
   const blob=new Blob([xml],{type:"application/xml"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`tally_vouchers_${d.from}_to_${d.to}.xml`;a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -5658,7 +5661,7 @@ window.quoteToBill=id=>{
 window.shareQuoteWhatsApp=id=>{
   const q=quotes.find(x=>x.id===id);if(!q)return;
   const k=company||{},ph=String(q.phone||"").replace(/\D/g,""),fullPh=ph.length===10?"91"+ph:ph;
-  const msg=[`Quotation *${q.no}* dated ${dfmt(q.date)}`,`From: *${k.name||"StockBill"}*`,`To: ${q.party}`,`Estimated Total (incl. GST): *₹${fmt(q.total)}*`,q.validUntil?`Valid until: ${dfmt(q.validUntil)}`:""].filter(Boolean).join("\n");
+  const msg=[`Quotation *${q.no}* dated ${dfmt(q.date)}`,`From: *${k.name||"StockFlow-ERP"}*`,`To: ${q.party}`,`Estimated Total (incl. GST): *₹${fmt(q.total)}*`,q.validUntil?`Valid until: ${dfmt(q.validUntil)}`:""].filter(Boolean).join("\n");
   window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
 };
 function quotesView(){
@@ -6072,12 +6075,12 @@ window.exportReceivablesAging=()=>{
 };
 window.sendPaymentReminderWhatsApp=(party,amount,count,phone)=>{
   const k=company||{},ph=String(phone||"").replace(/\D/g,""),fullPh=ph.length===10?"91"+ph:ph;
-  const msg=`Hello ${party},\nThis is a polite payment reminder from *${k.name||"StockBill"}*.\nPending bills: *${count}*\nTotal balance due: *₹${fmt(amount)}*\nKindly share the payment status / UTR at your earliest convenience. Thank you!`;
+  const msg=`Hello ${party},\nThis is a polite payment reminder from *${k.name||"StockFlow-ERP"}*.\nPending bills: *${count}*\nTotal balance due: *₹${fmt(amount)}*\nKindly share the payment status / UTR at your earliest convenience. Thank you!`;
   window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
 };
 window.verifyBackupFileUpload=async()=>{
   const f=$("#bkvfile")&&$("#bkvfile").files[0];
-  if(!f)return say("Choose a StockBill backup .json file first.",true);
+  if(!f)return say("Choose a StockFlow-ERP backup .json file first.",true);
   try{
     const obj=JSON.parse(await f.text());
     const calcSha=obj&&obj.docs?await sha256HexBrowser(bkStable(obj.docs)):"";
@@ -6480,7 +6483,7 @@ window.sharePartyStatementWhatsApp=pid=>{
   const endBal=rows.length?rows[rows.length-1].balance:0;
   const k=company||{},ph=String(p.phone||"").replace(/\D/g,""),fullPh=ph.length===10?"91"+ph:ph;
   const side=endBal>=0?"Receivable (Dr)":"Payable (Cr)";
-  const msg=`Hello ${p.name},\nAccount Statement Summary from *${k.name||"StockBill"}*:\nTransactions recorded: *${rows.length}*\nClosing Balance: *₹${fmt(Math.abs(endBal))} ${side}*\nThank you!`;
+  const msg=`Hello ${p.name},\nAccount Statement Summary from *${k.name||"StockFlow-ERP"}*:\nTransactions recorded: *${rows.length}*\nClosing Balance: *₹${fmt(Math.abs(endBal))} ${side}*\nThank you!`;
   window.open("https://wa.me/"+fullPh+"?text="+encodeURIComponent(msg),"_blank");
 };
 
@@ -6490,11 +6493,11 @@ window.sharePartyStatementWhatsApp=pid=>{
 const SUB_STATUSES=["trial","active","payment_pending","renewal_due","grace_period","past_due","suspended","cancelled","expired"];
 
 const DEFAULT_PLANS=[
-  {id:"essentials",name:"StockBill Essentials",description:"Core inventory, GST billing and warehouse tracking for small traders.",monthlyPrice:799,annualPrice:7990,
+  {id:"essentials",name:"StockFlow-ERP Essentials",description:"Core inventory, GST billing and warehouse tracking for small traders.",monthlyPrice:799,annualPrice:7990,
     modules:["inventory","warehouse","sales","billing"],maxUsers:3,maxLocations:1,maxWarehouses:2,maxStorageMb:500,maxOcrPages:30,supportLevel:"Email & WhatsApp",trialEligible:true,trialDays:14,available:true},
-  {id:"professional",name:"StockBill Professional",description:"Full GST ERP with AI invoice reader, purchase orders, Rule 55 challans, E-Way bills & GSTR-1/3B.",monthlyPrice:1999,annualPrice:19990,
+  {id:"professional",name:"StockFlow-ERP Professional",description:"Full GST ERP with AI invoice reader, purchase orders, Rule 55 challans, E-Way bills & GSTR-1/3B.",monthlyPrice:1999,annualPrice:19990,
     modules:["inventory","warehouse","sales","billing","purchase","reports","users"],maxUsers:10,maxLocations:3,maxWarehouses:5,maxStorageMb:2048,maxOcrPages:200,supportLevel:"Priority WhatsApp",trialEligible:true,trialDays:14,available:true},
-  {id:"enterprise",name:"StockBill Enterprise",description:"Multi-branch EPC & Works Contract suite with unlimited users, warehouses, and priority onboarding.",monthlyPrice:4999,annualPrice:49990,
+  {id:"enterprise",name:"StockFlow-ERP Enterprise",description:"Multi-branch EPC & Works Contract suite with unlimited users, warehouses, and priority onboarding.",monthlyPrice:4999,annualPrice:49990,
     modules:["inventory","warehouse","sales","billing","purchase","reports","users"],maxUsers:0,maxLocations:0,maxWarehouses:0,maxStorageMb:10240,maxOcrPages:1000,supportLevel:"Dedicated Manager",trialEligible:true,trialDays:14,available:true}
 ];
 
@@ -6719,9 +6722,9 @@ function subscriptionAlertBanner(){
 /* --- DEMO MODE (Isolated Sample Data, Zero Live Firestore Writes) --- */
 window.startDemoMode=()=>{
   demoMode=true;orgId="DEMO_ORG";
-  org={id:"DEMO_ORG",name:"SunSpark Solar Demo Pvt Ltd",appName:"StockBill Demo",active:true,allowUpdates:true,allowNewFeatures:true,
+  org={id:"DEMO_ORG",name:"SunSpark Solar Demo Pvt Ltd",appName:"StockFlow-ERP",active:true,allowUpdates:true,allowNewFeatures:true,
     modules:{warehouse:true,inventory:true,sales:true,billing:true,purchase:true,reports:true,users:true},cards:{}};
-  me={uid:"demo-owner",name:"Demo Owner",email:"demo@stockbill.in",role:"admin",super:false};
+  me={uid:"demo-owner",name:"Demo Owner",email:"demo@stockflow-erp.in",role:"admin",super:false};
   company={name:"SunSpark Solar Demo Pvt Ltd",gstin:"22BSTPM3817R1ZY",pincode:"492001",place:"Raipur",addr:"Plot 14, Solar Park, Raipur, CG",phone:"9876543210",theme:"green"};
   whs=[{id:"dw1",name:"Main Godown",location:"Raipur"},{id:"dw2",name:"Site Yard",location:"Bhilai"}];
   items=[

@@ -1,6 +1,6 @@
 {
-  "name": "StockBill",
-  "short_name": "StockBill",
+  "name": "StockFlow-ERP",
+  "short_name": "StockFlow-ERP",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

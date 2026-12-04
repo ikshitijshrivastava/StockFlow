@@ -47,4 +47,11 @@ t('universal usability features (favourites, recents, barcode scan, guided stepp
   assert.ok(js.includes('window.startDemoMode='));
   assert.ok(js.includes('DEMO MODE — Sample Solar Business Data'));
 });
+t('app branding consistently displays StockFlow-ERP across title, manifest, headers, and plans',()=>{
+  const man=fs.readFileSync('manifest.webmanifest','utf8');
+  assert.ok(html.includes('<title>StockFlow-ERP</title>'));
+  assert.ok(html.includes('<b>StockFlow-ERP</b>'));
+  assert.ok(!html.includes('StockBill'));
+  assert.ok(man.includes('"name": "StockFlow-ERP"')&&man.includes('"short_name": "StockFlow-ERP"'));
+});
 console.log(`\n${pass} round 30 UI/UX modernisation, mobile cards, role dashboards & onboarding checks passed`);
