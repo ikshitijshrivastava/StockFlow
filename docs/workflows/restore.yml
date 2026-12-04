@@ -1,0 +1,44 @@
+# Tablet-operable Backup Restore Workflow (run from GitHub Actions on Lenovo Tab P12 — no PC or CLI needed)
+name: StockFlow-ERP Restore (Safe Dry-Run / Recovery)
+on:
+  workflow_dispatch:
+    inputs:
+      source_org_id:
+        description: "Source Organisation ID to restore from"
+        required: true
+      target_org_id:
+        description: "Target Recovery Organisation ID (use a separate recovery org!)"
+        required: true
+      mode:
+        description: "dry-run (safe preview, writes nothing) OR execute (writes to target org)"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - execute
+      confirm_phrase:
+        description: "Type RESTORE to execute (or OVERWRITE_LIVE_ORG if target == source)"
+        required: false
+        default: ""
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Firebase & Drive SDKs
+        run: npm install --no-save firebase-admin googleapis
+      - name: Run verified restore from Google Drive
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GDRIVE_SERVICE_ACCOUNT: ${{ secrets.GDRIVE_SERVICE_ACCOUNT }}
+          BACKUP_FOLDERS: ${{ secrets.BACKUP_FOLDERS }}
+          SOURCE_ORG_ID: ${{ github.event.inputs.source_org_id }}
+          TARGET_ORG_ID: ${{ github.event.inputs.target_org_id }}
+          RESTORE_MODE: ${{ github.event.inputs.mode }}
+          CONFIRM_PHRASE: ${{ github.event.inputs.confirm_phrase }}
+        run: node scripts/restore-from-drive.js

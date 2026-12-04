@@ -24,11 +24,11 @@ const t = async (name, fn) => { await fn(); pass++; console.log('ok  ' + name); 
   await t('verifyAndBuildRecoverySet validates SHA-256 integrity, rejects tampered files, and merges full + incremental chain accurately', async () => {
     const fullDocs = { 'items/i1': { code: 'P1', name: 'Panel 1' }, 'expenses/e1': { amount: 5000, category: 'Rent' }, 'settings/company': { name: 'Shree Solar' } };
     const full = bkFile('full', 'ORG_A', fullDocs, [], 1000);
-    full.manifest = bkBuildManifest('ORG_A', 'full', fullDocs, [], sha256Hex(bkStable(fullDocs)), []);
+    full.manifest = bkBuildManifest('ORG_A', 'full', fullDocs, { createdAt: 1000, sha256: sha256Hex(bkStable(fullDocs)) });
 
     const incDocs = { 'items/i2': { code: 'P2', name: 'Panel 2' } };
     const inc = bkFile('incremental', 'ORG_A', incDocs, ['items/i1'], 2000);
-    inc.manifest = bkBuildManifest('ORG_A', 'incremental', incDocs, ['items/i1'], sha256Hex(bkStable(incDocs)), []);
+    inc.manifest = bkBuildManifest('ORG_A', 'incremental', incDocs, { createdAt: 2000, sha256: sha256Hex(bkStable(incDocs)) });
 
     const rec = verifyAndBuildRecoverySet(full, [inc]);
     assert.strictEqual(rec.totalDocs, 3);

@@ -1,0 +1,29 @@
+# Real Browser Responsive UI & Screenshot Verification (Free GitHub Actions + Playwright)
+name: StockFlow-ERP Browser UI Tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'index.html'
+      - 'tests/browser_ui.mjs'
+jobs:
+  browser-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+      - name: Run multi-viewport browser UI tests (320px to 1440px + Lenovo Tab P12 profiles)
+        run: node tests/browser_ui.mjs
+      - name: Upload UI Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockflow-erp-ui-screenshots
+          path: test-screenshots/

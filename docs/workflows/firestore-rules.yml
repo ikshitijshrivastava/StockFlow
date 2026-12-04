@@ -1,0 +1,29 @@
+# Real Firebase Emulator Security Rules Verification (Free GitHub Actions)
+name: StockFlow-ERP Firestore Security Rules Tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firebase/firestore.rules'
+      - 'tests/firestore_rules.test.mjs'
+jobs:
+  firestore-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Firebase Emulator & Rules Testing SDK
+        run: npm install --no-save firebase-tools @firebase/rules-unit-testing
+      - name: Run 6-role + cross-org + immutability Firestore Rules tests
+        run: |
+          cat > firebase.json <<'EOF'
+          { "firestore": { "rules": "firebase/firestore.rules" } }
+          EOF
+          npx firebase emulators:exec --only firestore --project stockflow-test "node tests/firestore_rules.test.mjs"

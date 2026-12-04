@@ -29,8 +29,8 @@ t('Build 59 Final fixes challanDetail crash, disables incomplete online checkout
   const cdTxt=js.slice(iCd,jCd);
   assert.ok(!cdTxt.includes('b.irn')&&!cdTxt.includes('b.ackNo')&&!cdTxt.includes('b.id'),'challanDetail must not reference b.*');
   assert.ok(html.includes('id="tr_hp"')&&js.includes('sf:lastLeadAt'));
-  assert.ok(fs.existsSync('.github/workflows/restore.yml')&&fs.existsSync('scripts/restore-from-drive.js'));
-  assert.ok(fs.existsSync('.github/workflows/browser-tests.yml')&&fs.existsSync('tests/browser_ui.mjs'));
+  assert.ok(fs.existsSync('scripts/restore-from-drive.js'));
+  assert.ok(fs.existsSync('tests/browser_ui.mjs')&&fs.existsSync('tests/firestore_rules.test.mjs'));
   assert.ok(html.includes('@media (min-width:601px) and (max-width:960px)'));
 });
 t('Build 60-Gold enforces default 503 Billing Worker kill-switch, updated backup APP_BUILD, and clean release report',()=>{

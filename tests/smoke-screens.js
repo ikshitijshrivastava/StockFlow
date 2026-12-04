@@ -4,7 +4,7 @@ const els={};
 const el=(id)=>{if(!els[id])els[id]={id,value:'',checked:false,innerHTML:'',style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},addEventListener(){},setAttribute(){},appendChild(c){return c},remove(){},querySelector(){return null},querySelectorAll(){return []},focus(){},scrollIntoView(){}};return els[id]};
 const doc={getElementById:el,querySelector:(q)=>el(q),querySelectorAll:()=>[],createElement:()=>el('x'+Math.random()),body:{appendChild(){},style:{}},head:{appendChild(){},querySelector(){return null}},title:'',addEventListener(){},documentElement:{style:{setProperty(){}}}};
 const store={};
-const ctx={crypto:require('crypto').webcrypto,console,setTimeout:()=>0,clearTimeout(){},Date,Math,JSON,Promise,Set,Map,Object,Array,Number,String,Error,Boolean,RegExp,parseInt,parseFloat,isNaN,isFinite,
+const ctx={crypto:require('crypto').webcrypto,TextEncoder,TextDecoder,btoa,atob,console,setTimeout:()=>0,clearTimeout(){},Date,Math,JSON,Promise,Set,Map,Object,Array,Number,String,Error,Boolean,RegExp,parseInt,parseFloat,isNaN,isFinite,
   Blob:function(){},URL:{createObjectURL(){return 'x'},revokeObjectURL(){}},document:doc,navigator:{serviceWorker:{register(){return Promise.resolve()}}},
   localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}},alert(){},confirm(){return true},addEventListener(){},
   firebase:{initializeApp(){return {auth:()=>({})}},auth:Object.assign(()=>({onAuthStateChanged(){},signInWithEmailAndPassword(){}}),{EmailAuthProvider:{credential(){}}}),firestore:Object.assign(()=>({}),{FieldValue:{serverTimestamp(){}}})},
@@ -66,15 +66,15 @@ for(const [label,role,sup] of screens){
 }
 
 // Explicit Build 59 regression checks: challanDetail must render cleanly without bill IRN fields; billDetail must have bill IRN fields
-run(`me={name:'Admin',uid:'a1',role:'admin',super:false};viewing='c1';tab='challans';draw()`);
+run(`me={name:'Admin',uid:'a1',role:'admin',super:false};viewing='c1';viewingBill=null;viewingNote=null;viewingPO=null;viewingParty=null;tab='challans';draw()`);
 const chHtml=els['#app']?els['#app'].innerHTML:'';
 assert.ok(chHtml.includes('CH-0001'),'challanDetail did not render CH-0001');
 assert.ok(!chHtml.includes('e-Invoice IRP Details'),'challanDetail must not render bill e-Invoice IRP form');
 
-run(`viewing=null;viewingBill='b1';tab='bills';draw()`);
+run(`viewing=null;viewingNote=null;viewingPO=null;viewingParty=null;viewingBill='b1';tab='bills';draw()`);
 const bHtml=els['#app']?els['#app'].innerHTML:'';
 assert.ok(bHtml.includes('INV-0001'),'billDetail did not render INV-0001');
-assert.ok(bHtml.includes('e-Invoice IRP Details'),'billDetail must render e-Invoice IRP form for admin');
+assert.ok(bHtml.includes('e-Invoice IRP Details (IRN &amp; Ack)'),'billDetail must render bill e-Invoice IRP form for admin');
 
 // Update banner & backup due checks
 run(`rulesMeta={version:3,build:'16.6',mandatory:true,allowUserUpdate:false,notes:'Test notice'}`);
