@@ -5,10 +5,11 @@ const bLib=require('../scripts/backup-lib.js');
 const grab=(a,b)=>{const i=js.indexOf(a),j=js.indexOf(b,i);if(i<0||j<0)throw new Error('marker '+a);return js.slice(i,j)};
 const helpers=grab('const rnd=n=>','const canCreateCh=');
 const billing=grab('const money=n=>','const billBadge=');
-const pure2=grab('/*PURE2-BEGIN*/','/*PURE2-END*/');
+const pure4=grab('/*PURE4-BEGIN*/','/*PURE4-END*/');
+const pure13=grab('/*PURE13-BEGIN*/','/*PURE13-END*/');
 const pure36=grab('/*PURE36-BEGIN*/','/*PURE36-END*/');
 const ctx={};vm.createContext(ctx);
-vm.runInContext(`me={name:'Asha',uid:'u1',role:'admin'};${helpers}\n${billing}\n${pure2}\n${pure36}\nglobalThis.T={parseIndianBankDate,parseIndianAmount,extractBankRefAndMode,bankTxFingerprint,parseBankGridRows,parseBankPlainTextLines,matchBankTransactions};`,ctx);
+vm.runInContext(`me={name:'Asha',uid:'u1',role:'admin'};${helpers}\n${billing}\n${pure4}\n${pure13}\n${pure36}\nglobalThis.T={parseIndianBankDate,parseIndianAmount,extractBankRefAndMode,bankTxFingerprint,parseBankGridRows,parseBankPlainTextLines,matchBankTransactions};`,ctx);
 const T=ctx.T;
 let pass=0;const t=(n,f)=>{f();pass++;console.log('ok  '+n)};
 
